@@ -1,0 +1,3 @@
+# Netlify: tell search engines not to list anything in the admin panel
+/admin/*
+  X-Robots-Tag: noindex, nofollow

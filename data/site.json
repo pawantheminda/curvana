@@ -1,0 +1,50 @@
+{
+  "whatsapp": "070 369 9555",
+  "deliveryCharge": "",
+  "deliveryTime": "",
+  "exchangePolicy": "",
+  "story": {
+    "heading": "Designed for every curve.",
+    "text": "Clothing should celebrate your presence, not hide your shape. Curvana & Co creates elegant, smart-casual pieces in sizes L to 4XL — designed to fit beautifully and help you feel confident, every day."
+  },
+  "heroImage": {
+    "src": "/images/hero.jpg",
+    "alt": "Model wearing a smart-casual outfit from the new Curvana & Co collection"
+  },
+  "storyImage": {
+    "src": "/images/story.jpg",
+    "alt": "Curvana & Co pieces styled together, showing the brand's ivory, chocolate and olive palette"
+  },
+  "sizeGuide": [
+    {
+      "size": "L",
+      "bust": "",
+      "waist": "",
+      "hip": ""
+    },
+    {
+      "size": "XL",
+      "bust": "",
+      "waist": "",
+      "hip": ""
+    },
+    {
+      "size": "2XL",
+      "bust": "",
+      "waist": "",
+      "hip": ""
+    },
+    {
+      "size": "3XL",
+      "bust": "",
+      "waist": "",
+      "hip": ""
+    },
+    {
+      "size": "4XL",
+      "bust": "",
+      "waist": "",
+      "hip": ""
+    }
+  ]
+}

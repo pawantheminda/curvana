@@ -99,7 +99,7 @@ header{border-bottom:1px solid var(--line);background:var(--ivory);position:stic
 .story{background:var(--choc);color:var(--ivory);margin-top:96px;padding:88px 0}
 .story .wrap{display:grid;grid-template-columns:1fr 1fr;gap:56px;align-items:center}
 .story h2{font-size:clamp(34px,4.4vw,52px);line-height:1.1;margin:18px 0 22px}
-.story p{color:var(--sand);font-size:18px;max-width:480px;margin:0}
+.story p{color:var(--sand);font-size:18px;max-width:480px;margin:0;white-space:pre-line}
 .story .ph{background:#6E4C36;aspect-ratio:5/4}
 .story .eyebrow{color:var(--stone)}
 

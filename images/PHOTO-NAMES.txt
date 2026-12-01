@@ -1,19 +1,23 @@
 PHOTOS FOR THE WEBSITE
 ======================
-Save each photo in this "images" folder with EXACTLY the name below
-(lowercase, dashes, .jpg). Until a photo is added, the website shows a
-neat "Photo coming soon" box in its place.
+EASIEST: upload photos in the admin panel (curvanaco.netlify.app/admin).
+Open the product, click the photo box, and upload. The admin panel saves
+the photo in this folder for you, with any file name.
+
+The names below are the photos the starter products already expect.
+If you add a photo with EXACTLY one of these names (lowercase, dashes,
+.jpg), it appears without any other change. Until a photo is added, the
+website shows a neat "Photo coming soon" box in its place.
 
 Tips:
 - Product photos: portrait (tall) shape, 3:4, about 1200 x 1600 pixels.
-- Hero photo: portrait, 4:5, about 1200 x 1500 pixels.
+- Hero photo: landscape, 16:9, about 1920 x 1080 pixels. Phones show a
+  taller middle part, so keep the model near the centre.
 - Story photo: landscape, 5:4, about 1500 x 1200 pixels.
 - Keep each file under about 400 KB so the site loads fast on phones
   (squoosh.app or tinypng.com can shrink them for free).
-- Want a different name, or more/fewer photos? Change the "photos" list
-  for that product in products.js.
-- After adding photos, check the "alt" description for each one in
-  products.js and make sure it describes what's really in the photo.
+- After adding photos, check the "What's in the photo?" description for
+  each one in the admin panel, so it describes what's really there.
 
 HOME PAGE
   hero.jpg                     big photo at the top

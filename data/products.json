@@ -1,0 +1,416 @@
+{
+  "products": [
+    {
+      "name": "The Shirt Dress",
+      "category": "Dresses",
+      "colour": "Ivory stripe",
+      "price": "",
+      "sizes": [
+        "L",
+        "XL",
+        "2XL",
+        "3XL",
+        "4XL"
+      ],
+      "isNew": true,
+      "photos": [
+        {
+          "src": "/images/shirt-dress-front.jpg",
+          "alt": "The Shirt Dress in ivory stripe, front view"
+        },
+        {
+          "src": "/images/shirt-dress-back.jpg",
+          "alt": "The Shirt Dress in ivory stripe, back view"
+        },
+        {
+          "src": "/images/shirt-dress-detail.jpg",
+          "alt": "Close-up of the ivory stripe fabric on The Shirt Dress"
+        }
+      ],
+      "description": "",
+      "fabric": "",
+      "care": "",
+      "model": {
+        "height": "",
+        "wearing": ""
+      },
+      "measurements": [
+        {
+          "name": "Bust",
+          "L": "",
+          "XL": "",
+          "2XL": "",
+          "3XL": "",
+          "4XL": ""
+        },
+        {
+          "name": "Waist",
+          "L": "",
+          "XL": "",
+          "2XL": "",
+          "3XL": "",
+          "4XL": ""
+        },
+        {
+          "name": "Hip",
+          "L": "",
+          "XL": "",
+          "2XL": "",
+          "3XL": "",
+          "4XL": ""
+        },
+        {
+          "name": "Length",
+          "L": "",
+          "XL": "",
+          "2XL": "",
+          "3XL": "",
+          "4XL": ""
+        }
+      ],
+      "id": "shirt-dress"
+    },
+    {
+      "name": "The Statement Dress",
+      "category": "Dresses",
+      "colour": "Black",
+      "price": "",
+      "sizes": [
+        "L",
+        "XL",
+        "2XL",
+        "3XL",
+        "4XL"
+      ],
+      "isNew": true,
+      "photos": [
+        {
+          "src": "/images/statement-dress-front.jpg",
+          "alt": "The Statement Dress in black, front view"
+        },
+        {
+          "src": "/images/statement-dress-back.jpg",
+          "alt": "The Statement Dress in black, back view"
+        },
+        {
+          "src": "/images/statement-dress-detail.jpg",
+          "alt": "Close-up of the fabric on The Statement Dress in black"
+        }
+      ],
+      "description": "",
+      "fabric": "",
+      "care": "",
+      "model": {
+        "height": "",
+        "wearing": ""
+      },
+      "measurements": [
+        {
+          "name": "Bust",
+          "L": "",
+          "XL": "",
+          "2XL": "",
+          "3XL": "",
+          "4XL": ""
+        },
+        {
+          "name": "Waist",
+          "L": "",
+          "XL": "",
+          "2XL": "",
+          "3XL": "",
+          "4XL": ""
+        },
+        {
+          "name": "Hip",
+          "L": "",
+          "XL": "",
+          "2XL": "",
+          "3XL": "",
+          "4XL": ""
+        },
+        {
+          "name": "Length",
+          "L": "",
+          "XL": "",
+          "2XL": "",
+          "3XL": "",
+          "4XL": ""
+        }
+      ],
+      "id": "statement-dress"
+    },
+    {
+      "name": "The Tailored Shirt",
+      "category": "Shirts",
+      "colour": "Olive",
+      "price": "",
+      "sizes": [
+        "L",
+        "XL",
+        "2XL",
+        "3XL",
+        "4XL"
+      ],
+      "isNew": false,
+      "photos": [
+        {
+          "src": "/images/tailored-shirt-front.jpg",
+          "alt": "The Tailored Shirt in olive, front view"
+        },
+        {
+          "src": "/images/tailored-shirt-back.jpg",
+          "alt": "The Tailored Shirt in olive, back view"
+        },
+        {
+          "src": "/images/tailored-shirt-detail.jpg",
+          "alt": "Close-up of the collar and buttons on The Tailored Shirt in olive"
+        }
+      ],
+      "description": "",
+      "fabric": "",
+      "care": "",
+      "model": {
+        "height": "",
+        "wearing": ""
+      },
+      "measurements": [
+        {
+          "name": "Chest",
+          "L": "",
+          "XL": "",
+          "2XL": "",
+          "3XL": "",
+          "4XL": ""
+        },
+        {
+          "name": "Shoulder",
+          "L": "",
+          "XL": "",
+          "2XL": "",
+          "3XL": "",
+          "4XL": ""
+        },
+        {
+          "name": "Sleeve",
+          "L": "",
+          "XL": "",
+          "2XL": "",
+          "3XL": "",
+          "4XL": ""
+        },
+        {
+          "name": "Length",
+          "L": "",
+          "XL": "",
+          "2XL": "",
+          "3XL": "",
+          "4XL": ""
+        }
+      ],
+      "id": "tailored-shirt"
+    },
+    {
+      "name": "The Everyday Top",
+      "category": "Tops",
+      "colour": "Ivory",
+      "price": "",
+      "sizes": [
+        "L",
+        "XL",
+        "2XL",
+        "3XL",
+        "4XL"
+      ],
+      "isNew": false,
+      "photos": [
+        {
+          "src": "/images/everyday-top-front.jpg",
+          "alt": "The Everyday Top in ivory, front view"
+        },
+        {
+          "src": "/images/everyday-top-back.jpg",
+          "alt": "The Everyday Top in ivory, back view"
+        },
+        {
+          "src": "/images/everyday-top-detail.jpg",
+          "alt": "Close-up of the fabric on The Everyday Top in ivory"
+        }
+      ],
+      "description": "",
+      "fabric": "",
+      "care": "",
+      "model": {
+        "height": "",
+        "wearing": ""
+      },
+      "measurements": [
+        {
+          "name": "Bust",
+          "L": "",
+          "XL": "",
+          "2XL": "",
+          "3XL": "",
+          "4XL": ""
+        },
+        {
+          "name": "Shoulder",
+          "L": "",
+          "XL": "",
+          "2XL": "",
+          "3XL": "",
+          "4XL": ""
+        },
+        {
+          "name": "Length",
+          "L": "",
+          "XL": "",
+          "2XL": "",
+          "3XL": "",
+          "4XL": ""
+        }
+      ],
+      "id": "everyday-top"
+    },
+    {
+      "name": "The Linen Co-ord",
+      "category": "Co-ords",
+      "colour": "Chocolate",
+      "price": "",
+      "sizes": [
+        "L",
+        "XL",
+        "2XL",
+        "3XL",
+        "4XL"
+      ],
+      "isNew": true,
+      "photos": [
+        {
+          "src": "/images/linen-co-ord-front.jpg",
+          "alt": "The Linen Co-ord set in chocolate, front view"
+        },
+        {
+          "src": "/images/linen-co-ord-back.jpg",
+          "alt": "The Linen Co-ord set in chocolate, back view"
+        },
+        {
+          "src": "/images/linen-co-ord-detail.jpg",
+          "alt": "Close-up of the linen texture on The Linen Co-ord in chocolate"
+        }
+      ],
+      "description": "",
+      "fabric": "",
+      "care": "",
+      "model": {
+        "height": "",
+        "wearing": ""
+      },
+      "measurements": [
+        {
+          "name": "Top bust",
+          "L": "",
+          "XL": "",
+          "2XL": "",
+          "3XL": "",
+          "4XL": ""
+        },
+        {
+          "name": "Top length",
+          "L": "",
+          "XL": "",
+          "2XL": "",
+          "3XL": "",
+          "4XL": ""
+        },
+        {
+          "name": "Bottom waist",
+          "L": "",
+          "XL": "",
+          "2XL": "",
+          "3XL": "",
+          "4XL": ""
+        },
+        {
+          "name": "Bottom length",
+          "L": "",
+          "XL": "",
+          "2XL": "",
+          "3XL": "",
+          "4XL": ""
+        }
+      ],
+      "id": "linen-co-ord"
+    },
+    {
+      "name": "The Wrap Midi",
+      "category": "Dresses",
+      "colour": "Olive",
+      "price": "",
+      "sizes": [
+        "L",
+        "XL",
+        "2XL",
+        "3XL",
+        "4XL"
+      ],
+      "isNew": false,
+      "photos": [
+        {
+          "src": "/images/wrap-midi-front.jpg",
+          "alt": "The Wrap Midi dress in olive, front view"
+        },
+        {
+          "src": "/images/wrap-midi-back.jpg",
+          "alt": "The Wrap Midi dress in olive, back view"
+        },
+        {
+          "src": "/images/wrap-midi-detail.jpg",
+          "alt": "Close-up of the wrap tie on The Wrap Midi in olive"
+        }
+      ],
+      "description": "",
+      "fabric": "",
+      "care": "",
+      "model": {
+        "height": "",
+        "wearing": ""
+      },
+      "measurements": [
+        {
+          "name": "Bust",
+          "L": "",
+          "XL": "",
+          "2XL": "",
+          "3XL": "",
+          "4XL": ""
+        },
+        {
+          "name": "Waist",
+          "L": "",
+          "XL": "",
+          "2XL": "",
+          "3XL": "",
+          "4XL": ""
+        },
+        {
+          "name": "Hip",
+          "L": "",
+          "XL": "",
+          "2XL": "",
+          "3XL": "",
+          "4XL": ""
+        },
+        {
+          "name": "Length",
+          "L": "",
+          "XL": "",
+          "2XL": "",
+          "3XL": "",
+          "4XL": ""
+        }
+      ],
+      "id": "wrap-midi"
+    }
+  ]
+}

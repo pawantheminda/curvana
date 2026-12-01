@@ -1,0 +1,259 @@
+# Decap CMS settings for the Curvana & Co admin panel (/admin).
+# Every "Publish" in the admin panel saves a change straight to GitHub
+# (branch main). Netlify then rebuilds the site, usually within a minute.
+
+backend:
+  name: github
+  repo: pawantheminda/curvana
+  branch: main
+  # Log in with GitHub through Netlify's built-in OAuth provider
+  base_url: https://api.netlify.com
+  auth_endpoint: auth
+  # Lets the login button work when the admin page is opened from your own
+  # computer (Live Server) as well as from the live site
+  site_domain: curvanaco.netlify.app
+  commit_messages:
+    update: "Update {{collection}} “{{slug}}” (via admin panel)"
+    uploadMedia: "Upload photo “{{path}}” (via admin panel)"
+    deleteMedia: "Delete photo “{{path}}” (via admin panel)"
+
+# Uploaded photos are saved in the "images" folder
+media_folder: images
+public_folder: /images
+
+site_url: https://curvanaco.netlify.app
+display_url: https://curvanaco.netlify.app
+logo_url: /favicon.svg
+
+collections:
+
+  # ------------------------------------------------------------------
+  # PRODUCTS  → data/products.json
+  # ------------------------------------------------------------------
+  - name: products
+    label: Products
+    description: "Add, change or remove the clothes shown in the shop. Click “All products” to start."
+    editor:
+      preview: false
+    files:
+      - name: all-products
+        label: All products
+        file: data/products.json
+        fields:
+          - name: products
+            label: Products
+            label_singular: product
+            widget: list
+            summary: "{{fields.name}} — {{fields.colour}}"
+            collapsed: true
+            add_to_top: true
+            hint: "Click a product to open it. Use “Add product” to add a new one, or the ✕ on a product to remove it. Drag ☰ to change the order on the shop page."
+            fields:
+              - name: name
+                label: Product name
+                widget: string
+                hint: "For example: The Wrap Midi"
+
+              - name: category
+                label: Category
+                widget: select
+                options: ["Dresses", "Shirts", "Tops", "Co-ords"]
+
+              - name: colour
+                label: Colour
+                widget: string
+                hint: "For example: Olive. If a style comes in 2 colours, add it as 2 separate products."
+
+              - name: price
+                label: Price (Rs.)
+                widget: number
+                value_type: int
+                min: 0
+                required: false
+                hint: "Numbers only, no “Rs.” and no commas, e.g. 4950. Leave empty to show “Price on request”."
+
+              - name: sizes
+                label: Sizes in stock
+                widget: select
+                multiple: true
+                options: ["L", "XL", "2XL", "3XL", "4XL"]
+                default: ["L", "XL", "2XL", "3XL", "4XL"]
+                required: false
+                hint: "Remove a size when it sells out. Remove all sizes to show “Sold out”."
+
+              - name: isNew
+                label: Show a “NEW” label
+                widget: boolean
+                default: false
+                required: false
+
+              - name: photos
+                label: Photos
+                label_singular: photo
+                widget: list
+                required: false
+                collapsed: false
+                summary: "{{fields.alt}}"
+                hint: "The FIRST photo is the one shown on the shop page. Tall (portrait) photos look best, about 1200 × 1600 pixels and under 400 KB."
+                fields:
+                  - name: src
+                    label: Photo
+                    widget: image
+                    choose_url: false
+                  - name: alt
+                    label: What's in the photo?
+                    widget: string
+                    required: false
+                    hint: "A short description for blind visitors and Google, e.g. “The Wrap Midi in olive, back view”."
+
+              - name: description
+                label: Description
+                widget: text
+                required: false
+                hint: "1–3 sentences about the piece."
+
+              - name: fabric
+                label: Fabric
+                widget: string
+                required: false
+                hint: "For example: 100% linen"
+
+              - name: care
+                label: Care instructions
+                widget: string
+                required: false
+                hint: "For example: Hand wash cold. Do not tumble dry. Warm iron."
+
+              - name: model
+                label: Model
+                widget: object
+                collapsed: false
+                required: false
+                fields:
+                  - name: height
+                    label: Model's height
+                    widget: string
+                    required: false
+                    hint: "For example: 5'5\""
+                  - name: wearing
+                    label: Size the model is wearing
+                    widget: string
+                    required: false
+                    hint: "For example: XL"
+
+              - name: measurements
+                label: Garment measurements (inches)
+                label_singular: measurement
+                widget: list
+                required: false
+                collapsed: true
+                summary: "{{fields.name}}"
+                hint: "Measure the CLOTHING, not the body. Add one line for each measurement (Bust, Waist, Hip, Length …) and fill in the inches for every size."
+                fields:
+                  - { name: name, label: "Measurement (e.g. Bust, Length)", widget: string }
+                  - { name: "L",   label: "L",   widget: string, required: false }
+                  - { name: "XL",  label: "XL",  widget: string, required: false }
+                  - { name: "2XL", label: "2XL", widget: string, required: false }
+                  - { name: "3XL", label: "3XL", widget: string, required: false }
+                  - { name: "4XL", label: "4XL", widget: string, required: false }
+
+              - name: id
+                label: Web link name (advanced — usually leave empty)
+                widget: string
+                required: false
+                hint: "Leave empty and the website makes one from the name and colour. Only fill this in to keep an old link working, e.g. wrap-midi"
+
+  # ------------------------------------------------------------------
+  # SITE SETTINGS  → data/site.json
+  # ------------------------------------------------------------------
+  - name: settings
+    label: Site settings
+    description: "WhatsApp number, delivery details, the “Our story” text, home page photos and the size guide."
+    editor:
+      preview: false
+    files:
+      - name: site
+        label: Site settings
+        file: data/site.json
+        fields:
+          - name: whatsapp
+            label: WhatsApp number
+            widget: string
+            hint: "Type it the way you'd dial it in Sri Lanka, e.g. 070 369 9555. Every WhatsApp button on the site uses this number."
+            pattern: ['^\s*(\+?94|0)?[\s-]*7\d([\s-]*\d){7}\s*$', "Please type a Sri Lankan mobile number, e.g. 070 369 9555"]
+
+          - name: deliveryCharge
+            label: Delivery charge
+            widget: string
+            required: false
+            hint: "Shown on every product page. For example: Rs. 400 anywhere in Sri Lanka. Leave empty to hide."
+
+          - name: deliveryTime
+            label: Delivery time
+            widget: string
+            required: false
+            hint: "Shown on every product page. For example: 2–4 working days. Leave empty to hide."
+
+          - name: exchangePolicy
+            label: Exchange policy
+            widget: text
+            required: false
+            hint: "Shown on every product page. For example: Size exchanges within 7 days if unworn with tags. Leave empty to hide."
+
+          - name: story
+            label: “Our story” section (home page)
+            widget: object
+            collapsed: false
+            fields:
+              - name: heading
+                label: Heading
+                widget: string
+              - name: text
+                label: Text
+                widget: text
+
+          - name: heroImage
+            label: Big photo at the top of the home page
+            widget: object
+            collapsed: true
+            fields:
+              - name: src
+                label: Photo
+                widget: image
+                choose_url: false
+                required: false
+                hint: "Wide (landscape) photo, about 1920 × 1080 pixels. Phones show the middle part, so keep the model near the centre."
+              - name: alt
+                label: What's in the photo?
+                widget: string
+                required: false
+
+          - name: storyImage
+            label: Photo in the “Our story” section
+            widget: object
+            collapsed: true
+            fields:
+              - name: src
+                label: Photo
+                widget: image
+                choose_url: false
+                required: false
+                hint: "Landscape photo, about 1500 × 1200 pixels."
+              - name: alt
+                label: What's in the photo?
+                widget: string
+                required: false
+
+          - name: sizeGuide
+            label: Size guide (body measurements in inches)
+            label_singular: size
+            widget: list
+            allow_add: false
+            collapsed: true
+            summary: "{{fields.size}}"
+            hint: "BODY measurements, not clothing. For example, Bust: 42–44. Leave a box empty to show “—”."
+            fields:
+              - { name: size,  label: Size,  widget: select, options: ["L", "XL", "2XL", "3XL", "4XL"] }
+              - { name: bust,  label: Bust,  widget: string, required: false }
+              - { name: waist, label: Waist, widget: string, required: false }
+              - { name: hip,   label: Hip,   widget: string, required: false }

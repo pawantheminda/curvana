@@ -1,10 +1,14 @@
 /* =====================================================================
    Curvana & Co — site code.
-   You don't need to edit this file. To change products, prices, photos
-   or sizes, edit products.js instead.
+   You don't need to edit this file. Products, photos, prices, sizes and
+   the site text live in data/products.json and data/site.json, and are
+   edited from the admin panel at /admin.
    ===================================================================== */
 (function () {
   "use strict";
+
+  /* filled in by loadData() from data/site.json and data/products.json */
+  var SITE = {}, SHOP = {}, PRODUCTS = [], SIZE_GUIDE = [];
 
   var ALL_SIZES = ["L", "XL", "2XL", "3XL", "4XL"];
   var CATEGORIES = ["All", "Dresses", "Shirts", "Tops", "Co-ords"];
@@ -26,7 +30,8 @@
   }
   function waLink(text) { return "https://wa.me/" + SHOP.whatsapp + "?text=" + encodeURIComponent(text); }
   function productUrl(p) { return "product.html?id=" + encodeURIComponent(p.id); }
-  function inStock(p) { return (p.sizes || []).filter(function (s) { return ALL_SIZES.indexOf(s) > -1; }); }
+  /* always in L → 4XL order, whatever order the sizes were ticked in */
+  function inStock(p) { return ALL_SIZES.filter(function (s) { return (p.sizes || []).indexOf(s) > -1; }); }
   function sizeRange(p) {
     var s = inStock(p);
     if (!s.length) return "Sold out";
@@ -51,11 +56,91 @@
       img + (opts.extra || "") + "</div>";
   }
 
-  /* ---------- shared: menu, WhatsApp links, year ---------- */
-  function initCommon() {
+  /* ---------- load the shop data ---------- */
+  function getJSON(url) {
+    // "no-cache" checks for a newer copy, so edits from /admin show up straight away
+    return fetch(url, { cache: "no-cache" }).then(function (r) {
+      if (!r.ok) throw new Error(url + " → " + r.status);
+      return r.json();
+    });
+  }
+  function slug(s) {
+    return String(s).toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  }
+  /* WhatsApp number as typed in /admin ("070 369 9555", "+94 70…") → "94703699555" */
+  function waIntl(n) {
+    var d = String(n || "").replace(/\D/g, "");
+    if (d.charAt(0) === "0") d = "94" + d.slice(1);
+    else if (d.length === 9) d = "94" + d;
+    return d;
+  }
+  /* "94703699555" → "070 369 9555" */
+  function waLocal(intl) {
+    var l = "0" + intl.slice(2);
+    return l.slice(0, 3) + " " + l.slice(3, 6) + " " + l.slice(6);
+  }
+
+  function loadData() {
+    return Promise.all([getJSON("data/site.json"), getJSON("data/products.json")]).then(function (res) {
+      SITE = res[0] || {};
+      SHOP = {
+        whatsapp: waIntl(SITE.whatsapp),
+        heroImage: SITE.heroImage || {},
+        storyImage: SITE.storyImage || {}
+      };
+      SIZE_GUIDE = SITE.sizeGuide || [];
+
+      var used = {};
+      PRODUCTS = ((res[1] || {}).products || []).filter(function (p) { return p && has(p.name); });
+      PRODUCTS.forEach(function (p) {
+        p.category = p.category || "";
+        p.colour = p.colour || "";
+        // link name: use the one given, otherwise make one from name + colour
+        var id = has(p.id) ? slug(p.id) : slug(p.name + " " + p.colour);
+        var base = id, n = 2;
+        while (used[id]) id = base + "-" + n++;
+        used[id] = true;
+        p.id = id;
+        // a photo with no description gets the product name, so it's never blank
+        p.photos = (p.photos || []).filter(function (ph) { return ph && has(ph.src); }).map(function (ph, i) {
+          return { src: ph.src, alt: has(ph.alt) ? ph.alt : p.name + " in " + p.colour + ", photo " + (i + 1) };
+        });
+        // measurements are stored as one row per measurement ("Bust": L, XL, …);
+        // the page shows one row per size, so turn them round here
+        var rows = (p.measurements || []).filter(function (m) { return m && has(m.name); });
+        if (rows.length) {
+          var table = {};
+          ALL_SIZES.forEach(function (s) {
+            table[s] = {};
+            rows.forEach(function (m) { table[s][m.name] = has(m[s]) ? String(m[s]) : ""; });
+          });
+          p.measurements = table;
+        } else {
+          p.measurements = {};
+        }
+      });
+    });
+  }
+
+  function loadFailed(err) {
+    if (window.console) console.error("Curvana & Co: could not load the shop data.", err,
+      "If you opened the file by double-clicking it, open it with Live Server instead.");
+    var msg = "Sorry, the collection didn't load. Please refresh the page, or message us on WhatsApp.";
+    var grid = $("#grid"), root = $("#product");
+    if (grid) grid.innerHTML = '<div class="empty">' + msg + "</div>";
+    if (root) root.innerHTML = '<div class="wrap" style="padding-top:72px;text-align:center"><p>' + msg + "</p></div>";
+  }
+
+  /* ---------- shared: menu and year (straight away), WhatsApp (after loading) ---------- */
+  function initWhatsApp() {
+    if (!SHOP.whatsapp) return;
     $$(".wa-general").forEach(function (a) {
       a.href = waLink("Hi Curvana & Co! I'd like some help with sizing / an order.");
     });
+    $$(".wa-num").forEach(function (el) { el.textContent = waLocal(SHOP.whatsapp); });
+  }
+
+  function initCommon() {
     var btn = $("#menuBtn"), nav = $("#nav");
     if (btn && nav) {
       btn.onclick = function () {
@@ -96,6 +181,9 @@
     if (hero) hero.outerHTML = photoBox(SHOP.heroImage, "Campaign photo", { eager: true });
     var story = $("#storyPh");
     if (story) story.outerHTML = photoBox(SHOP.storyImage, "Brand photo", { bg: "#6E4C36" });
+    var st = SITE.story || {};
+    if (has(st.heading) && $("#storyHeading")) $("#storyHeading").textContent = st.heading;
+    if (has(st.text) && $("#storyText")) $("#storyText").textContent = st.text;
 
     function renderFilters() {
       var box = $("#filters");
@@ -115,8 +203,9 @@
     function renderSizeGuide() {
       var t = $("#sizeTable");
       if (!t) return;
+      function cell(v) { return has(v) ? esc(v) : "—"; }
       t.innerHTML = SIZE_GUIDE.map(function (r) {
-        return "<tr><td><b>" + esc(r.size) + "</b></td><td>" + esc(r.bust) + "</td><td>" + esc(r.waist) + "</td><td>" + esc(r.hip) + "</td></tr>";
+        return "<tr><td><b>" + esc(r.size) + "</b></td><td>" + cell(r.bust) + "</td><td>" + cell(r.waist) + "</td><td>" + cell(r.hip) + "</td></tr>";
       }).join("");
     }
     renderFilters(); renderGrid(); renderSizeGuide();
@@ -223,9 +312,12 @@
               "<dt>Fabric</dt><dd>" + (has(p.fabric) ? esc(p.fabric) : '<span class="missing">Coming soon</span>') + "</dd>" +
               "<dt>Care</dt><dd>" + (has(p.care) ? esc(p.care) : '<span class="missing">Coming soon</span>') + "</dd>" +
             "</dl></div></details>" +
-            '<details class="acc"><summary>Delivery &amp; payment</summary><div class="acc-body">' +
+            '<details class="acc"><summary>' + (has(SITE.exchangePolicy) ? "Delivery, payment &amp; exchanges" : "Delivery &amp; payment") + '</summary><div class="acc-body">' +
               "<p>We deliver islandwide across Sri Lanka. Pay by cash on delivery or bank transfer.</p>" +
+              (has(SITE.deliveryCharge) ? "<p><b>Delivery charge:</b> " + esc(SITE.deliveryCharge) + "</p>" : "") +
+              (has(SITE.deliveryTime) ? "<p><b>Delivery time:</b> " + esc(SITE.deliveryTime) + "</p>" : "") +
               "<p>After you message us, we'll confirm availability, the delivery charge and your address before anything is sent.</p>" +
+              (has(SITE.exchangePolicy) ? '<p style="white-space:pre-line"><b>Exchanges:</b> ' + esc(SITE.exchangePolicy) + "</p>" : "") +
             "</div></details>" +
           "</div>" +
         "</div>" +
@@ -319,6 +411,9 @@
   }
 
   initCommon();
-  initHome();
-  initProduct();
+  loadData().then(function () {
+    initWhatsApp();
+    initHome();
+    initProduct();
+  }).catch(loadFailed);
 })();
