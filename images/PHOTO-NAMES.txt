@@ -1,0 +1,50 @@
+PHOTOS FOR THE WEBSITE
+======================
+Save each photo in this "images" folder with EXACTLY the name below
+(lowercase, dashes, .jpg). Until a photo is added, the website shows a
+neat "Photo coming soon" box in its place.
+
+Tips:
+- Product photos: portrait (tall) shape, 3:4, about 1200 x 1600 pixels.
+- Hero photo: portrait, 4:5, about 1200 x 1500 pixels.
+- Story photo: landscape, 5:4, about 1500 x 1200 pixels.
+- Keep each file under about 400 KB so the site loads fast on phones
+  (squoosh.app or tinypng.com can shrink them for free).
+- Want a different name, or more/fewer photos? Change the "photos" list
+  for that product in products.js.
+- After adding photos, check the "alt" description for each one in
+  products.js and make sure it describes what's really in the photo.
+
+HOME PAGE
+  hero.jpg                     big photo at the top
+  story.jpg                    "Our story" section
+
+THE SHIRT DRESS
+  shirt-dress-front.jpg        (first photo = shown on the shop page)
+  shirt-dress-back.jpg
+  shirt-dress-detail.jpg
+
+THE STATEMENT DRESS
+  statement-dress-front.jpg
+  statement-dress-back.jpg
+  statement-dress-detail.jpg
+
+THE TAILORED SHIRT
+  tailored-shirt-front.jpg
+  tailored-shirt-back.jpg
+  tailored-shirt-detail.jpg
+
+THE EVERYDAY TOP
+  everyday-top-front.jpg
+  everyday-top-back.jpg
+  everyday-top-detail.jpg
+
+THE LINEN CO-ORD
+  linen-co-ord-front.jpg
+  linen-co-ord-back.jpg
+  linen-co-ord-detail.jpg
+
+THE WRAP MIDI
+  wrap-midi-front.jpg
+  wrap-midi-back.jpg
+  wrap-midi-detail.jpg

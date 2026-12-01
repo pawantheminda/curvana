@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Curvana &amp; Co — Elegant plus-size fashion, sizes L–4XL</title>
+<meta name="description" content="Curvana &amp; Co — thoughtfully designed smart-casual plus-size clothing in sizes L to 4XL. Dresses, shirts, tops and co-ords. Islandwide delivery in Sri Lanka. Order on WhatsApp.">
+<meta name="theme-color" content="#F6F1E9">
+<!-- When you know your website address, replace YOUR-SITE.netlify.app below (3 places). -->
+<link rel="canonical" href="https://YOUR-SITE.netlify.app/">
+
+<!-- Link preview on WhatsApp / Instagram / Facebook -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Curvana &amp; Co">
+<meta property="og:title" content="Curvana &amp; Co — Elegant plus-size fashion, sizes L–4XL">
+<meta property="og:description" content="Smart-casual dresses, shirts, tops and co-ords designed for sizes L to 4XL. Islandwide delivery in Sri Lanka. Order on WhatsApp.">
+<meta property="og:url" content="https://YOUR-SITE.netlify.app/">
+<meta property="og:image" content="https://YOUR-SITE.netlify.app/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Curvana &amp; Co — plus-size fashion, sizes L to 4XL">
+<meta property="og:locale" content="en_GB">
+<meta name="twitter:card" content="summary_large_image">
+
+<!-- Browser tab icon -->
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<div class="announce">Islandwide delivery · Order easily on WhatsApp · Sizes L – 4XL</div>
+
+<header>
+  <div class="head">
+    <button class="menu-btn" aria-label="Open menu" aria-expanded="false" aria-controls="nav" id="menuBtn">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 7h18M3 12h18M3 17h18"/></svg>
+    </button>
+    <nav class="nav" id="nav" aria-label="Main">
+      <a href="#shop">Shop</a>
+      <a href="#size-guide">Size guide</a>
+      <a href="#about">About</a>
+      <a href="#order">How to order</a>
+    </nav>
+    <a href="./" class="logo" aria-label="Curvana &amp; Co home"><b>CURVANA &amp; CO</b><small>DESIGNED FOR PRESENCE</small></a>
+    <div class="head-right">
+      <a class="btn btn-line btn-sm wa-general" href="https://wa.me/94713699555" target="_blank" rel="noopener">WhatsApp us</a>
+    </div>
+  </div>
+</header>
+
+<main>
+  <!-- HERO (photo is set in products.js → SHOP.heroImage) -->
+  <div class="wrap">
+    <div class="hero">
+      <div class="ph" id="heroPh"><span class="ph-label">Campaign photo</span></div>
+      <div>
+        <div class="eyebrow">New collection · Sizes L – 4XL</div>
+        <h1>Made to be present.</h1>
+        <p>Thoughtfully designed clothing, made to celebrate every curve. Smart-casual dresses, shirts and co-ords cut for real bodies.</p>
+        <div class="row">
+          <a class="btn btn-dark" href="#shop">Explore the collection</a>
+          <a class="btn btn-line" href="#size-guide">Find my size</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SHOP (products come from products.js) -->
+  <section id="shop">
+    <div class="wrap">
+      <div class="sec-head">
+        <div>
+          <div class="eyebrow" style="margin-bottom:10px">The collection</div>
+          <h2>Shop the collection</h2>
+        </div>
+        <div class="filters" id="filters" role="group" aria-label="Filter by category"></div>
+      </div>
+      <div class="grid" id="grid">
+        <noscript><p class="empty">Please turn on JavaScript to see our collection, or message us on WhatsApp: 071 369 9555.</p></noscript>
+      </div>
+    </div>
+  </section>
+
+  <!-- STORY (photo is set in products.js → SHOP.storyImage) -->
+  <div class="story" id="about">
+    <div class="wrap">
+      <div>
+        <div class="eyebrow">Our story</div>
+        <h2>Designed for every curve.</h2>
+        <p>Clothing should celebrate your presence, not hide your shape. Curvana &amp; Co creates elegant, smart-casual pieces in sizes L to 4XL — designed to fit beautifully and help you feel confident, every day.</p>
+      </div>
+      <div class="ph" id="storyPh"><span class="ph-label">Brand photo</span></div>
+    </div>
+  </div>
+
+  <!-- SIZE GUIDE (numbers come from products.js → SIZE_GUIDE) -->
+  <section id="size-guide">
+    <div class="wrap">
+      <div class="eyebrow" style="margin-bottom:10px">Fit</div>
+      <h2 style="margin-bottom:24px">Size guide</h2>
+      <div class="table-box">
+        <table>
+          <thead><tr><th>Size</th><th>Bust (in)</th><th>Waist (in)</th><th>Hip (in)</th></tr></thead>
+          <tbody id="sizeTable"></tbody>
+        </table>
+      </div>
+      <p class="note">Measurements are body measurements in inches. Each product page also lists the garment measurements for every size. Not sure? Message us on WhatsApp and we'll help you choose.</p>
+    </div>
+  </section>
+
+  <!-- PROMISES -->
+  <section>
+    <div class="wrap">
+      <h2 style="margin-bottom:32px">Shopping with confidence</h2>
+      <div class="promises">
+        <div><div class="eyebrow">01</div><h3>Made for L – 4XL</h3><p>Every style is designed for sizes L to 4XL — not adapted as an afterthought.</p></div>
+        <div><div class="eyebrow">02</div><h3>Real measurements</h3><p>Bust, waist and hip for every size, so you can order with confidence.</p></div>
+        <div><div class="eyebrow">03</div><h3>Islandwide delivery</h3><p>We deliver anywhere in Sri Lanka. Pay by cash on delivery or bank transfer.</p></div>
+        <div><div class="eyebrow">04</div><h3>Help on WhatsApp</h3><p>Questions about fit or fabric? Chat with us directly before you order.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- HOW TO ORDER -->
+  <section id="order">
+    <div class="wrap">
+      <h2 style="margin-bottom:32px">How to order</h2>
+      <div class="steps">
+        <div><b>1</b><p>Choose your style and select your size.</p></div>
+        <div><b>2</b><p>Tap "Order on WhatsApp" — your order message is ready to send.</p></div>
+        <div><b>3</b><p>We confirm availability, delivery charge and your address.</p></div>
+        <div><b>4</b><p>Pay by cash on delivery or bank transfer. Your order is on its way.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- CTA -->
+  <section>
+    <div class="wrap">
+      <div class="cta">
+        <div style="flex:1 1 300px">
+          <h2 style="font-size:30px;margin-bottom:8px">Need help with your size?</h2>
+          <p style="margin:0;color:var(--ink-soft)">Message us on WhatsApp — we'll help you find your fit.</p>
+        </div>
+        <a class="btn btn-wa wa-general" href="https://wa.me/94713699555" target="_blank" rel="noopener">Chat on WhatsApp · 071 369 9555</a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="foot">
+    <div>
+      <div style="font-size:18px;letter-spacing:.3em;color:var(--ivory);margin-bottom:10px">CURVANA &amp; CO</div>
+      <span>Elegant plus-size fashion.<br>Sizes L – 4XL.</span>
+    </div>
+    <div>
+      <h4>SHOP</h4>
+      <a href="#shop">All styles</a><a href="#size-guide">Size guide</a><a href="#order">How to order</a>
+    </div>
+    <div>
+      <h4>CONTACT</h4>
+      <a class="wa-general" href="https://wa.me/94713699555" target="_blank" rel="noopener">WhatsApp: 071 369 9555</a>
+      <a href="https://www.instagram.com/curvana.co" target="_blank" rel="noopener">Instagram: @curvana.co</a>
+      <span>Islandwide delivery, Sri Lanka</span>
+      <span>Cash on delivery · Bank transfer</span>
+    </div>
+  </div>
+  <div class="copy">© <span id="yr"></span> Curvana &amp; Co. All rights reserved.</div>
+</footer>
+
+<a class="float wa-general" href="https://wa.me/94713699555" target="_blank" rel="noopener" aria-label="Chat on WhatsApp">
+  <svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2c-1.5 0-3-.4-4.3-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1-.7-.3-1.4-.7-2-1.3-.5-.5-1-1.1-1.3-1.7-.1-.2 0-.4.1-.5l.4-.4.3-.5v-.5l-.8-1.9c-.2-.5-.4-.4-.6-.4h-.5c-.2 0-.5.1-.7.3-.7.7-1 1.6-1 2.5.1 1.1.5 2.1 1.2 3 1.3 1.9 3 3.4 5.1 4.2.6.2 1.2.4 1.8.4.7.1 1.6-.3 2-.9.2-.4.3-.9.2-1.3l-.6-.4z"/></svg>
+</a>
+
+<script src="products.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
