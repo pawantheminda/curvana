@@ -31,7 +31,7 @@ A simple website for Curvana & Co. It has no shopping cart. Customers pick a siz
 1. Go to https://app.netlify.com/drop.
 2. Drag this whole folder onto the page.
 3. In **Site configuration → Change site name**, choose a name, for example `curvana`.
-4. **Important:** open `index.html` and `product.html` in a text editor. Replace every `YOUR-SITE.netlify.app` with your real address, for example `curvana.netlify.app`. Then drag the folder onto Netlify again. If you skip this, links shared on WhatsApp or Instagram won't show the preview picture.
+4. The site address is `curvanaco.netlify.app`, and it is already filled in `index.html` and `product.html`. If you ever change the site name, replace every `curvanaco.netlify.app` in those two files with the new address and upload again. If you skip this, links shared on WhatsApp or Instagram won't show the preview picture.
 5. To update the site later, drag the folder onto Netlify again. You can also connect the GitHub repository, and then every change you push goes live on its own.
 
 ## Link preview picture

@@ -13,7 +13,7 @@
 /* ---------- SHOP SETTINGS ---------- */
 const SHOP = {
   // WhatsApp number: country code + number, no "+" and no spaces.
-  whatsapp: "94713699555",
+  whatsapp: "94703699555",
 
   // Big photo at the top of the home page.
   // Put the photo in the "images" folder with this exact file name.
