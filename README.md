@@ -163,6 +163,82 @@ Always finish with **Publish → Publish now**.
 
 ---
 
+## Supabase setup
+
+*The website doesn't use Supabase yet. This only prepares the database (step 2 of the move).*
+
+Project: `https://tiiwkceozoyyauiozzky.supabase.co`
+
+**Keys:** only the **publishable** (anon) key ever goes into website files. Never put the **secret / service_role** key in any file, chat or commit. It skips every security rule below.
+
+### 1. Create the tables and the seed data
+
+1. Open the project at https://supabase.com/dashboard → **SQL Editor** → **New query**.
+2. Open `supabase/01_schema.sql` in this folder, copy all of it, paste it in and click **Run**. You should see "Success. No rows returned".
+3. Do the same with `supabase/02_seed.sql`. The result at the bottom should show **products: 6** and **settings_rows: 1**.
+
+Both files are safe to run again. They don't delete anything, and the seed never overwrites rows that already exist.
+
+### 2. Make someone an admin
+
+The person signs up on the site first (or you add them under **Authentication → Users → Add user**). Then run this in the SQL Editor, with their email:
+
+```sql
+insert into public.admins (user_id)
+select id from auth.users where email = 'their-email@example.com'
+on conflict do nothing;
+```
+
+To remove an admin:
+
+```sql
+delete from public.admins
+where user_id = (select id from auth.users where email = 'their-email@example.com');
+```
+
+To see who is an admin:
+
+```sql
+select u.email from public.admins a join auth.users u on u.id = a.user_id;
+```
+
+Admins can only be added or removed here in the SQL Editor. Nobody can do it from the website, not even another admin.
+
+### 3. Check Row Level Security is on for every table
+
+Run this in the SQL Editor:
+
+```sql
+select tablename, rowsecurity
+from pg_tables
+where schemaname = 'public'
+order by tablename;
+```
+
+Every row must say `rowsecurity = true`: `admins`, `order_admin_notes`, `orders`, `products`, `profiles`, `site_settings` and `wishlists`. You can also see it in **Table Editor**: a table without RLS shows a red **"RLS disabled"** label. **Advisors → Security Advisor** should show no "RLS disabled" errors.
+
+### What the rules are
+
+| Table | Visitors | Logged-in customer | Admin |
+|---|---|---|---|
+| `products` | read published | read published | read, add, edit, delete everything |
+| `site_settings` | read | read | read, edit |
+| `profiles` | none | read and edit own name, phone and address | read all |
+| `wishlists` | none | read, add and remove own | none (their own only, like customers) |
+| `orders` | none | create own (status "requested"), read own, including the message to customer | read and update all (including the message to customer), create |
+| `order_admin_notes` (private notes) | none | none, not even on their own orders | read, add, edit, delete |
+| `admins` | none | none | read |
+| Storage `product-photos` | view photos by link | view photos by link | upload, replace, delete |
+
+Orders: the customer's browser only sends the product, size and quantity. The database looks up the name, colour and price itself, works out the total, and gives the order a number (CUR-0001, CUR-0002 …). A customer can't change a price or a status. Nobody can delete orders from the website; cancel them instead.
+
+Each order can have two kinds of notes:
+
+- **Message to customer** (`customer_message` on the order): optional, for example "Ships on Monday". The customer sees it on their order. Only admins can write it.
+- **Private note** (in the separate `order_admin_notes` table): for admins only, for example "Paid by bank transfer". Customers can never see it. It's in its own table because the security rules work per row: anyone allowed to see an order would also see every column on it.
+
+---
+
 ## Files
 
 | File | What it is |
