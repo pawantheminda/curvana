@@ -2,20 +2,222 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<!-- Keep the admin page out of Google and other search engines -->
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- Admin dashboard: never listed by search engines (_headers adds the same rule) -->
 <meta name="robots" content="noindex, nofollow">
-<title>Curvana Admin</title>
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#FAF5F0">
+<title>Admin · Curvana &amp; Co</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<!-- Full path, so the settings are found whether the address is /admin or /admin/ -->
-<link href="/admin/config.yml" type="text/yaml" rel="cms-config-url">
+
+<link rel="preload" href="/assets/fonts/questrial-regular.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preconnect" href="https://tiiwkceozoyyauiozzky.supabase.co" crossorigin>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<!-- Same design as the shop: tokens (colours, type, spacing), base and components, plus a few admin-only styles -->
+<link rel="stylesheet" href="/css/tokens.css">
+<link rel="stylesheet" href="/css/base.css">
+<link rel="stylesheet" href="/css/components.css">
+<link rel="stylesheet" href="/admin/admin.css">
 </head>
 <body>
-<!-- Decap CMS reads its settings from config.yml in this folder -->
-<script src="https://unpkg.com/decap-cms@3.17.3/dist/decap-cms.js"></script>
-<!-- Previews that show a product / the home page as they'll look on the site -->
-<script src="/admin/preview.js"></script>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square"/></symbol>
+  <symbol id="i-arrow-l" viewBox="0 0 24 24"><path d="M21 12H4M10 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16" fill="none" stroke="currentColor" stroke-width="1.5"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19" fill="none" stroke="currentColor" stroke-width="1.5"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M4 15v5h16v-5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v12M7 11l5 5 5-5M4 15v5h16v-5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square"/></symbol>
+</svg>
+
+<a class="skip-link" href="#main">Skip to content</a>
+
+<header class="site-header admin-header">
+  <div class="container site-header__inner">
+    <p class="admin-brand">
+      <a class="wordmark" href="/" title="Open the shop">Curvana <span class="wordmark__amp">&amp;</span> Co</a>
+      <span class="admin-brand__tag">Admin</span>
+    </p>
+    <div class="admin-user" data-user hidden>
+      <span class="admin-user__email" data-user-email></span>
+      <button class="btn btn--outline btn--sm" type="button" data-signout>Sign out</button>
+    </div>
+  </div>
+</header>
+
+<main id="main" class="admin-main" tabindex="-1">
+
+  <!-- Shown first, while we check whether you're signed in -->
+  <section class="auth-view" data-view="loading">
+    <p class="auth-loading" role="status">Checking your sign-in…</p>
+  </section>
+
+  <!-- Sign in -->
+  <section class="auth-view" data-view="signin" hidden aria-labelledby="signin-title">
+    <div class="auth-card">
+      <p class="eyebrow">Shop admin</p>
+      <h1 class="auth-card__title" id="signin-title" tabindex="-1">Sign in</h1>
+      <form class="form" data-form="signin" novalidate>
+        <div class="field">
+          <label for="si-email">Email</label>
+          <input id="si-email" name="email" type="email" autocomplete="username" required inputmode="email" autocapitalize="off" spellcheck="false">
+        </div>
+        <div class="field">
+          <label for="si-password">Password</label>
+          <input id="si-password" name="password" type="password" autocomplete="current-password" required>
+        </div>
+        <p class="form-msg" data-msg role="alert"></p>
+        <button class="btn btn--solid btn--block" type="submit">Sign in</button>
+      </form>
+      <button class="text-btn" type="button" data-goto="forgot">Forgot your password?</button>
+      <p class="auth-card__note">Admin accounts are made by Pawan in Supabase. There's no sign-up here.</p>
+    </div>
+  </section>
+
+  <!-- Forgot password -->
+  <section class="auth-view" data-view="forgot" hidden aria-labelledby="forgot-title">
+    <div class="auth-card">
+      <p class="eyebrow">Shop admin</p>
+      <h1 class="auth-card__title" id="forgot-title" tabindex="-1">Reset your password</h1>
+      <p>Type your email and we'll send you a link to choose a new password.</p>
+      <form class="form" data-form="forgot" novalidate>
+        <div class="field">
+          <label for="fp-email">Email</label>
+          <input id="fp-email" name="email" type="email" autocomplete="username" required inputmode="email" autocapitalize="off" spellcheck="false">
+        </div>
+        <p class="form-msg" data-msg role="alert"></p>
+        <button class="btn btn--solid btn--block" type="submit">Send the link</button>
+      </form>
+      <button class="text-btn" type="button" data-goto="signin">Back to sign in</button>
+    </div>
+  </section>
+
+  <!-- New password (after opening the link in the email) -->
+  <section class="auth-view" data-view="newpass" hidden aria-labelledby="newpass-title">
+    <div class="auth-card">
+      <p class="eyebrow">Shop admin</p>
+      <h1 class="auth-card__title" id="newpass-title" tabindex="-1">Choose a new password</h1>
+      <form class="form" data-form="newpass" novalidate>
+        <!-- lets password managers save the new password for the right account -->
+        <input type="email" name="username" autocomplete="username" data-user-email-input hidden>
+        <div class="field">
+          <label for="np-password">New password</label>
+          <input id="np-password" name="password" type="password" autocomplete="new-password" required minlength="8" aria-describedby="np-hint">
+          <p class="field__hint" id="np-hint">At least 8 characters. A short sentence is easy to remember and hard to guess.</p>
+        </div>
+        <div class="field">
+          <label for="np-password2">Type it again</label>
+          <input id="np-password2" name="password2" type="password" autocomplete="new-password" required minlength="8">
+        </div>
+        <p class="form-msg" data-msg role="alert"></p>
+        <button class="btn btn--solid btn--block" type="submit">Save new password</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- Signed in, but not an admin -->
+  <section class="auth-view" data-view="denied" hidden aria-labelledby="denied-title">
+    <div class="auth-card">
+      <p class="eyebrow">Shop admin</p>
+      <h1 class="auth-card__title" id="denied-title" tabindex="-1">You don't have access</h1>
+      <p>You're signed in as <strong data-user-email></strong>, but this account isn't an admin. If you should have access, ask Pawan to add you.</p>
+      <button class="btn btn--solid btn--block" type="button" data-signout>Sign out</button>
+    </div>
+  </section>
+
+  <!-- Couldn't check (no internet etc.) -->
+  <section class="auth-view" data-view="offline" hidden aria-labelledby="offline-title">
+    <div class="auth-card">
+      <p class="eyebrow">Connection problem</p>
+      <h1 class="auth-card__title" id="offline-title" tabindex="-1">The dashboard couldn't load</h1>
+      <p data-offline-text>Check your internet connection, then try again.</p>
+      <div class="auth-card__actions">
+        <button class="btn btn--solid" type="button" data-retry>Try again</button>
+        <button class="btn btn--outline" type="button" data-signout>Sign out</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- The dashboard -->
+  <section class="dash" data-view="dash" hidden>
+    <div class="container">
+      <nav class="dash-tabs" aria-label="Dashboard sections">
+        <div class="dash-tabs__list" role="tablist">
+          <button class="dash-tabs__tab" type="button" role="tab" id="tab-products" aria-controls="panel-products" data-tab="products" aria-selected="true">Products</button>
+          <button class="dash-tabs__tab" type="button" role="tab" id="tab-settings" aria-controls="panel-settings" data-tab="settings" aria-selected="false" tabindex="-1">Site settings</button>
+          <button class="dash-tabs__tab" type="button" role="tab" id="tab-orders" aria-controls="panel-orders" data-tab="orders" aria-selected="false" tabindex="-1">Orders</button>
+          <button class="dash-tabs__tab" type="button" role="tab" id="tab-backup" aria-controls="panel-backup" data-tab="backup" aria-selected="false" tabindex="-1">Backup</button>
+        </div>
+      </nav>
+
+      <div class="dash-panel" role="tabpanel" id="panel-products" aria-labelledby="tab-products" data-panel="products"></div>
+      <div class="dash-panel" role="tabpanel" id="panel-settings" aria-labelledby="tab-settings" data-panel="settings" hidden></div>
+
+      <div class="dash-panel" role="tabpanel" id="panel-orders" aria-labelledby="tab-orders" data-panel="orders" hidden>
+        <div class="coming-soon">
+          <p class="eyebrow">Orders</p>
+          <h1 class="panel-title">Coming soon</h1>
+          <p>Orders placed on the website will appear here in a later update. For now, orders still come in on WhatsApp.</p>
+        </div>
+      </div>
+
+      <div class="dash-panel" role="tabpanel" id="panel-backup" aria-labelledby="tab-backup" data-panel="backup" hidden>
+        <div class="panel-head">
+          <div>
+            <p class="eyebrow">Backup</p>
+            <h1 class="panel-title">Download a copy</h1>
+          </div>
+        </div>
+        <div class="backup">
+          <p>Download everything in the shop as files you can keep, for example in Google Drive. It's a good idea to do this every month, and before deleting anything big.</p>
+          <ul class="backup__list">
+            <li class="backup__item">
+              <h2 class="backup__title">Products</h2>
+              <p>Every product, including hidden ones: names, prices, sizes, measurements, photo addresses and descriptions.</p>
+              <div class="backup__actions">
+                <button class="btn btn--outline" type="button" data-backup="products" data-format="json"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>Products (JSON)</button>
+                <button class="btn btn--outline" type="button" data-backup="products" data-format="csv"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>Products (CSV)</button>
+              </div>
+            </li>
+            <li class="backup__item">
+              <h2 class="backup__title">Site settings</h2>
+              <p>WhatsApp number, email, Instagram, delivery details, exchange policy, "Our story", home page photo addresses and the size guide.</p>
+              <div class="backup__actions">
+                <button class="btn btn--outline" type="button" data-backup="settings" data-format="json"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>Settings (JSON)</button>
+                <button class="btn btn--outline" type="button" data-backup="settings" data-format="csv"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>Settings (CSV)</button>
+              </div>
+            </li>
+          </ul>
+          <p class="field__hint">JSON keeps everything exactly, so it's best for putting things back. CSV opens in Excel or Google Sheets. The photos themselves aren't in these files: they stay in Supabase Storage, and the files list their addresses.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- Messages ("Saved", errors) appear here -->
+<div class="toasts" aria-live="polite" data-toasts></div>
+
+<!-- Confirmation box (delete, discard changes) -->
+<dialog class="confirm" data-confirm aria-labelledby="confirm-title" aria-describedby="confirm-text">
+  <form method="dialog" class="confirm__inner">
+    <h2 class="confirm__title" id="confirm-title"></h2>
+    <div class="confirm__text" id="confirm-text"></div>
+    <div class="confirm__actions">
+      <button class="btn btn--outline" value="cancel" data-confirm-cancel>Cancel</button>
+      <button class="btn btn--solid" value="ok" data-confirm-ok>OK</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- supabase-js, the same pinned version as the shop pages ("integrity" = the browser refuses a changed file) -->
+<script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js" integrity="sha384-FwcSWLQVADltHPNUvAcFYVAWQOxfo21+ooyn1d4/w2k41CctUzs4Fn9o3nO11RE7" crossorigin="anonymous"></script>
+<script defer src="/js/supabase-config.js"></script>
+<script defer src="/admin/admin.js"></script>
 </body>
 </html>

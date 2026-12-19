@@ -4,7 +4,8 @@
 -- Copies the current shop into the database:
 --   * the 6 products in data/products/*.json (all published, as on the live site)
 --   * the settings in data/site.json
--- Generated from those files, so the values match them exactly.
+-- Generated from those files, so the values match them exactly. (The files
+-- were removed in step 4; this seed keeps a copy of their data.)
 --
 -- Safe to run again: rows that already exist are left alone
 -- ("on conflict ... do nothing"), so edits made in the admin dashboard are
@@ -17,7 +18,7 @@
 -- =====================================================================
 
 insert into public.products (
-  slug, name, category, colour, price,11
+  slug, name, category, colour, price,
   sizes, description, fabric, care,
   model_height, model_size,
   measurements,

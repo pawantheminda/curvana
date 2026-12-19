@@ -2,9 +2,10 @@
 
 > **Curvana & Co note.** These are Pexels stock photos used ONLY as mood images on
 > the home page (hero, "Our story", delivery and the Instagram grid). They are
-> never product photos. Each one is marked `"stock": true` in `data/site.json`,
-> and shows as "Stock photo" in the admin panel. To replace one, upload your own
-> photo in **/admin → Site settings** and switch "Stock photo" off.
+> never product photos. Each one is marked as a stock photo in the Supabase
+> `site_settings` table, and shows a "Stock" label in the admin dashboard. To
+> replace one, upload your own photo in **/admin → Site settings** (uploading
+> switches "Stock photo" off for you), then click **Save settings**.
 >
 > Copied into this folder: `hero-main.jpg`, `story-main.jpg`, `story-detail.jpg`,
 > `delivery.jpg`, `insta-01.jpg` … `insta-06.jpg`. The other files listed below

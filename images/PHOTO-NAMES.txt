@@ -1,62 +1,25 @@
 PHOTOS FOR THE WEBSITE
 ======================
-EASIEST: upload photos in the admin panel (curvanaco.netlify.app/admin).
-Open the product, click the photo box, and upload. The admin panel saves
-the photo in this folder for you, with any file name.
-
-The names below are the photos the starter products already expect.
-If you add a photo with EXACTLY one of these names (lowercase, dashes,
-.jpg), it appears without any other change. Until a photo is added, the
-website shows a neat "Photo coming soon" box in its place.
+Upload photos in the admin dashboard (curvanaco.netlify.app/admin):
+  - Product photos: Products -> open the product -> "2 . Photos".
+  - Home page and Instagram photos: Site settings.
+The dashboard makes each photo smaller (at most 1600 pixels wide, JPEG)
+and stores it in Supabase Storage, so you don't need to resize anything
+or name the files in a special way.
 
 Tips:
-- Product photos: portrait (tall) shape, 3:4, about 1200 x 1600 pixels.
-- Hero photo: landscape, 16:9, about 1920 x 1080 pixels. Phones show a
-  taller middle part, so keep the model near the centre.
-- Story photo: landscape, 5:4, about 1500 x 1200 pixels.
-- Keep each file under about 400 KB so the site loads fast on phones
-  (squoosh.app or tinypng.com can shrink them for free).
-- After adding photos, check the "What's in the photo?" description for
-  each one in the admin panel, so it describes what's really there.
+- Product photos: portrait (tall) shape, 3:4 or 4:5.
+- The FIRST photo of a product is the main one, shown on the shop page.
+- Fill in "What's in the photo?" for each one, e.g. "The Wrap Midi in
+  olive, back view". It helps blind visitors and Google.
 
-HOME PAGE
-  The home page photos are chosen in the admin panel under
-  Site settings ("Home page · 1 · Big photo at the top" and so on).
-  For now the hero, delivery, "Our story" and Instagram photos are
-  Pexels STOCK photos from images/stock/ (credits in
-  images/stock/CREDITS.md). They are mood pictures only, never product
-  photos. Replace them with your own and switch "Stock photo" off.
-  The plus-size section has no photo yet and shows a "Campaign photo"
-  box until you add one.
-  Sizes: hero, plus-size and story photos tall (about 1200 x 1600);
-  delivery photo wide (about 2400 x 1600).
+THIS FOLDER
+  The six starter products still point at files that were planned for
+  this folder (e.g. /images/wrap-midi-front.jpg) but were never added,
+  so they show a plain box. Uploading real photos in the dashboard
+  replaces them. Delete the old entries in the dashboard once the new
+  photos are in.
 
-THE SHIRT DRESS
-  shirt-dress-front.jpg        (first photo = shown on the shop page)
-  shirt-dress-back.jpg
-  shirt-dress-detail.jpg
-
-THE STATEMENT DRESS
-  statement-dress-front.jpg
-  statement-dress-back.jpg
-  statement-dress-detail.jpg
-
-THE TAILORED SHIRT
-  tailored-shirt-front.jpg
-  tailored-shirt-back.jpg
-  tailored-shirt-detail.jpg
-
-THE EVERYDAY TOP
-  everyday-top-front.jpg
-  everyday-top-back.jpg
-  everyday-top-detail.jpg
-
-THE LINEN CO-ORD
-  linen-co-ord-front.jpg
-  linen-co-ord-back.jpg
-  linen-co-ord-detail.jpg
-
-THE WRAP MIDI
-  wrap-midi-front.jpg
-  wrap-midi-back.jpg
-  wrap-midi-detail.jpg
+  images/stock/ holds the Pexels stock photos used as home page mood
+  pictures until you upload your own (credits in images/stock/CREDITS.md).
+  Keep this folder until no setting points at it any more.

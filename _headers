@@ -1,3 +1,12 @@
-# Netlify: tell search engines not to list anything in the admin panel
+# Netlify headers for the admin dashboard (/admin)
+#  - X-Robots-Tag: keep it out of Google (the page also has a noindex tag)
+#  - X-Frame-Options / frame-ancestors: no other website may show it inside
+#    a frame (stops "clickjacking" tricks on a signed-in admin)
+#  - Referrer-Policy: don't send the admin address to other websites
+#  - Cache-Control: always load the latest dashboard code
 /admin/*
   X-Robots-Tag: noindex, nofollow
+  X-Frame-Options: DENY
+  Content-Security-Policy: frame-ancestors 'none'
+  Referrer-Policy: no-referrer
+  Cache-Control: no-cache

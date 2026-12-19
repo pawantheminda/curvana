@@ -26,8 +26,8 @@
   var LOAD_TIMEOUT_MS = 15000;
 
   var ALL_SIZES = ["L", "XL", "2XL", "3XL", "4XL"];
-  /* the order categories are listed in; a new category added in
-     admin/config.yml still shows, after these */
+  /* the order categories are listed in; a new category (added to the list
+     in the database, see README) still shows, after these */
   var CATEGORY_ORDER = ["Dresses", "Shirts", "Tops", "Co-ords"];
   var TONES = ["var(--surface-photo-1)", "var(--surface-photo-2)", "var(--surface-photo-3)", "var(--surface-photo-4)"];
   var reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -384,7 +384,7 @@
     $$("[data-year]").forEach(function (el) { el.textContent = new Date().getFullYear(); });
   }
 
-  /* WhatsApp, email and Instagram from data/site.json */
+  /* WhatsApp, email and Instagram from the site_settings table */
   function initContact() {
     if (SHOP.whatsapp) {
       $$(".wa-general").forEach(function (a) {

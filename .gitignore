@@ -1,3 +1,1 @@
 .claude/settings.local.json
-# Made by scripts/build-products.js from data/products/*.json (Netlify builds it on deploy)
-data/products.json
