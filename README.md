@@ -4,7 +4,10 @@ A simple website for Curvana & Co. It has no shopping cart. Customers pick a siz
 
 **Where the shop data comes from:** the products and the site settings (WhatsApp number, delivery details, "Our story", home page photos, size guide) live in a **Supabase database**. The website reads them every time someone opens a page. You change them in the **admin dashboard** at **https://curvanaco.netlify.app/admin**.
 
+Customers can save pieces to a **wishlist** with the heart on each piece. **Customer accounts** (sign in, My account, a wishlist on every device) are built but switched **off** until the website can send emails to customers. Shopping and ordering on WhatsApp never need an account.
+
 - [The admin dashboard (for the person who runs the shop)](#the-admin-dashboard)
+- [Customer accounts and wishlists](#customer-accounts-and-wishlists)
 - [Publishing the website (Netlify)](#publishing-the-website-netlify)
 - [Supabase setup (for Pawan)](#supabase-setup)
 - [Files](#files)
@@ -20,6 +23,8 @@ A simple website for Curvana & Co. It has no shopping cart. Customers pick a siz
 1. Open **https://curvanaco.netlify.app/admin**.
 2. Type your email and password and click **Sign in**.
 3. You'll see four tabs: **Products**, **Site settings**, **Orders** (coming soon) and **Backup**.
+
+The dashboard and the shop share one sign-in. Once you're signed in to either, the other knows you too: on the shop, the menu under your name has an **Admin dashboard** link (while customer accounts are switched on). Signing out of one signs you out of both. (After this update, admins need to sign in once more.)
 
 There's no "sign up" on this page. Pawan creates admin accounts (see [Make someone an admin](#2-make-someone-an-admin)). If you sign in with an account that isn't an admin, you'll see **"You don't have access"**.
 
@@ -81,6 +86,7 @@ If you try to leave a page with unsaved changes (back to the list, another websi
 
 The **Site settings** tab has:
 
+- **Customer accounts:** the on/off switch for Sign in and My account on the website. Leave it off for now: see [Customer accounts and wishlists](#customer-accounts-and-wishlists). The dashboard asks you to confirm before it's turned on or off.
 - **Contact:** the WhatsApp number (type it the usual way, for example *070 369 9555*; every WhatsApp button uses it), email address and Instagram username.
 - **Delivery & exchanges:** delivery time, delivery charge and exchange policy. They show on the home page and on every product page. While a box is empty, the home page shows a reminder in [square brackets], so please fill these in.
 - **Our story:** the heading, the text and an optional short quote.
@@ -90,7 +96,7 @@ The **Site settings** tab has:
 
 Click **Save settings** at the bottom. **Undo changes** puts everything back to how it was last saved.
 
-If you change the WhatsApp number, tell Pawan too: the website keeps a copy of the number in `index.html` and `product.html` for when the database can't be reached.
+If you change the WhatsApp number, tell Pawan too: the website keeps a copy of the number in each page's HTML (`index.html`, `product.html`, `wishlist.html`, `account.html`, `privacy.html`) for when the database can't be reached.
 
 ### Backing up
 
@@ -119,6 +125,84 @@ To put a backup back, Pawan can import the CSV in Supabase → **Table Editor** 
 ### Orders
 
 The **Orders** tab says "Coming soon". Orders placed on the website will appear there in a later update. For now, orders still come in on WhatsApp.
+
+---
+
+## Customer accounts and wishlists
+
+### What customers see
+
+**Always (accounts on or off):**
+
+- A **heart** on every product card and product page. Tapping it saves the piece to the customer's **wishlist**. The heart at the top right of every page opens **My wishlist** (`wishlist.html`) and shows how many pieces are saved.
+- **My wishlist** lists each piece with its photo, price and sizes in stock, a **Remove** button and **Order on WhatsApp**. **Send my whole wishlist on WhatsApp** writes one message with every piece and its link. Pieces you hide or delete in the dashboard disappear from wishlists on their own.
+- While accounts are off, or the customer isn't signed in, the wishlist is kept **in their own browser** on that device. Nothing is sent to the database.
+- A **Privacy policy** page (`privacy.html`), linked in the footer of every page and on the Create account form.
+
+**Only when Customer accounts is switched on:**
+
+- **Sign in** at the top right of every page. Customers can create an account (name, email, password), sign in, reset a forgotten password and sign out.
+- When signed in, their first name appears at the top right, with a menu: **My wishlist**, **My account**, **Sign out** (and **Admin dashboard** for admins).
+- The wishlist is saved **to their account**, so they see it on any device. Pieces they saved in the browser before signing in are added to their account.
+- **My account** (`account.html`): change their name, phone number and delivery address, change their password, or **delete their account**. Deleting removes their sign-in, details and wishlist straight away. Orders placed on the website (from step 6) are kept for the shop's records, with the name, phone and address they were sent to, but they're no longer linked to an account.
+
+While accounts are off, `account.html` says "Accounts are coming soon" and the header shows only the wishlist heart.
+
+### Before you turn customer accounts on
+
+**1. Run the database update (once).** Supabase → **SQL Editor** → **New query** → paste all of `supabase/03_customer_accounts.sql` → **Run**. The result should show `customer_accounts = false` and `can_delete = true`. This adds the on/off switch and the "delete my account" function. Until then, the switch doesn't appear in the dashboard, and accounts stay off.
+
+**2. Set up custom SMTP, so emails reach customers.** Supabase's built-in email service only sends to members of your Supabase team (that's why only pawantheminda@gmail.com and curvana.co@gmail.com work today), and only a few emails an hour. Customers need emails to confirm their address and to reset their password.
+
+1. Pick an email sending service. Brevo, Resend and Postmark all work with Supabase and have free or cheap plans for a small shop. (Gmail's own SMTP is not a good idea: low limits, and messages often land in spam.)
+2. In that service, add and verify a sending address, for example `hello@` on your own domain if you have one, or follow the service's steps for a single sender address. Copy the SMTP **host**, **port**, **username** and **password** it gives you.
+3. Supabase → **Authentication → Emails → SMTP Settings** → turn on **Enable custom SMTP** → fill in the sender email, the sender name (**Curvana & Co**) and the SMTP details → **Save**.
+4. Supabase → **Authentication → Rate Limits**: with custom SMTP you can raise **emails per hour** (for example to 30 or more).
+5. Optional but nice: **Authentication → Emails → Templates**: change the wording of **Confirm signup** and **Reset Password** to mention Curvana & Co. Keep the `{{ .ConfirmationURL }}` link in each.
+
+**3. Check the sign-in settings.** Supabase → **Authentication → Sign In / Providers → Email**:
+
+- **Confirm email:** on (it is now). New customers must click the link in their email before they can sign in.
+- **Minimum password length:** set it to **8**, the same as the website's forms.
+- **Allow new users to sign up:** on.
+
+**4. Allow the account page's address for email links.** Supabase → **Authentication → URL Configuration → Redirect URLs** → **Add URL**, add both:
+
+- `https://curvanaco.netlify.app/account.html`
+- `http://127.0.0.1:5500/account.html` (for Live Server)
+
+(Keep the two `/admin/` addresses from before.) Without these, the links in "confirm your email" and "reset your password" emails open the home page instead, and the customer has to sign in by hand.
+
+**5. Read the privacy policy and fill in the gaps.** `privacy.html` has about ten places marked **[To confirm: …]**, shown on the page with a dotted underline. For example: your business name and address, your delivery company, how long you keep order records, and where your Supabase data is stored. Change the text, remove the brackets, and ask a lawyer if you're unsure about Sri Lanka's Personal Data Protection Act. Search the file for `To confirm` to find them all.
+
+**6. Turn it on.** Admin dashboard → **Site settings** → **Customer accounts** → switch it on → **Save settings** → confirm. Customers see **Sign in** the next time they open a page. To turn it off again, do the same. Existing accounts and wishlists are kept.
+
+### Testing with the team's two emails (before custom SMTP)
+
+You can try everything now, without turning accounts on for customers, using **preview mode**:
+
+1. Open the website with `?accounts=preview` at the end of the address, for example `https://curvanaco.netlify.app/?accounts=preview` (or `http://127.0.0.1:5500/index.html?accounts=preview` with Live Server). A **Preview** bar appears under the header, and **Sign in** appears. Only this browser sees it. It stays on in this browser until you click **End the preview** (or open any page with `?accounts=off`).
+2. Click **Sign in → Create an account**. Use **only pawantheminda@gmail.com or curvana.co@gmail.com**: Supabase can't send emails to anyone else until custom SMTP is set up, and the form says "We can't send emails to this address yet".
+3. Open the "Confirm your email address" email and click the link **in the same browser** (where preview is on). My account opens with "Your email address is confirmed". If you open it on another device, the email is still confirmed: you'll see "Customer accounts aren't open yet", and you can sign in on the first browser.
+4. Try the hearts, My wishlist, My account (save a phone number and address), Change password, Sign out, and **Forgot your password?**.
+5. When you're done, delete the test account: My account → **Delete my account**. (The admin's own account can't be deleted from the website; that's on purpose.)
+
+The built-in email service only sends **2 emails an hour** for the whole project. If you see "Too many tries or emails in a short time", wait an hour.
+
+Note: curvana.co@gmail.com is (probably) the admin account. Signing it up again shows "There's already an account with this email", which is right. Sign in with it instead.
+
+### What's protected, and how
+
+The website only uses the **publishable** key. What a signed-in customer can see or change is decided by the database's own rules (Row Level Security, see [the rules table](#what-the-rules-are)), not by the website:
+
+- a customer can read and change **only their own** name, phone and address, and nothing else on their profile (not their id);
+- a customer can read, add and remove **only their own** wishlist pieces;
+- a customer can't read anyone else's profile or wishlist, can't see who the admins are, and can't change products or settings;
+- **Delete my account** runs a small database function (`delete_my_account`) that only ever deletes the account of the person who is signed in. It asks for their password first.
+
+These were tested against the real database with a test account: every attempt to read or change someone else's data was refused.
+
+The on/off switch only hides the Sign in and My account features. While it's off, someone could still create an account by calling Supabase directly. That's harmless: they get an empty account that can only see itself, and without custom SMTP they can't even confirm it. To block that completely, turn off **Allow new users to sign up** (Authentication → Sign In / Providers), but turn it back on for testing and when you launch.
 
 ---
 
@@ -165,7 +249,7 @@ How it works:
 - `app.js` asks Supabase for the published products and the settings, then builds the page.
 - **Product links:** a product's link is `product.html?id=<slug>`, for example `product.html?id=wrap-midi`. The slug is the **Web address** in the dashboard.
 - **While loading**, the shop shows soft grey shapes where the products and photos will appear.
-- **If Supabase can't be reached** (no internet, Supabase down, or no answer after 15 seconds), the shop says "Connection problem" with an **Order on WhatsApp** button and a **Try again** button. The WhatsApp button uses the number written in the page's HTML (`wa.me/94703699555`), so it works even when nothing loads. If the WhatsApp number ever changes, change it in the dashboard **and** in `index.html` and `product.html`.
+- **If Supabase can't be reached** (no internet, Supabase down, or no answer after 15 seconds), the shop says "Connection problem" with an **Order on WhatsApp** button and a **Try again** button. The WhatsApp button uses the number written in the page's HTML (`wa.me/94703699555`), so it works even when nothing loads. If the WhatsApp number ever changes, change it in the dashboard **and** in every `.html` page (search for `94703699555`).
 - **Photo addresses** in the database can be any of three kinds:
   - `/images/wrap-midi-front.jpg`: a file on this website
   - `https://…`: a full link, used as it is
@@ -179,7 +263,9 @@ How it works:
 2. Open `supabase/01_schema.sql` in this folder, copy all of it, paste it in and click **Run**. You should see "Success. No rows returned".
 3. Do the same with `supabase/02_seed.sql`. The result at the bottom should show **products: 6** and **settings_rows: 1**.
 
-Both files are safe to run again. They don't delete anything, and the seed never overwrites rows that already exist.
+4. Then `supabase/03_customer_accounts.sql` (customer accounts: the on/off switch and "delete my account").
+
+All three files are safe to run again. They don't delete anything, and the seed never overwrites rows that already exist.
 
 ### 2. Make someone an admin
 
@@ -209,18 +295,20 @@ select u.email from public.admins a join auth.users u on u.id = a.user_id;
 
 Admins can only be added or removed here in the SQL Editor. Nobody can do it from the website, not even another admin.
 
-### 3. Let the password reset link come back to the dashboard (once)
+### 3. Let email links come back to the website (once)
 
-Supabase only sends reset links to addresses on its allowed list. Without this step, the link in the email opens the wrong page.
+Supabase only sends people back to addresses on its allowed list. Without this step, the link in a reset or confirmation email opens the wrong page.
 
 1. Supabase → **Authentication → URL Configuration**.
 2. **Site URL:** `https://curvanaco.netlify.app`
-3. **Redirect URLs** → **Add URL**, add both:
+3. **Redirect URLs** → **Add URL**, add all four:
    - `https://curvanaco.netlify.app/admin/`
    - `http://127.0.0.1:5500/admin/` (for trying it with Live Server)
+   - `https://curvanaco.netlify.app/account.html` (customer accounts)
+   - `http://127.0.0.1:5500/account.html`
 4. Click **Save**.
 
-Optional: under **Authentication → Emails → Templates → Reset Password** you can change the email's wording, for example to mention Curvana & Co. Keep the `{{ .ConfirmationURL }}` link in it. Supabase's built-in email service only sends a few emails per hour. That's enough for a couple of admins. A later step (customer accounts) will need a proper email service.
+Optional: under **Authentication → Emails → Templates → Reset Password** you can change the email's wording, for example to mention Curvana & Co. Keep the `{{ .ConfirmationURL }}` link in it. Supabase's built-in email service only sends a few emails per hour, and only to your Supabase team. That's enough for a couple of admins. Customer accounts need a proper email service: see [Before you turn customer accounts on](#before-you-turn-customer-accounts-on).
 
 ### 4. Check Row Level Security is on for every table
 
@@ -240,8 +328,8 @@ Every row must say `rowsecurity = true`: `admins`, `order_admin_notes`, `orders`
 | Table | Visitors | Logged-in customer | Admin |
 |---|---|---|---|
 | `products` | read published | read published | read, add, edit, delete everything |
-| `site_settings` | read | read | read, edit |
-| `profiles` | none | read and edit own name, phone and address | read all |
+| `site_settings` | read (including the `customer_accounts` switch) | read | read, edit |
+| `profiles` | none | read and edit own name, phone and address; delete own account (`delete_my_account()`, which deletes the profile and wishlist too) | read all |
 | `wishlists` | none | read, add and remove own | none (their own only, like customers) |
 | `orders` | none | create own (status "requested"), read own, including the message to customer | read and update all (including the message to customer), create |
 | `order_admin_notes` (private notes) | none | none, not even on their own orders | read, add, edit, delete |
@@ -259,7 +347,7 @@ Each order can have two kinds of notes:
 
 ### Upgrading supabase-js
 
-In `index.html`, `product.html` and `admin/index.html`, change the version number in the jsDelivr address **and** the `integrity` value. To get the new integrity value, open `https://www.srihash.org/` and paste the new address. If only the version changes, the browser blocks the file: the shop shows "Connection problem" and the dashboard "The dashboard couldn't load".
+In `index.html`, `product.html`, `wishlist.html`, `account.html`, `privacy.html` and `admin/index.html`, change the version number in the jsDelivr address **and** the `integrity` value. To get the new integrity value, open `https://www.srihash.org/` and paste the new address. If only the version changes, the browser blocks the file: the shop shows "Connection problem" and the dashboard "The dashboard couldn't load".
 
 ---
 
@@ -268,25 +356,29 @@ In `index.html`, `product.html` and `admin/index.html`, change the version numbe
 | File | What it is |
 |---|---|
 | `admin/index.html`, `admin/admin.js`, `admin/admin.css` | The admin dashboard at `/admin` (sign in, products, photos, site settings, backup) |
+| `wishlist.html` | My wishlist |
+| `account.html` | Sign in, create an account, reset password and My account (only when customer accounts are on) |
+| `privacy.html` | Privacy policy, with the **[To confirm: …]** gaps to fill in |
+| `js/account.js` | The wishlist (browser or account), Sign in and the name menu in the header, and everything on `account.html` |
 | `js/supabase-config.js` | Supabase project address and **publishable** key, used by the shop and the dashboard |
-| `supabase/01_schema.sql`, `supabase/02_seed.sql` | The database tables, security rules and starting data (see "Supabase setup") |
+| `supabase/01_schema.sql`, `supabase/02_seed.sql`, `supabase/03_customer_accounts.sql` | The database tables, security rules and starting data, then the customer accounts switch and "delete my account" (see "Supabase setup") |
 | `index.html` | Home page: hero, shop by category, featured carousel, plus-size, the shop (tabs), why us, how to order, delivery, questions + size guide, our story, Instagram, final WhatsApp section |
 | `product.html` | The product page. One page shows any product, using the link `product.html?id=...` |
 | `app.js` | Shop code: loads the products and settings from Supabase, then builds the categories, carousel, shop tabs and product pages. Also shows the loading shapes and the "Connection problem" message |
-| `css/` | Design: `tokens.css` (colours, type, spacing), `base.css`, `components.css`, `home.css`, `product.css`. The dashboard uses the same files |
+| `css/` | Design: `tokens.css` (colours, type, spacing), `base.css`, `components.css`, `home.css`, `product.css`, `pages.css` (account, wishlist, privacy). The dashboard uses the same files |
 | `assets/fonts/` | Questrial font and its licence (`OFL.txt`, keep it with the font) |
 | `images/` | Starter photos. See `images/PHOTO-NAMES.txt` |
 | `images/stock/` | Pexels stock photos used only as home page mood pictures, with `CREDITS.md` |
 | `netlify.toml` | Netlify settings: no build step, publish the top folder |
-| `_headers` | Netlify headers for `/admin`: keep it out of Google, don't allow it inside other websites' frames, always load the latest version |
+| `_headers` | Netlify headers: keep `/admin`, `account.html` and `wishlist.html` out of Google, and don't allow `/admin` or `account.html` inside other websites' frames |
 | `favicon.svg`, `favicon-32.png`, `apple-touch-icon.png` | The "C" icon in the browser tab |
 | `og-image.png` | Picture shown when the link is shared on WhatsApp or Instagram |
 
-**Design system.** `css/tokens.css` holds every colour, font size, space and motion value. The other stylesheets only use those tokens. The font is Century Gothic where the visitor has it, otherwise Questrial. The header and footer are the same on `index.html` and `product.html`: if you change one, change both.
+**Design system.** `css/tokens.css` holds every colour, font size, space and motion value. The other stylesheets only use those tokens. The font is Century Gothic where the visitor has it, otherwise Questrial. The header and footer are the same on every page (`index.html`, `product.html`, `wishlist.html`, `account.html`, `privacy.html`): if you change one, change them all.
 
 ## Website address
 
-The site address is `curvanaco.netlify.app`. It appears in `index.html` and `product.html`, and in Supabase under **Authentication → URL Configuration**. If you ever change the site name on Netlify, replace every `curvanaco.netlify.app` in those places. If you skip this, links shared on WhatsApp or Instagram won't show the preview picture, and password reset links won't work.
+The site address is `curvanaco.netlify.app`. It appears in `index.html`, `product.html` and `privacy.html`, and in Supabase under **Authentication → URL Configuration**. If you ever change the site name on Netlify, replace every `curvanaco.netlify.app` in those places. If you skip this, links shared on WhatsApp or Instagram won't show the preview picture, and password reset links won't work.
 
 ## Link preview picture
 

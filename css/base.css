@@ -87,6 +87,9 @@ figure { margin: 0; }
   max-width: 18ch;
 }
 
+/* "hidden" always hides, even on things styled as buttons or flex boxes */
+[hidden] { display: none !important; }
+
 /* ---------- Accessibility ---------- */
 .visually-hidden {
   position: absolute !important;

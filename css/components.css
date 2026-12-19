@@ -85,6 +85,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: var(--space-4);
   height: var(--header-height);
 }
 
@@ -160,6 +161,170 @@
 }
 
 body.menu-open { overflow: hidden; }
+
+/* ---------- Header tools: wishlist heart, Sign in / account menu (js/account.js) ---------- */
+@media (min-width: 64em) {
+  .site-nav { margin-left: auto; }
+}
+@media (min-width: 64em) and (max-width: 79.99em) {
+  /* laptop widths: a little tighter so the wishlist and Sign in / name fit on one line */
+  .site-nav { gap: var(--space-4); }
+  .site-nav__list { gap: var(--space-4); }
+  .site-nav__link { white-space: nowrap; }
+  .site-nav__cta { padding-inline: var(--space-4); }
+  .site-nav__cta-long { display: none; }     /* "WhatsApp" instead of "Order on WhatsApp" */
+}
+.site-header__tools { display: flex; align-items: center; gap: var(--space-1); }
+@media (max-width: 63.99em) {
+  .site-header__tools { margin-left: auto; }
+}
+
+.header-icon {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  transition: color var(--duration-fast) var(--ease-standard);
+}
+.header-icon:hover { color: var(--text-accent); }
+.header-icon[aria-current="page"] { color: var(--text-accent); }
+.header-icon__count {
+  position: absolute;
+  top: var(--space-1);
+  right: 0;
+  min-width: 1.25rem;
+  height: 1.25rem;
+  padding-inline: var(--space-1);
+  border-radius: var(--radius-pill);
+  background: var(--color-wine);
+  color: var(--text-inverse);
+  font-size: var(--font-size-2xs);
+  line-height: 1.25rem;
+  text-align: center;
+}
+
+.header-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 3rem;
+  padding-inline: var(--space-2);
+  font-size: var(--font-size-xs);
+  letter-spacing: var(--letter-spacing-wide);
+  text-transform: uppercase;
+  white-space: nowrap;
+  transition: color var(--duration-fast) var(--ease-standard);
+}
+.header-link:hover,
+.header-link[aria-expanded="true"] { color: var(--text-accent); }
+.header-link .icon--chevron { width: 1em; height: 1em; transition: transform var(--duration-fast) var(--ease-standard); }
+.header-link[aria-expanded="true"] .icon--chevron { transform: rotate(180deg); }
+.account-menu__name { max-width: 9ch; overflow: hidden; text-overflow: ellipsis; }
+
+.account-menu { position: relative; }
+.account-menu__list {
+  position: absolute;
+  top: calc(100% + var(--space-2));
+  right: 0;
+  z-index: var(--z-menu);
+  min-width: 13rem;
+  padding-block: var(--space-2);
+  background: var(--surface-page);
+  border: var(--border-width-hairline) solid var(--border-strong);
+}
+.account-menu__list a,
+.account-menu__list button {
+  display: block;
+  width: 100%;
+  padding: var(--space-3) var(--space-4);
+  font-size: var(--font-size-sm);
+  text-align: left;
+  transition: background-color var(--duration-fast) var(--ease-standard), color var(--duration-fast) var(--ease-standard);
+}
+.account-menu__list a:hover,
+.account-menu__list button:hover { background: var(--surface-alt); color: var(--text-accent); }
+.account-menu__list li + li.account-menu__sep { margin-top: var(--space-2); padding-top: var(--space-2); border-top: var(--border-width-hairline) solid var(--border-subtle); }
+
+@media (max-width: 29.99em) {
+  /* small phones: just the person icon, the name stays in the menu */
+  .account-menu__name, .header-link--signin span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .site-header__inner { gap: var(--space-2); }
+  .header-link { padding-inline: var(--space-3); }
+}
+@media (max-width: 23.99em) {
+  /* the narrowest phones (320–380px): everything must still fit beside the menu button */
+  .wordmark { letter-spacing: var(--letter-spacing-wide); }
+  .header-icon { width: 2.75rem; }
+  .header-link { padding-inline: var(--space-2); }
+  .header-link .icon--chevron { display: none; }
+}
+
+/* ---------- Wishlist heart (product cards; js/account.js) ---------- */
+.heart {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+  z-index: var(--z-overlap);
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: var(--radius-pill);
+  background: var(--surface-page);
+  color: var(--text-primary);
+  transition: color var(--duration-fast) var(--ease-standard), transform var(--duration-fast) var(--ease-standard);
+}
+.heart:hover { color: var(--text-accent); }
+.heart:active { transform: scale(0.92); }
+.heart .icon,
+.wish-btn .icon,
+.header-icon .icon { fill: none; }
+.heart[aria-pressed="true"],
+.wish-btn[aria-pressed="true"] { color: var(--text-accent); }
+.heart[aria-pressed="true"] .icon,
+.wish-btn[aria-pressed="true"] .icon { fill: currentColor; }
+.heart[aria-busy="true"],
+.wish-btn[aria-busy="true"] { opacity: 0.6; }
+
+/* ---------- Short messages at the top of the screen ("Saved to your wishlist") ---------- */
+.site-toasts {
+  position: fixed;
+  top: calc(var(--header-height) + var(--space-3));
+  left: 50%;
+  z-index: var(--z-menu);
+  display: grid;
+  gap: var(--space-2);
+  width: min(calc(100% - 2 * var(--space-4)), 28rem);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.site-toast {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  background: var(--surface-inverse);
+  color: var(--text-inverse);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-snug);
+  pointer-events: auto;
+  animation: fade-in var(--duration-base) var(--ease-standard);
+}
+.site-toast--error { background: var(--color-wine); }
+.site-toast p { flex: 1 1 12rem; }
+.site-toast a { border-bottom: var(--border-width-hairline) solid currentColor; white-space: nowrap; }
+
+/* ---------- "Preview" bar: customer accounts are off for everyone else ---------- */
+.preview-bar {
+  background: var(--surface-alt);
+  border-bottom: var(--border-width-hairline) solid var(--border-subtle);
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+}
+.preview-bar .container { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); padding-block: var(--space-2); }
+.preview-bar a { color: var(--text-accent); border-bottom: var(--border-width-hairline) solid currentColor; }
 
 /* ---------- Carousel ---------- */
 .carousel {

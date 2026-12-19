@@ -283,7 +283,7 @@
         autoRefreshToken: true,
         detectSessionInUrl: true,      // for the "reset password" link
         flowType: "implicit",          // the reset link then works on any device, not only the one that asked for it
-        storageKey: "curvana-admin-auth"
+        storageKey: "curvana-auth"     // the same sign-in as the shop (js/account.js), so "Admin dashboard" in its menu opens straight in
       }
     });
 
@@ -1550,6 +1550,12 @@
       '<div class="panel-head"><div><p class="eyebrow">Shop</p><h1 class="panel-title" tabindex="-1">Site settings</h1></div></div>' +
       (data.settings ? "" : '<div class="notice"><p>There are no settings in the database yet. Fill these in and save to create them.</p></div>') +
       '<form class="eform" data-set-form novalidate autocomplete="off">' +
+        section("s0", "Customer accounts", "Lets customers create an account to keep their wishlist and delivery details on every device. Shopping and ordering on WhatsApp always work without one.",
+          (accountsColumn()
+            ? '<label class="switch"><input type="checkbox" name="customer_accounts"' + (s.customer_accounts ? " checked" : "") + '><span class="switch__text">Customer accounts are on (customers see “Sign in”)</span></label>' +
+              '<p class="field__hint">Keep this off until the website can send emails to customers (README → Customer accounts → custom SMTP). While it’s off, the website shows no Sign in or My account, and the heart keeps each customer’s wishlist on their own device. ' +
+              "To try accounts yourself while it’s off, open the website with <strong>?accounts=preview</strong> at the end of the address (only your browser sees them).</p>"
+            : '<div class="notice"><p>To use this switch, first run <strong>supabase/03_customer_accounts.sql</strong> in Supabase → SQL Editor (see README → Customer accounts), then reload this page. Until then, customer accounts stay off.</p></div>')) +
         section("s1", "Contact", "Every WhatsApp button, and the footer, use these.",
           input("st-whatsapp", "whatsapp", "WhatsApp number", s.whatsapp || "", { required: true, type: "tel", max: 30, inputmode: "tel", placeholder: "070 369 9555",
             hint: "Type it the usual way, e.g. 070 369 9555. If you change it, also tell Pawan: the website keeps a copy of the number for when the database can’t be reached." }) +
@@ -1607,6 +1613,11 @@
     refreshSettingsState();
   }
 
+  /* true once supabase/03_customer_accounts.sql has added the switch to the database */
+  function accountsColumn() {
+    return !data.settings || Object.prototype.hasOwnProperty.call(data.settings, "customer_accounts");
+  }
+
   function busyPhotos() {
     var ed = settingsEd;
     if (!ed || !ed.home) return 0;
@@ -1636,6 +1647,7 @@
       })
     };
     HOME_PHOTOS.forEach(function (h) { out[h.key] = ed.home[h.key].value(); });
+    if (f.customer_accounts) out.customer_accounts = f.customer_accounts.checked;
     return out;
   }
 
@@ -1690,6 +1702,21 @@
       bad[0][0].focus();
       toast("Not saved yet: please fix the " + plural(bad.length, "box", "boxes") + " marked in red.", "error");
       return;
+    }
+    if (d.customer_accounts !== undefined && d.customer_accounts !== !!(ed.original && ed.original.customer_accounts)) {
+      var on = d.customer_accounts;
+      var sure = await confirmBox(on ? {
+        title: "Turn customer accounts on?",
+        html: "<p>Every visitor will see <strong>Sign in</strong> and can create an account. Only do this once the website can send emails to customers (custom SMTP, see README). Otherwise their confirmation emails won't arrive.</p>",
+        plain: "Every visitor will see Sign in and can create an account. Only do this once custom SMTP is set up.",
+        ok: "Turn on and save", cancel: "Keep it off"
+      } : {
+        title: "Turn customer accounts off?",
+        html: "<p>Sign in and My account disappear from the website. Existing accounts and wishlists are kept, and come back when you turn it on again. The heart keeps working, saving to each customer’s own device.</p>",
+        plain: "Sign in and My account disappear from the website. Accounts and wishlists are kept.",
+        ok: "Turn off and save", cancel: "Keep it on"
+      });
+      if (!sure || settingsEd !== ed) return;
     }
     ed.saving = true;
     var done = busyButton($("[data-set=save]"), "Saving…");

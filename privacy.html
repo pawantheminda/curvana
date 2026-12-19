@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Privacy policy — Curvana &amp; Co</title>
+<meta name="description" content="How Curvana &amp; Co stores and uses your personal information, and how to ask for it to be deleted.">
+<meta name="theme-color" content="#FAF5F0">
+<link rel="canonical" href="https://curvanaco.netlify.app/privacy.html">
+
+
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+
+<link rel="preload" href="assets/fonts/questrial-regular.woff2" as="font" type="font/woff2" crossorigin>
+<!-- Start connecting early to where the shop data comes from (Supabase) and its code (jsDelivr) -->
+<link rel="preconnect" href="https://tiiwkceozoyyauiozzky.supabase.co" crossorigin>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/components.css">
+<link rel="stylesheet" href="css/pages.css">
+</head>
+<body>
+<!-- Icons, used below with <use href="#i-…"> -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="i-wa" viewBox="0 0 24 24"><path fill="currentColor" d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38a9.9 9.9 0 0 0 4.74 1.21h.01c5.46 0 9.91-4.45 9.91-9.91A9.85 9.85 0 0 0 12.04 2Zm0 18.15h-.01a8.2 8.2 0 0 1-4.19-1.15l-.3-.18-3.12.82.83-3.04-.2-.31a8.22 8.22 0 0 1-1.26-4.38c0-4.54 3.7-8.24 8.25-8.24a8.2 8.2 0 0 1 8.24 8.25c0 4.54-3.7 8.23-8.24 8.23Zm4.52-6.16c-.25-.12-1.47-.72-1.69-.8-.23-.09-.39-.13-.56.12-.16.25-.64.81-.79.97-.14.17-.29.19-.54.06-.25-.12-1.05-.39-1.99-1.23-.74-.66-1.23-1.47-1.38-1.72-.14-.25-.01-.38.11-.51.11-.11.25-.29.37-.43.13-.15.17-.25.25-.42.08-.17.04-.31-.02-.43-.06-.12-.56-1.34-.76-1.84-.2-.48-.41-.42-.56-.43h-.48a.92.92 0 0 0-.67.31c-.23.25-.87.85-.87 2.07 0 1.22.89 2.4 1.02 2.57.12.17 1.75 2.67 4.23 3.74.59.26 1.05.41 1.41.52.59.19 1.13.16 1.56.1.48-.07 1.47-.6 1.67-1.18.21-.58.21-1.07.15-1.18-.06-.1-.23-.17-.48-.29Z"/></symbol>
+  <symbol id="i-arrow-r" viewBox="0 0 24 24"><path d="M3 12h17M14 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square"/></symbol>
+  <symbol id="i-arrow-l" viewBox="0 0 24 24"><path d="M21 12H4M10 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M3 8h18M3 16h18" fill="none" stroke="currentColor" stroke-width="1.5"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19" fill="none" stroke="currentColor" stroke-width="1.5"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16" fill="none" stroke="currentColor" stroke-width="1.5"/></symbol>
+  <symbol id="i-insta" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4.2"/></g><circle cx="17.4" cy="6.6" r="0.9" fill="currentColor"/></symbol>
+  <symbol id="i-mail" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="5" width="18" height="14"/><path d="M3 6l9 7 9-7"/></g></symbol>
+  <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20.3s-7.6-4.5-9.4-9.3C1.4 7.8 3.4 4.3 7 4.3c2.1 0 3.7 1.2 5 3 1.3-1.8 2.9-3 5-3 3.6 0 5.6 3.5 4.4 6.7-1.8 4.8-9.4 9.3-9.4 9.3Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c0-4.1 3.4-6.5 7.5-6.5s7.5 2.4 7.5 6.5"/></g></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="1.5"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5"><rect x="6.5" y="2.5" width="11" height="19" rx="1.5"/><path d="M10.5 18.5h3"/></g></symbol>
+</svg>
+
+<a class="skip-link" href="#main">Skip to content</a>
+
+<!-- Header and footer are the same on every page (index, product, wishlist, account, privacy). If you change one, change them all. -->
+<!-- ===================== Header (same on every page) ===================== -->
+<header class="site-header" data-header>
+  <div class="container site-header__inner">
+    <a class="wordmark" href="./" aria-label="Curvana &amp; Co home">Curvana <span class="wordmark__amp">&amp;</span> Co</a>
+
+    <!-- Shop, Plus-Size, About and Contact point at home page sections until those pages exist -->
+    <nav class="site-nav" id="site-nav" aria-label="Main" data-nav>
+      <ul class="site-nav__list">
+        <li><a class="site-nav__link" href="./">Home</a></li>
+        <li><a class="site-nav__link" href="index.html#shop">Shop</a></li>
+        <li><a class="site-nav__link" href="index.html#plus-size">Plus-Size</a></li>
+        <li><a class="site-nav__link" href="index.html#about">About</a></li>
+        <li><a class="site-nav__link" href="index.html#contact">Contact</a></li>
+      </ul>
+      <a class="btn btn--outline site-nav__cta wa-general" href="https://wa.me/94703699555" target="_blank" rel="noopener">
+        <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-wa"/></svg><span><span class="site-nav__cta-long">Order on </span>WhatsApp</span>
+      </a>
+    </nav>
+    <!-- Wishlist (always) and Sign in / account menu (only when customer accounts are on): js/account.js -->
+    <div class="site-header__tools">
+      <a class="header-icon" href="wishlist.html" aria-label="My wishlist" data-wishlist-link>
+        <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-heart"/></svg>
+        <span class="header-icon__count" data-wishlist-count hidden></span>
+      </a>
+      <div class="account-slot" data-account-slot hidden></div>
+    </div>
+
+    <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav" data-menu-toggle>
+      <svg class="icon icon--menu" aria-hidden="true" focusable="false"><use href="#i-menu"/></svg>
+      <svg class="icon icon--close" aria-hidden="true" focusable="false"><use href="#i-close"/></svg>
+      <span class="visually-hidden">Menu</span>
+    </button>
+  </div>
+</header>
+
+<!-- Privacy policy.
+     Anything in [To confirm: …] still needs a decision from the shop. Search this file for
+     "To confirm", change the text, and remove the brackets. See README → Customer accounts. -->
+<main id="main" class="page">
+  <div class="container">
+    <header class="page__head">
+      <p class="eyebrow">Privacy</p>
+      <h1 class="page__title">Privacy policy.</h1>
+      <p class="page__lead">How Curvana &amp; Co looks after your personal information. Last updated: 19 December 2026.</p>
+    </header>
+
+    <div class="prose">
+      <p>We keep this short and plain. If anything isn't clear, email us at <a href="mailto:curvana.co@gmail.com">curvana.co@gmail.com</a> and we'll explain.</p>
+
+      <h2 id="who">Who we are</h2>
+      <p>Curvana &amp; Co is a plus-size clothing shop in Sri Lanka. We sell through this website and on WhatsApp. We're responsible for the information described here. <span class="placeholder">[To confirm: the business's registered name and address, if you'd like to show them here.]</span></p>
+
+      <h2 id="what">What we store</h2>
+      <h3>If you just browse and order on WhatsApp</h3>
+      <p>You don't need an account. Our database doesn't store anything about you. If you tap the heart on a piece, your wishlist is saved <strong>in your own browser, on your device</strong>, not by us. When you message us on WhatsApp or email, we see your phone number or email address and what you write.</p>
+
+      <h3>If you create an account</h3>
+      <ul>
+        <li><strong>Your name and email address</strong>, to run your account.</li>
+        <li><strong>Your password</strong>, stored only as a scrambled code. Nobody can read it, including us.</li>
+        <li><strong>Your phone number and delivery address</strong>, only if you add them in My account.</li>
+        <li><strong>Your wishlist</strong>: which pieces you've saved.</li>
+        <li><strong>Your orders</strong> (when ordering on the website opens): the pieces, sizes and prices, the name, phone number and delivery address you give for the order, its progress, and any message we send you about it.</li>
+      </ul>
+
+      <h3>Small technical details</h3>
+      <p>Like every website, the companies that host ours keep short technical logs (for example your IP address and browser type) to keep the website running and secure. This website keeps two things in your browser: your wishlist when you're not signed in, and a sign-in key so you stay signed in. We don't use advertising or tracking cookies, and we don't use analytics. <span class="placeholder">[To confirm: if you ever add Google Analytics, a Meta Pixel or similar, this section must change.]</span></p>
+
+      <h2 id="why">Why we use it</h2>
+      <ul>
+        <li>To run your account and keep you signed in.</li>
+        <li>To keep your wishlist on all your devices.</li>
+        <li>To prepare and deliver your orders, and to contact you about them.</li>
+        <li>To answer your questions.</li>
+        <li>To keep the website and your account secure.</li>
+      </ul>
+      <p>We never sell or rent your information. We don't send marketing emails. <span class="placeholder">[To confirm: if you plan to send newsletters or offers, you'll ask for permission separately.]</span></p>
+
+      <h2 id="who-sees">Who can see it</h2>
+      <ul>
+        <li><strong>You</strong>, when you're signed in. Nobody else can see your account through the website.</li>
+        <li><strong>The Curvana &amp; Co team</strong>, only to look after your account and orders.</li>
+        <li><strong>The delivery company</strong> we use for an order gets the name, phone number and address on it. <span class="placeholder">[To confirm: the name of your delivery or courier company.]</span></li>
+        <li><strong>The companies that run the website for us</strong>, only to provide their service: Supabase (our database, sign-in and account emails), Netlify (website hosting) and jsDelivr (delivers part of the website's code). If you message us, WhatsApp (Meta) or Google (Gmail) also handle that message. <span class="placeholder">[To confirm: the region where your Supabase database is stored, from Supabase → Project Settings → General.]</span></li>
+      </ul>
+      <p>We don't share your information with anyone else unless the law requires us to.</p>
+      <p>Our database has security rules that let each customer see and change only their own account. Passwords are stored as a scrambled code, and the website always uses a secure (https) connection.</p>
+
+      <h2 id="how-long">How long we keep it</h2>
+      <ul>
+        <li><strong>Your account, details and wishlist:</strong> until you delete your account, or ask us to.</li>
+        <li><strong>Orders:</strong> kept for our business records for <span class="placeholder">[To confirm: how long, e.g. 6 years for tax and accounting]</span>, then deleted. They stay even if you delete your account, but they're no longer linked to it.</li>
+        <li><strong>WhatsApp and email messages:</strong> <span class="placeholder">[To confirm: how long you keep chats and emails.]</span></li>
+        <li><strong>The wishlist in your browser:</strong> until you remove the pieces or clear your browser's data.</li>
+      </ul>
+
+      <h2 id="your-rights">Seeing, changing or deleting your information</h2>
+      <ul>
+        <li><strong>See or change your details:</strong> sign in and open <a href="account.html">My account</a>.</li>
+        <li><strong>Delete your account:</strong> My account → <strong>Delete my account</strong>. Your sign-in, saved details and wishlist are deleted straight away. Order records are kept as explained above.</li>
+        <li><strong>Anything else:</strong> email <a href="mailto:curvana.co@gmail.com">curvana.co@gmail.com</a> to ask for a copy of your information, to correct it, or to delete it (including order records we no longer need). We'll reply within <span class="placeholder">[To confirm: e.g. 30 days]</span>.</li>
+      </ul>
+      <p><span class="placeholder">[To confirm: whether Sri Lanka's Personal Data Protection Act, No. 9 of 2022 needs anything more here, for example a named contact person. If you're unsure, ask a lawyer.]</span></p>
+
+      <h2 id="children">Children</h2>
+      <p>Accounts are for adults. Please don't create an account if you're under <span class="placeholder">[To confirm: 18]</span>.</p>
+
+      <h2 id="changes">Changes to this policy</h2>
+      <p>If we change this policy, we'll update it here and change the date at the top.</p>
+
+      <h2 id="contact">Contact us</h2>
+      <p>Email <a href="mailto:curvana.co@gmail.com">curvana.co@gmail.com</a>, or message us on WhatsApp at <a class="wa-general wa-num" href="https://wa.me/94703699555" target="_blank" rel="noopener">070 369 9555</a>.</p>
+    </div>
+  </div>
+</main>
+
+<!-- ===================== Footer (same on every page) ===================== -->
+<footer class="site-footer">
+  <div class="container site-footer__grid">
+    <div class="site-footer__brand">
+      <a class="wordmark wordmark--inverse" href="./">Curvana <span class="wordmark__amp">&amp;</span> Co</a>
+      <p>Elegant, smart-casual plus-size fashion in sizes L to 4XL. Delivered islandwide across Sri Lanka.</p>
+    </div>
+    <nav class="site-footer__nav" aria-label="Footer">
+      <h2 class="site-footer__label">Explore</h2>
+      <ul>
+        <li><a href="index.html#shop">Shop</a></li>
+        <li><a href="index.html#plus-size">Plus-Size</a></li>
+        <li><a href="index.html#size-guide">Size guide</a></li>
+        <li><a href="index.html#order">How to order</a></li>
+        <li><a href="index.html#about">About</a></li>
+        <li><a href="privacy.html">Privacy policy</a></li>
+      </ul>
+    </nav>
+    <div class="site-footer__contact">
+      <h2 class="site-footer__label">Get in touch</h2>
+      <ul>
+        <li><a class="wa-general" href="https://wa.me/94703699555" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-wa"/></svg><span class="wa-num">070 369 9555</span></a></li>
+        <li><a class="tel-link" href="tel:+94703699555"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-phone"/></svg>Call <span class="wa-num">070 369 9555</span></a></li>
+        <li><a href="mailto:curvana.co@gmail.com" data-email><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-mail"/></svg><span data-email-text>curvana.co@gmail.com</span></a></li>
+        <li><a href="https://www.instagram.com/curvana.co" target="_blank" rel="noopener" data-instagram><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-insta"/></svg><span data-instagram-handle>@curvana.co</span></a></li>
+      </ul>
+    </div>
+  </div>
+  <div class="container site-footer__base">
+    <p>&copy; <span data-year>2026</span> Curvana &amp; Co. All rights reserved.</p>
+    <p>Islandwide delivery · Cash on delivery or bank transfer</p>
+  </div>
+</footer>
+
+<!-- Data: products and site settings come from Supabase (js/supabase-config.js).
+     supabase-js is pinned to one version; "integrity" makes the browser refuse the file if the CDN ever changes it.
+     To upgrade: change the version in the address AND the integrity value (see README, "Supabase setup"). -->
+<script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js" integrity="sha384-FwcSWLQVADltHPNUvAcFYVAWQOxfo21+ooyn1d4/w2k41CctUzs4Fn9o3nO11RE7" crossorigin="anonymous"></script>
+<script src="js/supabase-config.js"></script>
+<script src="js/account.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

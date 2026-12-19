@@ -48,12 +48,15 @@
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16" fill="none" stroke="currentColor" stroke-width="1.5"/></symbol>
   <symbol id="i-insta" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4.2"/></g><circle cx="17.4" cy="6.6" r="0.9" fill="currentColor"/></symbol>
   <symbol id="i-mail" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="5" width="18" height="14"/><path d="M3 6l9 7 9-7"/></g></symbol>
+  <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20.3s-7.6-4.5-9.4-9.3C1.4 7.8 3.4 4.3 7 4.3c2.1 0 3.7 1.2 5 3 1.3-1.8 2.9-3 5-3 3.6 0 5.6 3.5 4.4 6.7-1.8 4.8-9.4 9.3-9.4 9.3Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c0-4.1 3.4-6.5 7.5-6.5s7.5 2.4 7.5 6.5"/></g></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="1.5"/></symbol>
   <symbol id="i-phone" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5"><rect x="6.5" y="2.5" width="11" height="19" rx="1.5"/><path d="M10.5 18.5h3"/></g></symbol>
 </svg>
 
 <a class="skip-link" href="#main">Skip to content</a>
 
-<!-- ===================== Header (same on product.html) ===================== -->
+<!-- ===================== Header (same on every page) ===================== -->
 <header class="site-header" data-header>
   <div class="container site-header__inner">
     <a class="wordmark" href="./" aria-label="Curvana &amp; Co home">Curvana <span class="wordmark__amp">&amp;</span> Co</a>
@@ -68,9 +71,17 @@
         <li><a class="site-nav__link" href="#contact">Contact</a></li>
       </ul>
       <a class="btn btn--outline site-nav__cta wa-general" href="https://wa.me/94703699555" target="_blank" rel="noopener">
-        <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-wa"/></svg>Order on WhatsApp
+        <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-wa"/></svg><span><span class="site-nav__cta-long">Order on </span>WhatsApp</span>
       </a>
     </nav>
+    <!-- Wishlist (always) and Sign in / account menu (only when customer accounts are on): js/account.js -->
+    <div class="site-header__tools">
+      <a class="header-icon" href="wishlist.html" aria-label="My wishlist" data-wishlist-link>
+        <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-heart"/></svg>
+        <span class="header-icon__count" data-wishlist-count hidden></span>
+      </a>
+      <div class="account-slot" data-account-slot hidden></div>
+    </div>
 
     <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav" data-menu-toggle>
       <svg class="icon icon--menu" aria-hidden="true" focusable="false"><use href="#i-menu"/></svg>
@@ -383,7 +394,7 @@
   </section>
 </main>
 
-<!-- ===================== Footer (same on product.html) ===================== -->
+<!-- ===================== Footer (same on every page) ===================== -->
 <footer class="site-footer">
   <div class="container site-footer__grid">
     <div class="site-footer__brand">
@@ -398,6 +409,7 @@
         <li><a href="#size-guide">Size guide</a></li>
         <li><a href="#order">How to order</a></li>
         <li><a href="#about">About</a></li>
+        <li><a href="privacy.html">Privacy policy</a></li>
       </ul>
     </nav>
     <div class="site-footer__contact">
@@ -426,6 +438,7 @@
      To upgrade: change the version in the address AND the integrity value (see README, "Supabase setup"). -->
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js" integrity="sha384-FwcSWLQVADltHPNUvAcFYVAWQOxfo21+ooyn1d4/w2k41CctUzs4Fn9o3nO11RE7" crossorigin="anonymous"></script>
 <script src="js/supabase-config.js"></script>
+<script src="js/account.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

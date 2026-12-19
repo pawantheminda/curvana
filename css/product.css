@@ -107,6 +107,7 @@
 
 .order-btn { width: 100%; margin-top: var(--space-5); }
 .hint { min-height: 1.6em; margin-top: var(--space-2); font-size: var(--font-size-sm); color: var(--text-accent); }
+.wish-btn { width: 100%; margin-bottom: var(--space-6); }
 
 .assure { display: grid; gap: var(--space-2); font-size: var(--font-size-sm); color: var(--text-secondary); }
 .assure li { display: flex; gap: var(--space-3); }

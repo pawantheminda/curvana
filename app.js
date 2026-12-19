@@ -8,6 +8,9 @@
                   size guide, delivery, story and Instagram are filled in
                   from the database.
    product.html → one page for every product (product.html?id=<slug>).
+   wishlist.html → the pieces saved with the heart (see js/account.js).
+   account.html, privacy.html → only the header, footer and contact
+                  details come from here; js/account.js does the rest.
 
    While the data loads, the pages show grey placeholder shapes. If the
    database can't be reached, they show a short message with a WhatsApp
@@ -19,7 +22,11 @@
   document.documentElement.classList.add("js");
 
   /* filled in by loadData() from the database */
-  var SITE = {}, SHOP = {}, PRODUCTS = [], SIZE_GUIDE = [];
+  var SITE = {}, SHOP = {}, PRODUCTS = [], SIZE_GUIDE = [], SETTINGS_ROW = {};
+
+  /* wishlist and customer accounts (js/account.js); the shop still works without it */
+  var ACC = window.CurvanaAccount || null;
+  function heart(p, variant) { return ACC && p.uuid ? ACC.heart(p.uuid, p.name, variant) : ""; }
 
   var CFG = window.CURVANA_SUPABASE || {};
   /* give up and show the "couldn't load" message after this long */
@@ -125,12 +132,14 @@
     return { src: photoUrl(ph.src), alt: ph.alt || "", stock: !!ph.stock };
   }
 
-  /* columns the public pages need (nothing else is downloaded) */
-  var PRODUCT_COLUMNS = "slug, name, category, colour, price, sizes, description, fabric, care, " +
+  /* columns the public pages need (nothing else is downloaded). id is the
+     product's permanent number, used by the wishlist. */
+  var PRODUCT_COLUMNS = "id, slug, name, category, colour, price, sizes, description, fabric, care, " +
     "model_height, model_size, measurements, is_new, photos";
-  var SETTINGS_COLUMNS = "whatsapp, email, instagram, delivery_charge, delivery_time, exchange_policy, " +
-    "story_heading, story_text, story_vision, hero_image, plus_image, plus_detail_image, delivery_image, " +
-    "story_image, story_detail_image, instagram_photos, size_guide";
+  /* the settings are all public, so the whole row is read: that way a
+     setting added later (e.g. customer_accounts) can't break the shop
+     before its column exists */
+  var SETTINGS_COLUMNS = "*";
 
   /* database row (site_settings) → the shape the page code uses */
   function settingsFromRow(r) {
@@ -154,6 +163,7 @@
   function productFromRow(r) {
     var p = {
       id: r.slug,                       // product.html?id=<slug>, same links as before
+      uuid: r.id,                       // permanent id: the wishlist uses this, so it survives a slug change
       name: String(r.name || ""),
       category: r.category || "",
       colour: r.colour || "",
@@ -212,6 +222,7 @@
       if (res[0].error) throw res[0].error;
       if (res[1].error) throw res[1].error;
 
+      SETTINGS_ROW = res[0].data || {};
       SITE = settingsFromRow(res[0].data);
       SHOP = {
         whatsapp: waIntl(SITE.whatsapp) || FALLBACK_WA,
@@ -249,6 +260,13 @@
       fig.innerHTML = '<div class="ph sk' + (fig.hasAttribute("data-on-accent") ? " ph--on-accent" : "") + '"></div>';
     });
     $$("[data-site]").forEach(function (el) { el.innerHTML = '<span class="sk sk-line sk-line--inline"></span>'; });
+
+    var wl = $("#wishlist");
+    if (wl) {
+      wl.setAttribute("aria-busy", "true");
+      wl.innerHTML = '<header class="page__head"><p class="eyebrow">Saved for later</p><h1 class="page__title">My wishlist.</h1></header>' +
+        '<p class="wish-empty" role="status" data-load-status>Loading your wishlist…</p>';
+    }
 
     var root = $("#product");
     if (root) {
@@ -330,6 +348,17 @@
           "Hi Curvana & Co! I'd like to order this piece:\n" + location.href.split("#")[0] + "\n\nMy size is: ", "Order on WhatsApp") +
         "</div>";
     }
+
+    /* wishlist page */
+    var wl = $("#wishlist");
+    if (wl) {
+      wl.innerHTML = '<div class="load-error page-error" role="alert">' +
+        box("h1", "Your wishlist didn't load.",
+          "Please check your internet connection and try again. You can still order: message us on WhatsApp and tell us which pieces you'd like.",
+          "Hi Curvana & Co! I'd like to place an order.", "Order on WhatsApp") +
+        "</div>";
+    }
+    if (ACC) ACC.loadFailed();
 
     $$("[data-retry]").forEach(function (b) { b.addEventListener("click", function () { location.reload(); }); });
   }
@@ -423,6 +452,7 @@
       '<a class="product-card__media" href="' + url + '" tabindex="-1" aria-hidden="true">' +
         photoBox((p.photos || [])[0], "Photo coming soon", { bg: tone(i), extra: tags }) +
       "</a>" +
+      heart(p) +
       '<div class="product-card__body">' +
         '<h3 class="product-card__name"><a href="' + url + '">' + esc(p.name) + "</a></h3>" +
         '<p class="product-card__price">' + esc(fmtPrice(p.price)) + "</p>" +
@@ -758,6 +788,7 @@
             '<div class="sizes" id="sizes" role="group" aria-label="Choose your size">' + sizeBtns + "</div>" +
             '<a class="btn btn--solid btn--lg order-btn" id="orderBtn" href="#" target="_blank" rel="noopener">' + icon("wa") + "<span></span></a>" +
             '<p class="hint" id="hint" role="status" aria-live="polite"></p>' +
+            heart(p, "button") +
             '<ul class="assure"><li>Cash on delivery or bank transfer</li><li>Islandwide delivery across Sri Lanka</li><li>Questions about fit? Ask us on WhatsApp</li></ul>' +
             '<p class="desc">' + (has(p.description) ? esc(p.description) : '<span class="missing">Product description coming soon.</span>') + "</p>" +
             acc("Size &amp; fit", "<p>" + modelLine + "</p>" + mTable + mNote, true) +
@@ -853,6 +884,121 @@
     }
   }
 
+  /* ================= WISHLIST PAGE (wishlist.html) ================= */
+  function initWishlist() {
+    var root = $("#wishlist");
+    if (!root) return;
+    var lastRemoved = -1;      // where the focus goes after removing a piece
+
+    function absUrl(p) { return new URL(productUrl(p), location.href).href; }
+    function orderMessage(p) {
+      if (!inStock(p).length) {
+        return "Hi Curvana & Co! Will " + p.name + " (" + p.colour + ") be back in stock? My size is: ";
+      }
+      return "Hi Curvana & Co! I'd like to order from my wishlist:\n\n" +
+        "Product: " + p.name + "\n" +
+        "Colour: " + p.colour + "\n" +
+        "Price: " + (has(p.price) ? fmtPrice(p.price) : "please let me know") + "\n" +
+        "My size is: \n\n" + absUrl(p);
+    }
+    function wholeMessage(items) {
+      return "Hi Curvana & Co! Here's my wishlist. I'd like to order:\n\n" +
+        items.map(function (p, i) {
+          return (i + 1) + ". " + p.name + " (" + p.colour + "), " + (has(p.price) ? fmtPrice(p.price) : "price on request") +
+            (inStock(p).length ? "" : ", sold out") + "\n" + absUrl(p);
+        }).join("\n\n") +
+        "\n\nMy size is: ";
+    }
+    function sizesHTML(p) {
+      var stock = inStock(p);
+      return '<ul class="wish-sizes" aria-label="Sizes">' + ALL_SIZES.map(function (s) {
+        var ok = stock.indexOf(s) > -1;
+        return "<li" + (ok ? "" : ' class="is-out"') + ">" + s + (ok ? "" : '<span class="visually-hidden">, sold out</span>') + "</li>";
+      }).join("") + "</ul>";
+    }
+    function itemHTML(p) {
+      var url = productUrl(p), out = !inStock(p).length;
+      return '<li class="wish-item">' +
+        '<a class="wish-item__media" href="' + url + '" tabindex="-1" aria-hidden="true">' +
+          photoBox((p.photos || [])[0], "No photo", { bg: tone(PRODUCTS.indexOf(p)) }) + "</a>" +
+        '<div class="wish-item__body">' +
+          '<h2 class="wish-item__name"><a href="' + url + '">' + esc(p.name) + "</a></h2>" +
+          '<p class="wish-item__meta">' + esc(p.colour) + (has(p.category) ? " · " + esc(p.category) : "") + "</p>" +
+          '<p class="wish-item__price">' + esc(fmtPrice(p.price)) + "</p>" +
+          '<p class="wish-item__meta">' + esc(sizeRange(p)) + "</p>" +
+          sizesHTML(p) +
+          '<div class="wish-item__actions">' +
+            '<a class="btn btn--solid" href="' + esc(waLink(orderMessage(p))) + '" target="_blank" rel="noopener">' + icon("wa") +
+              (out ? "Ask about restock" : "Order on WhatsApp") + '<span class="visually-hidden">: ' + esc(p.name) + "</span></a>" +
+            '<button class="link-btn" type="button" data-remove="' + esc(p.uuid) + '">Remove<span class="visually-hidden"> ' + esc(p.name) + " from your wishlist</span></button>" +
+          "</div>" +
+        "</div>" +
+      "</li>";
+    }
+
+    function render() {
+      var st = ACC ? ACC.status() : { enabled: false, signedIn: false };
+      var ids = ACC ? ACC.wishlist.ids() : [];
+      var byId = {};
+      PRODUCTS.forEach(function (p) { if (p.uuid) byId[p.uuid] = p; });
+      var items = ids.map(function (id) { return byId[id]; }).filter(Boolean);   // only pieces still on the shop
+      var gone = ids.length - items.length;
+      var loading = ACC && ACC.wishlist.loading();
+
+      var note = st.signedIn
+        ? "Saved to your account, so it's on every device you sign in on."
+        : st.enabled
+          ? 'Saved on this device. <a href="account.html?next=wishlist.html">Sign in</a> to keep it on all your devices.'
+          : "Saved on this device, in this browser.";
+      var html =
+        '<div class="wish-head">' +
+          '<header class="page__head">' +
+            '<p class="eyebrow">Saved for later</p>' +
+            '<h1 class="page__title" tabindex="-1">My wishlist.</h1>' +
+            '<p class="page__lead">' + note + "</p>" +
+          "</header>" +
+          (items.length && !loading
+            ? '<a class="btn btn--solid btn--lg" href="' + esc(waLink(wholeMessage(items))) + '" target="_blank" rel="noopener">' + icon("wa") + "Send my whole wishlist on WhatsApp</a>"
+            : "") +
+        "</div>";
+
+      if (loading) {
+        html += '<p class="wish-empty" role="status">Loading your wishlist…</p>';
+      } else if (!items.length) {
+        html += '<div class="wish-empty">' +
+          "<p>Your wishlist is empty. Tap the heart on any piece to save it here, then order it on WhatsApp when you're ready.</p>" +
+          '<a class="btn btn--solid" href="index.html#shop">Explore the collection</a></div>';
+      } else {
+        html += '<ul class="wish-list" aria-label="Saved pieces">' + items.map(itemHTML).join("") + "</ul>";
+      }
+      if (gone > 0 && !loading) {
+        html += '<p class="wish-gone">' + (gone === 1 ? "1 piece you saved is" : gone + " pieces you saved are") +
+          " no longer on the shop, so " + (gone === 1 ? "it isn't" : "they aren't") + " shown.</p>";
+      }
+      root.innerHTML = html;
+
+      if (lastRemoved > -1) {
+        var btns = $$("[data-remove]", root);
+        var to = btns[Math.min(lastRemoved, btns.length - 1)] || $(".page__title", root);
+        lastRemoved = -1;
+        if (to) to.focus();
+      }
+    }
+
+    root.addEventListener("click", function (e) {
+      var b = e.target.closest("[data-remove]");
+      if (!b || !ACC) return;
+      lastRemoved = $$("[data-remove]", root).indexOf(b);
+      ACC.wishlist.toggle(b.getAttribute("data-remove"));
+    });
+
+    if (ACC) {
+      ACC.wishlist.onChange(render);
+      ACC.onAuthChange(render);
+    }
+    render();
+  }
+
   function relatedHTML(p) {
     var others = PRODUCTS.filter(function (x) { return x !== p; });
     others.sort(function (a, b) { return (b.category === p.category) - (a.category === p.category); });
@@ -884,9 +1030,12 @@
       if (finished) return;
       clearTimeout(giveUp);
       doneLoading();
+      // before the pages are drawn, so the hearts show what's already saved
+      if (ACC) ACC.start({ settings: SETTINGS_ROW, products: PRODUCTS });
       initContact();
       initHome();
       initProduct();
+      initWishlist();
       finished = true;
     }).catch(fail);
   }
