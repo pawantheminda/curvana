@@ -273,6 +273,29 @@ body.menu-open { overflow: hidden; }
   text-align: center;
 }
 
+/* ---------- Loading state ----------
+   Grey shapes where the products, photos and text will appear, shown by
+   app.js while the shop data loads from the database. */
+.sk { background: var(--surface-photo-2); animation: sk-pulse 1.6s var(--ease-standard) infinite; }
+.sk-line { display: block; height: 0.9em; max-width: 100%; }
+.sk-line--name { width: 60%; }
+.sk-line--price { width: 25%; }
+.sk-line--meta { width: 45%; margin-top: var(--space-3); }
+.sk-line--tab { display: inline-block; width: 4.5rem; height: 1.2em; margin-block: var(--space-4); }
+.sk-line--cat { width: min(14rem, 60%); height: 1.4em; }
+.sk-line--inline { display: inline-block; width: 7em; vertical-align: middle; }
+.sk-card .product-card__body { align-items: center; }
+.sk-card .ph { padding: 0; }
+@keyframes sk-pulse { 50% { opacity: 0.45; } }
+@media (prefers-reduced-motion: reduce) { .sk { animation: none; } }
+
+/* ---------- Couldn't load the shop data (no internet, database down) ---------- */
+.load-error { display: grid; justify-items: center; gap: var(--space-4); }
+.empty-note.load-error { padding-block: var(--space-8); border-style: solid; }
+.load-error__title { font-size: var(--font-size-xl); color: var(--text-primary); }
+.load-error p:not(.eyebrow) { max-width: var(--container-text); }
+.load-error__actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-3); margin-top: var(--space-2); }
+
 /* ---------- Size table (size guide, garment measurements) ---------- */
 .table-box { overflow-x: auto; margin-block: var(--space-4); border-top: var(--border-width-hairline) solid var(--border-strong); }
 .size-table { width: 100%; border-collapse: collapse; font-size: var(--font-size-sm); }

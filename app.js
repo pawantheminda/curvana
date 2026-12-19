@@ -1,21 +1,29 @@
 /* =====================================================================
    Curvana & Co — site code.
    You don't need to edit this file. Products, photos, prices, sizes and
-   the site text live in data/products/*.json and data/site.json, and are
-   edited from the admin panel at /admin.
+   the site text live in the Supabase database (tables "products" and
+   "site_settings"). The connection details are in js/supabase-config.js.
 
    index.html   → home page: categories, featured carousel, shop tabs,
                   size guide, delivery, story and Instagram are filled in
-                  from the data files.
-   product.html → one page for every product (product.html?id=…).
+                  from the database.
+   product.html → one page for every product (product.html?id=<slug>).
+
+   While the data loads, the pages show grey placeholder shapes. If the
+   database can't be reached, they show a short message with a WhatsApp
+   button, so customers can still order.
    ===================================================================== */
 (function () {
   "use strict";
 
   document.documentElement.classList.add("js");
 
-  /* filled in by loadData() from data/site.json and data/products.json */
+  /* filled in by loadData() from the database */
   var SITE = {}, SHOP = {}, PRODUCTS = [], SIZE_GUIDE = [];
+
+  var CFG = window.CURVANA_SUPABASE || {};
+  /* give up and show the "couldn't load" message after this long */
+  var LOAD_TIMEOUT_MS = 15000;
 
   var ALL_SIZES = ["L", "XL", "2XL", "3XL", "4XL"];
   /* the order categories are listed in; a new category added in
@@ -72,15 +80,9 @@
       img + (opts.extra || "") + "</div>";
   }
 
-  /* ---------- load the shop data ---------- */
-  function getJSON(url) {
-    // "no-cache" checks for a newer copy, so edits from /admin show up straight away
-    return fetch(url, { cache: "no-cache" }).then(function (r) {
-      if (!r.ok) throw new Error(url + " → " + r.status);
-      return r.json();
-    });
-  }
-  /* WhatsApp number as typed in /admin ("070 369 9555", "+94 70…") → "94703699555" */
+  /* ---------- load the shop data from Supabase ---------- */
+
+  /* WhatsApp number as typed in the settings ("070 369 9555", "+94 70…") → "94703699555" */
   function waIntl(n) {
     var d = String(n || "").replace(/\D/g, "");
     if (d.charAt(0) === "0") d = "94" + d.slice(1);
@@ -97,58 +99,239 @@
     return String(v || "").trim().replace(/^https?:\/\/(www\.)?instagram\.com\//i, "").replace(/^@/, "").replace(/[/?#].*$/, "");
   }
 
+  /* The WhatsApp number already written into the page's links (index.html,
+     product.html). Used until the settings load, and if they can't load. */
+  var FALLBACK_WA = (function () {
+    var a = $('a.wa-general[href*="wa.me/"]');
+    var m = a && a.getAttribute("href").match(/wa\.me\/(\d+)/);
+    return m ? m[1] : "";
+  })();
+
+  /* Photo address. All three kinds work:
+       /images/wrap-midi-front.jpg              a file on this website (today)
+       https://…supabase.co/storage/v1/…        a full link, used as it is
+       wrap-midi/front.jpg                      a file in the "product-photos"
+                                                storage bucket (no leading /) */
+  function photoUrl(src) {
+    src = String(src == null ? "" : src).trim();
+    if (!src) return "";
+    if (/^(https?:)?\/\//i.test(src) || /^(\/|\.|images\/|data:image\/|blob:)/i.test(src)) return src;
+    return String(CFG.url || "").replace(/\/+$/, "") + "/storage/v1/object/public/" +
+      encodeURIComponent(CFG.photoBucket || "product-photos") + "/" +
+      src.split("/").map(encodeURIComponent).join("/");
+  }
+  function photo(ph) {
+    ph = ph || {};
+    return { src: photoUrl(ph.src), alt: ph.alt || "", stock: !!ph.stock };
+  }
+
+  /* columns the public pages need (nothing else is downloaded) */
+  var PRODUCT_COLUMNS = "slug, name, category, colour, price, sizes, description, fabric, care, " +
+    "model_height, model_size, measurements, is_new, photos";
+  var SETTINGS_COLUMNS = "whatsapp, email, instagram, delivery_charge, delivery_time, exchange_policy, " +
+    "story_heading, story_text, story_vision, hero_image, plus_image, plus_detail_image, delivery_image, " +
+    "story_image, story_detail_image, instagram_photos, size_guide";
+
+  /* database row (site_settings) → the shape the page code uses */
+  function settingsFromRow(r) {
+    r = r || {};
+    return {
+      whatsapp: r.whatsapp, email: r.email, instagram: r.instagram,
+      deliveryCharge: r.delivery_charge, deliveryTime: r.delivery_time, exchangePolicy: r.exchange_policy,
+      story: { heading: r.story_heading, text: r.story_text, vision: r.story_vision },
+      heroImage: photo(r.hero_image),
+      plusImage: photo(r.plus_image),
+      plusDetailImage: photo(r.plus_detail_image),
+      deliveryImage: photo(r.delivery_image),
+      storyImage: photo(r.story_image),
+      storyDetailImage: photo(r.story_detail_image),
+      instagramPhotos: (r.instagram_photos || []).map(photo),
+      sizeGuide: r.size_guide || []
+    };
+  }
+
+  /* database row (products) → the shape the page code uses */
+  function productFromRow(r) {
+    var p = {
+      id: r.slug,                       // product.html?id=<slug>, same links as before
+      name: String(r.name || ""),
+      category: r.category || "",
+      colour: r.colour || "",
+      price: r.price,                   // null = "Price on request"
+      sizes: r.sizes || [],
+      isNew: !!r.is_new,
+      description: r.description || "",
+      fabric: r.fabric || "",
+      care: r.care || "",
+      model: { height: r.model_height || "", wearing: r.model_size || "" }
+    };
+    // a photo with no description gets the product name, so it's never blank
+    p.photos = (r.photos || []).filter(function (ph) { return ph && has(ph.src); }).map(function (ph, i) {
+      return { src: photoUrl(ph.src), alt: has(ph.alt) ? ph.alt : p.name + " in " + p.colour + ", photo " + (i + 1) };
+    });
+    // measurements are stored as one row per measurement ("Bust": L, XL, …);
+    // the page shows one row per size, so turn them round here
+    var rows = (r.measurements || []).filter(function (m) { return m && has(m.name); });
+    p.measurements = {};
+    if (rows.length) {
+      ALL_SIZES.forEach(function (s) {
+        p.measurements[s] = {};
+        rows.forEach(function (m) { p.measurements[s][m.name] = has(m[s]) ? String(m[s]) : ""; });
+      });
+    }
+    return p;
+  }
+
+  var abortLoad = window.AbortController ? new AbortController() : null;
+
   function loadData() {
-    return Promise.all([getJSON("data/site.json"), getJSON("data/products.json")]).then(function (res) {
-      SITE = res[0] || {};
+    var lib = window.supabase;
+    if (!lib || typeof lib.createClient !== "function") {
+      return Promise.reject(new Error("supabase-js didn't load (no internet, or the CDN is blocked)."));
+    }
+    if (!has(CFG.url) || !has(CFG.publishableKey) || /PASTE_YOUR/i.test(CFG.publishableKey)) {
+      return Promise.reject(new Error("Add the Supabase publishable key to js/supabase-config.js."));
+    }
+    var db = lib.createClient(CFG.url, CFG.publishableKey, {
+      // the public pages don't log anyone in, so don't keep a login in the browser
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
+    });
+
+    // shop order: position 1, 2, 3 … (empty last), then by name
+    var products = db.from("products").select(PRODUCT_COLUMNS)
+      .eq("published", true)
+      .order("position", { ascending: true, nullsFirst: false })
+      .order("name", { ascending: true });
+    var settings = db.from("site_settings").select(SETTINGS_COLUMNS).limit(1).maybeSingle();
+    if (abortLoad) {
+      products = products.abortSignal(abortLoad.signal);
+      settings = settings.abortSignal(abortLoad.signal);
+    }
+
+    return Promise.all([settings, products]).then(function (res) {
+      if (res[0].error) throw res[0].error;
+      if (res[1].error) throw res[1].error;
+
+      SITE = settingsFromRow(res[0].data);
       SHOP = {
-        whatsapp: waIntl(SITE.whatsapp),
+        whatsapp: waIntl(SITE.whatsapp) || FALLBACK_WA,
         email: has(SITE.email) ? String(SITE.email).trim() : "",
         instagram: igHandle(SITE.instagram)
       };
-      SIZE_GUIDE = SITE.sizeGuide || [];
-
-      var used = {};
-      PRODUCTS = ((res[1] || {}).products || []).filter(function (p) { return p && has(p.name); });
-      PRODUCTS.forEach(function (p) {
-        p.category = p.category || "";
-        p.colour = p.colour || "";
-        // link name: use the one given, otherwise make one from name + colour
-        var id = has(p.id) ? slug(p.id) : slug(p.name + " " + p.colour);
-        var base = id, n = 2;
-        while (used[id]) id = base + "-" + n++;
-        used[id] = true;
-        p.id = id;
-        // a photo with no description gets the product name, so it's never blank
-        p.photos = (p.photos || []).filter(function (ph) { return ph && has(ph.src); }).map(function (ph, i) {
-          return { src: ph.src, alt: has(ph.alt) ? ph.alt : p.name + " in " + p.colour + ", photo " + (i + 1) };
-        });
-        // measurements are stored as one row per measurement ("Bust": L, XL, …);
-        // the page shows one row per size, so turn them round here
-        var rows = (p.measurements || []).filter(function (m) { return m && has(m.name); });
-        if (rows.length) {
-          var table = {};
-          ALL_SIZES.forEach(function (s) {
-            table[s] = {};
-            rows.forEach(function (m) { table[s][m.name] = has(m[s]) ? String(m[s]) : ""; });
-          });
-          p.measurements = table;
-        } else {
-          p.measurements = {};
-        }
-      });
+      SIZE_GUIDE = SITE.sizeGuide;
+      PRODUCTS = (res[1].data || []).filter(function (r) { return r && has(r.slug) && has(r.name); }).map(productFromRow);
     });
   }
 
-  function loadFailed(err) {
-    if (window.console) console.error("Curvana & Co: could not load the shop data.", err,
-      "If you opened the file by double-clicking it, open it with Live Server instead.");
-    var msg = "Sorry, the collection didn't load. Please refresh the page, or message us on WhatsApp.";
-    ["#grid", "#featuredTrack", "#categoryList"].forEach(function (sel) {
-      var el = $(sel);
-      if (el) el.innerHTML = sel === "#grid" ? '<li class="empty-note">' + msg + "</li>" : "";
+  /* ---------- loading state: grey shapes where the content will go ---------- */
+  var STATUS_LOADING = '<p class="visually-hidden" role="status" data-load-status>Loading the collection…</p>';
+
+  function skeletonCard() {
+    return '<li class="product-card sk-card" aria-hidden="true">' +
+      '<div class="product-card__media"><div class="ph sk"></div></div>' +
+      '<div class="product-card__body"><span class="sk sk-line sk-line--name"></span><span class="sk sk-line sk-line--price"></span></div>' +
+      '<span class="sk sk-line sk-line--meta"></span>' +
+      "</li>";
+  }
+  function repeat(s, n) { return new Array(n + 1).join(s); }
+
+  function showLoading() {
+    var grid = $("#grid"), track = $("#featuredTrack"), list = $("#categoryList"), tabs = $("#shopTabs");
+    if (grid) {
+      grid.innerHTML = repeat(skeletonCard(), 4);
+      grid.insertAdjacentHTML("beforebegin", STATUS_LOADING);
+      $("#shop").setAttribute("aria-busy", "true");
+    }
+    if (track) track.innerHTML = repeat(skeletonCard(), 4);
+    if (tabs) tabs.innerHTML = '<span class="sk sk-line sk-line--tab"></span><span class="sk sk-line sk-line--tab"></span><span class="sk sk-line sk-line--tab"></span>';
+    if (list) list.innerHTML = repeat('<li aria-hidden="true"><span class="category-list__link"><span class="sk sk-line sk-line--cat"></span></span></li>', 4);
+    $$("[data-photo]").forEach(function (fig) {
+      fig.innerHTML = '<div class="ph sk' + (fig.hasAttribute("data-on-accent") ? " ph--on-accent" : "") + '"></div>';
     });
+    $$("[data-site]").forEach(function (el) { el.innerHTML = '<span class="sk sk-line sk-line--inline"></span>'; });
+
     var root = $("#product");
-    if (root) root.innerHTML = '<div class="container pdp-empty"><p>' + msg + "</p></div>";
+    if (root) {
+      root.setAttribute("aria-busy", "true");
+      root.innerHTML = STATUS_LOADING.replace("the collection", "this piece") +
+        '<div class="container pdp-wrap" aria-hidden="true">' +
+          '<div class="crumbs"><span class="sk sk-line sk-line--crumbs"></span></div>' +
+          '<div class="pdp">' +
+            '<div class="gallery"><div class="track"><div class="ph sk"></div></div></div>' +
+            '<div class="info">' +
+              '<span class="sk sk-line sk-line--eyebrow"></span>' +
+              '<span class="sk sk-line sk-line--title"></span>' +
+              '<span class="sk sk-line sk-line--meta"></span>' +
+              '<span class="sk sk-line sk-line--price"></span>' +
+              '<div class="sizes sk-sizes">' + repeat('<span class="size sk"></span>', 5) + "</div>" +
+              '<span class="sk sk-btn"></span>' +
+            "</div>" +
+          "</div>" +
+        "</div>";
+    }
+  }
+  function doneLoading() {
+    $$("[data-load-status]").forEach(function (el) { el.remove(); });
+    $$("[aria-busy]").forEach(function (el) { el.removeAttribute("aria-busy"); });
+  }
+
+  /* ---------- couldn't reach the database: say so, and keep WhatsApp working ---------- */
+  function loadFailed(err) {
+    if (window.console) console.error("Curvana & Co: could not load the shop data from Supabase.",
+      (err && (err.message || err.details || err.code)) || err, err);
+    doneLoading();
+    $$(".sk").forEach(function (el) { el.remove(); });
+
+    var wa = "https://wa.me/" + FALLBACK_WA + "?text=";
+    var retry = '<button class="btn btn--outline" type="button" data-retry>Try again</button>';
+    function box(tag, title, text, waText, waLabel) {
+      return '<p class="eyebrow">Connection problem</p>' +
+        "<" + tag + ' class="load-error__title">' + title + "</" + tag + ">" +
+        "<p>" + text + "</p>" +
+        '<div class="load-error__actions">' +
+          '<a class="btn btn--solid" href="' + wa + encodeURIComponent(waText) + '" target="_blank" rel="noopener">' + icon("wa") + esc(waLabel) + "</a>" +
+          retry +
+        "</div>";
+    }
+
+    /* home page */
+    var grid = $("#grid");
+    if (grid) {
+      $("#shopTabs").innerHTML = "";
+      grid.innerHTML = '<li class="empty-note load-error" role="alert">' +
+        box("h3", "The collection didn't load.",
+          "Please check your internet connection and try again. You can still order: message us on WhatsApp and we'll help you choose.",
+          "Hi Curvana & Co! I'd like to see the collection and place an order.", "Order on WhatsApp") +
+        "</li>";
+      // categories and the carousel have nothing to show without products
+      $("#categories").hidden = true;
+      $("#categoryList").innerHTML = "";
+      $("#featuredTrack").innerHTML = "";
+      var featured = $("[data-carousel='featured']");
+      if (featured) featured.closest("section").hidden = true;
+      $$("[data-photo]").forEach(function (fig) {
+        fig.innerHTML = photoBox(null, "", { onAccent: fig.hasAttribute("data-on-accent"), bg: "var(--surface-photo-2)" });
+      });
+      var ig = $("#instaGrid");
+      if (ig) ig.hidden = true;
+      var sizes = $("#sizeTable");
+      if (sizes) sizes.innerHTML = ALL_SIZES.map(function (s) { return "<tr><td>" + s + "</td><td>—</td><td>—</td><td>—</td></tr>"; }).join("");
+      initWhatsAppBar();
+    }
+    $$("[data-site]").forEach(function (el) { el.textContent = "Ask us on WhatsApp"; el.classList.remove("placeholder"); });
+
+    /* product page: the link still says which piece, so put it in the message */
+    var root = $("#product");
+    if (root) {
+      document.title = "Curvana & Co — Plus-size fashion, sizes L–4XL";
+      root.innerHTML = '<div class="container pdp-empty load-error" role="alert">' +
+        box("h1", "We couldn't load this piece right now.",
+          "Please check your internet connection and try again. You can still order: message us on WhatsApp with the piece and your size.",
+          "Hi Curvana & Co! I'd like to order this piece:\n" + location.href.split("#")[0] + "\n\nMy size is: ", "Order on WhatsApp") +
+        "</div>";
+    }
+
+    $$("[data-retry]").forEach(function (b) { b.addEventListener("click", function () { location.reload(); }); });
   }
 
   /* categories that have at least one product, in the usual order */
@@ -680,10 +863,34 @@
       '<ul class="product-grid">' + others.map(cardHTML).join("") + "</ul></div></section>";
   }
 
+  /* ---------- start ---------- */
   initCommon();
-  loadData().then(function () {
-    initContact();
-    initHome();
-    initProduct();
-  }).catch(loadFailed);
+  showLoading();
+
+  var finished = false;
+  function fail(err) {
+    if (finished) return;
+    finished = true;
+    clearTimeout(giveUp);
+    if (abortLoad) abortLoad.abort();
+    loadFailed(err);
+  }
+  // a very slow connection shouldn't leave the grey shapes up forever
+  var giveUp = setTimeout(function () { fail(new Error("Timed out after " + LOAD_TIMEOUT_MS / 1000 + " s.")); }, LOAD_TIMEOUT_MS);
+
+  function start() {
+    if (finished) return;
+    loadData().then(function () {
+      if (finished) return;
+      clearTimeout(giveUp);
+      doneLoading();
+      initContact();
+      initHome();
+      initProduct();
+      finished = true;
+    }).catch(fail);
+  }
+  // supabase-js is loaded with "defer", so it's ready once the page has been read
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
+  else start();
 })();

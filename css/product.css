@@ -149,6 +149,17 @@
 .pdp-empty h1 { font-size: var(--font-size-2xl); }
 .pdp-empty p { color: var(--text-secondary); }
 
+/* ---------- Loading state (grey shapes while the product loads) ---------- */
+.track > .ph.sk { padding: 0; }
+.info .sk-line--eyebrow { width: 6rem; margin-bottom: var(--space-4); }
+.info .sk-line--title { width: 80%; height: var(--font-size-2xl); }
+.info .sk-line--price { width: 7rem; height: 1.4em; margin-top: var(--space-4); }
+.sk-line--crumbs { width: 12rem; }
+.sk-sizes { margin-top: var(--space-7); }
+.sk-sizes .size { border-color: transparent; }
+.sk-btn { display: block; min-height: 3.75rem; margin-top: var(--space-5); }
+.pdp-empty .load-error__title { font-size: var(--font-size-2xl); }
+
 /* ---------- You may also like ---------- */
 .related .section-title { margin-bottom: var(--space-7); }
 

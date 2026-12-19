@@ -2,15 +2,20 @@
 
 A simple website for Curvana & Co. It has no shopping cart. Customers pick a size and tap **Order on WhatsApp**. WhatsApp opens with their order message already written.
 
-Products, photos and the site text are edited in the **admin panel** at **https://curvanaco.netlify.app/admin**, so nobody needs to touch code.
+**Where the shop data comes from:** the products and the site settings (WhatsApp number, delivery details, "Our story", home page photos, size guide) are read from the **Supabase database** every time someone opens the site. See [Supabase setup](#supabase-setup).
 
-- [Part A — One-time setup (for Pawan)](#part-a--one-time-setup-for-pawan)
-- [Part B — How to use the admin panel (for the person running the shop)](#part-b--how-to-use-the-admin-panel)
+> **The old admin panel at `/admin` no longer changes the live site.** It still saves to the files in `data/`, but the website doesn't read those files any more. Until the new admin dashboard is ready (a later step), change products and settings in Supabase's **Table Editor**: see [Changing products and settings for now](#changing-products-and-settings-for-now). Parts A and B below describe the old admin panel and are kept only until it is removed.
+
+- [Supabase setup](#supabase-setup) (how the site gets its data now)
+- [Part A — One-time setup of the old admin panel (for Pawan)](#part-a--one-time-setup-for-pawan)
+- [Part B — How to use the old admin panel](#part-b--how-to-use-the-admin-panel)
 - [Files](#files)
 
 ---
 
 ## Part A — One-time setup (for Pawan)
+
+> **Old setup.** This part is for the old Decap admin panel, which no longer changes the live site (see the top of this file). Netlify still publishes the site from GitHub as described in A1, and that part still matters. Steps A2–A5 are only needed if you still want to use the old panel.
 
 The admin panel saves every change to the GitHub repository `pawantheminda/curvana` (branch `main`), and Netlify publishes the site from there. Login uses Netlify's built-in GitHub login (OAuth). Git Gateway and Netlify Identity are **not** used.
 
@@ -73,24 +78,22 @@ If login fails, check the callback URL in A2 first. It must be exactly `https://
 
 ### Good to know (for Pawan)
 
-- **How products are stored.** Each product is its own file in `data/products/`. The file name is the product's web link, for example `data/products/wrap-midi.json` → `product.html?id=wrap-midi`. `scripts/build-products.js` combines them into `data/products.json`, which is what the website loads. Netlify runs the script on every deploy. `data/products.json` is made by the script, so it's in `.gitignore`. It was committed before this change, so stop tracking it once with `git rm --cached data/products.json` and commit that.
-- **Pull before you edit code.** Every **Publish** in the admin panel is a commit on `main`. Run `git pull` before changing files on your computer, or your push will be rejected.
-- **Previewing on your computer.**
-  1. Run `node scripts/build-products.js` in this folder (Node.js, no packages needed). Run it again after products change, or use `node scripts/build-products.js --watch` to rebuild automatically.
-  2. In VS Code, right-click `index.html` → **Open with Live Server**.
-
-  Double-clicking `index.html` doesn't work, because the browser won't load the data files that way.
-- **Trying the admin panel on your computer without touching GitHub.** Run `npx decap-server` in this folder (keep it running), then open `http://127.0.0.1:5500/admin/` with Live Server and click **Login**. Changes are saved to the files on your computer instead of GitHub. Run the build script afterwards to see them on the site. Without `decap-server`, the admin panel on your computer logs in to the real GitHub repository, and anything you publish goes live. (This uses Decap's `local_backend` setting, which only applies on `localhost` / `127.0.0.1`, never on the live site.)
+- **How products are stored (old).** The website now reads products from the Supabase `products` table. The files below are left over from the old admin panel and are no longer read by the site: each product was its own file in `data/products/`, and `scripts/build-products.js` combined them into `data/products.json`. Netlify still runs that script on every deploy (`netlify.toml`); it's harmless, and can go when the old files are removed.
+- **Pull before you edit code.** Every **Publish** in the old admin panel is a commit on `main`. Run `git pull` before changing files on your computer, or your push will be rejected.
+- **Previewing on your computer.** In VS Code, right-click `index.html` → **Open with Live Server**. The page loads the real data from Supabase, so you need an internet connection. No build step is needed any more. Double-clicking `index.html` doesn't work properly; always use Live Server.
+- **Trying the old admin panel on your computer without touching GitHub.** Run `npx decap-server` in this folder (keep it running), then open `http://127.0.0.1:5500/admin/` with Live Server and click **Login**. Changes are saved to the files on your computer instead of GitHub. They won't show on the website, which reads Supabase now.
 - **The admin page is hidden from Google.** It has a `noindex` tag, and the `_headers` file adds the same rule for everything in `/admin/`.
-- **Admin panel look.** `admin/logo.svg` is the logo on the login screen and top bar. `admin/preview.js` draws the live previews with the site's own stylesheets in `css/`. It copies how `app.js` and `index.html` build the product card, product page and home page sections, so if you change those, change `preview.js` to match. Photos marked "Stock photo" get a wine "STOCK PHOTO" badge in the preview only, never on the website.
+- **Old admin panel look.** `admin/logo.svg` is the logo on the login screen and top bar. `admin/preview.js` draws the live previews with the site's own stylesheets in `css/`. It copies how `app.js` and `index.html` build the product card, product page and home page sections, so if you change those, change `preview.js` to match. Photos marked "Stock photo" get a wine "STOCK PHOTO" badge in the preview only, never on the website.
 - **Design system.** `css/tokens.css` holds every colour, font size, space and motion value (copied from the design reference). `base.css`, `components.css`, `home.css` and `product.css` only use those tokens. The font is Century Gothic where the visitor has it, otherwise Questrial, which is included in `assets/fonts/` with its OFL licence (`OFL.txt`, keep it with the font).
 - **Header and footer.** They're the same on `index.html` and `product.html`. If you change one, change both. On the product page, links point to `index.html#…`.
-- **Stock photos.** `images/stock/` holds the Pexels photos used as home page mood pictures (hero, delivery, "Our story", Instagram). Credits are in `images/stock/CREDITS.md`. Each one is marked `"stock": true` in `data/site.json`. They must never be used as product photos.
+- **Stock photos.** `images/stock/` holds the Pexels photos used as home page mood pictures (hero, delivery, "Our story", Instagram). Credits are in `images/stock/CREDITS.md`. Each one is marked `"stock": true` in the photo columns of the Supabase `site_settings` table. They must never be used as product photos.
 - **Decap CMS version.** `admin/index.html` loads Decap CMS version 3.17.3. To upgrade, change the version number in that file and test the admin panel.
 
 ---
 
 ## Part B — How to use the admin panel
+
+> **This panel no longer changes the live website.** Anything you publish here is saved, but customers won't see it. Until the new dashboard is ready, ask Pawan to make changes, or follow [Changing products and settings for now](#changing-products-and-settings-for-now).
 
 *For the person who runs the shop. You don't need to know anything about code.*
 
@@ -165,11 +168,55 @@ Always finish with **Publish → Publish now**.
 
 ## Supabase setup
 
-*The website doesn't use Supabase yet. This only prepares the database (step 2 of the move).*
+*The public website reads its products and settings from Supabase (step 3 of the move). The database was set up in step 2.*
 
 Project: `https://tiiwkceozoyyauiozzky.supabase.co`
 
 **Keys:** only the **publishable** (anon) key ever goes into website files. Never put the **secret / service_role** key in any file, chat or commit. It skips every security rule below.
+
+### Where the website's data comes from
+
+| On the website | Comes from |
+|---|---|
+| Products: shop tabs, categories, featured carousel, product pages, "You may also like" | Supabase table `products`, only rows with `published` ticked, in `position` order (1 first, empty last, then by name) |
+| WhatsApp number, email, Instagram, delivery charge and time, exchange policy, "Our story", home page photos, Instagram photos, size guide | Supabase table `site_settings` (its one row) |
+| Product photos and home page photos | Still the files in `images/` on this website, for now. The database stores their paths, for example `/images/wrap-midi-front.jpg` |
+
+How it works:
+
+- `js/supabase-config.js` holds the project address and the publishable key.
+- `index.html` and `product.html` load **supabase-js** from jsDelivr, pinned to one version (2.120.1), with an `integrity` value so the browser refuses the file if it ever changes.
+- `app.js` asks Supabase for the published products and the settings, then builds the page exactly as before.
+- **Product links didn't change.** A product's link is still `product.html?id=<slug>`, for example `product.html?id=wrap-midi`, so links people shared before still work. Don't change a product's `slug` once it's live, or its old links will show "This piece isn't available."
+- **While loading**, the page shows soft grey shapes where the products and photos will appear.
+- **If Supabase can't be reached** (no internet, Supabase down, or no answer after 15 seconds), the page says "Connection problem" with an **Order on WhatsApp** button and a **Try again** button. The WhatsApp button uses the number written in the page's HTML (`wa.me/94703699555`), so it works even when nothing loads. On a product page, the message includes the product's link. If the WhatsApp number ever changes, change it in the `site_settings` table **and** in `index.html` and `product.html`.
+- **Photos** can be any of three kinds, so moving them into Supabase Storage later needs no code change:
+  - `/images/wrap-midi-front.jpg`: a file on this website (what's used today)
+  - `https://tiiwkceozoyyauiozzky.supabase.co/storage/v1/object/public/product-photos/…`: a full link, used as it is
+  - `wrap-midi/front.jpg` (no `/` at the start): a file in the `product-photos` storage bucket
+
+### Connect the website (once)
+
+1. In Supabase, open **Project Settings → API Keys** and copy the **Publishable key** (it starts with `sb_publishable_`). Don't copy the secret key.
+2. Open `js/supabase-config.js` and paste it in place of `PASTE_YOUR_PUBLISHABLE_KEY_HERE`.
+3. Open `index.html` with Live Server. You should see the 6 products. If you see "Connection problem" instead, press F12 → **Console**: the red line says why, for example "Add the Supabase publishable key to js/supabase-config.js."
+
+### Changing products and settings for now
+
+Until the new admin dashboard is built, make changes in Supabase. Changes show on the website the next time a page is opened. No publish step or deploy is needed.
+
+1. Open https://supabase.com/dashboard → the project → **Table Editor**.
+2. **Products:** open the `products` table and double-click a cell to change it. For example:
+   - **Price:** whole rupees, for example `4950`. Empty (NULL) shows "Price on request".
+   - **Sold-out size:** edit `sizes` and remove it, for example `{L,XL,2XL}`. Empty `{}` shows "Sold out".
+   - **Hide a product:** untick `published`. Tick it again to bring it back.
+   - **Order on the shop page:** `position` (1 = first).
+   - **New product:** **Insert → Insert row**. Fill in at least `slug` (lowercase-with-dashes, this becomes its link), `name`, `category` and `colour`, then tick `published`.
+3. **Settings:** open the `site_settings` table and edit its one row.
+
+### Upgrading supabase-js
+
+In both `index.html` and `product.html`, change the version number in the jsDelivr address **and** the `integrity` value. To get the new integrity value, open `https://www.srihash.org/` and paste the new address. If only the version changes, the browser blocks the file and the site shows "Connection problem".
 
 ### 1. Create the tables and the seed data
 
@@ -239,23 +286,40 @@ Each order can have two kinds of notes:
 
 ---
 
+### What can be removed later
+
+The public pages no longer use any of these. They're kept for now so nothing is lost before the new dashboard exists. Remove them together once the new dashboard works and the data in Supabase has been checked:
+
+- `admin/` (the whole old Decap admin panel)
+- `data/products/*.json`, `data/site.json` and `data/products.json` (the old data files; Supabase has the same data from `supabase/02_seed.sql`)
+- `scripts/build-products.js`
+- `netlify.toml`: remove the `command = …` build line (keep `publish = "."`), otherwise the deploy fails once the script is gone
+- `_headers`: the `/admin/*` rule
+- `.gitignore`: the `data/products.json` line
+- On GitHub: the "Curvana & Co admin" OAuth app (step A2), and on Netlify the GitHub provider under **Access & security → OAuth** (step A3)
+- README: Part A (except A1), Part B, and the `admin/config.yml` mention under "Website address"
+
+Keep `images/` until the photos have moved into Supabase Storage (a later step); the database still points at those files.
+
+---
+
 ## Files
 
 | File | What it is |
 |---|---|
-| `data/products/*.json` | One file per product: name, price, sizes in stock, photos, measurements. Edited in the admin panel. |
-| `data/products.json` | All products in one file, made by `scripts/build-products.js`. Don't edit it, and don't commit it. |
-| `data/site.json` | WhatsApp, email, Instagram, delivery details, "Our story" text, home page photos and the size guide. Edited in the admin panel. |
-| `admin/` | The admin panel (Decap CMS). `config.yml` decides which boxes appear, `preview.js` draws the live previews, `logo.svg` is the logo. |
-| `scripts/build-products.js`, `netlify.toml` | The small build step Netlify runs on every deploy |
-| `images/` | Photos. The admin panel saves uploads here. See `images/PHOTO-NAMES.txt` |
+| `js/supabase-config.js` | Supabase project address and **publishable** key. The website reads all its data with these. |
+| `supabase/01_schema.sql`, `supabase/02_seed.sql` | The database tables, security rules and starting data (see "Supabase setup") |
+| `data/products/*.json`, `data/site.json`, `data/products.json` | **No longer used by the website.** The old data files from the old admin panel. Will be removed. |
+| `admin/` | **No longer changes the website.** The old admin panel (Decap CMS). Will be removed. |
+| `scripts/build-products.js`, `netlify.toml` | The old build step. Netlify still runs it, but the website doesn't need its output any more |
+| `images/` | Photos. The database points at these for now. See `images/PHOTO-NAMES.txt` |
 | `images/stock/` | Pexels stock photos used only as home page mood pictures, with `CREDITS.md` |
 | `index.html` | Home page: hero, shop by category, featured carousel, plus-size, the shop (tabs), why us, how to order, delivery, questions + size guide, our story, Instagram, final WhatsApp section |
 | `product.html` | The product page. One page shows any product, using the link `product.html?id=...` |
 | `css/` | Design: `tokens.css` (colours, type, spacing), `base.css`, `components.css`, `home.css`, `product.css` |
 | `assets/fonts/` | Questrial font and its licence (`OFL.txt`) |
-| `app.js` | Site code: builds the categories, carousel, shop tabs and product pages from the data files |
-| `_headers` | Netlify setting that keeps the admin panel out of Google |
+| `app.js` | Site code: loads the products and settings from Supabase, then builds the categories, carousel, shop tabs and product pages. Also shows the loading shapes and the "Connection problem" message |
+| `_headers` | Netlify setting that keeps the old admin panel out of Google |
 | `favicon.svg`, `favicon-32.png`, `apple-touch-icon.png` | The "C" icon in the browser tab |
 | `og-image.png` | Picture shown when the link is shared on WhatsApp or Instagram |
 

@@ -17,7 +17,7 @@
 -- =====================================================================
 
 insert into public.products (
-  slug, name, category, colour, price,
+  slug, name, category, colour, price,11
   sizes, description, fabric, care,
   model_height, model_size,
   measurements,

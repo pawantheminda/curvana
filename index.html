@@ -29,6 +29,9 @@
 
 <!-- Design: css/tokens.css holds every colour, size and space; the other files only use those -->
 <link rel="preload" href="assets/fonts/questrial-regular.woff2" as="font" type="font/woff2" crossorigin>
+<!-- Start connecting early to where the shop data comes from (Supabase) and its code (jsDelivr) -->
+<link rel="preconnect" href="https://tiiwkceozoyyauiozzky.supabase.co" crossorigin>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="css/tokens.css">
 <link rel="stylesheet" href="css/base.css">
 <link rel="stylesheet" href="css/components.css">
@@ -80,7 +83,7 @@
 <main id="main">
 
   <!-- ===================== 1. Hero ===================== -->
-  <!-- Photo: /admin → Site settings → "Hero photo" (data/site.json) -->
+  <!-- Photo: Supabase table site_settings → hero_image -->
   <section class="hero" aria-labelledby="hero-title">
     <div class="container hero__grid">
       <div class="hero__text">
@@ -141,7 +144,7 @@
   </section>
 
   <!-- ===================== 4. Plus-size spotlight ===================== -->
-  <!-- Photos: /admin → Site settings → "Plus-size section photos" -->
+  <!-- Photos: Supabase table site_settings → plus_image, plus_detail_image -->
   <section class="plus" aria-labelledby="plus-title" id="plus-size">
     <div class="container plus__grid">
       <figure class="plus__media" data-photo="plusImage" data-label="Campaign photo" data-on-accent></figure>
@@ -258,7 +261,7 @@
   </section>
 
   <!-- ===================== 8. Delivery ===================== -->
-  <!-- Photo and delivery time / charge: /admin → Site settings -->
+  <!-- Photo and delivery time / charge: Supabase table site_settings -->
   <section class="delivery" aria-labelledby="delivery-title" id="delivery">
     <figure class="delivery__media" data-photo="deliveryImage" data-label="Delivery photo"></figure>
     <div class="container delivery__wrap">
@@ -337,7 +340,7 @@
   </section>
 
   <!-- ===================== 10. Our story ===================== -->
-  <!-- Text and photos: /admin → Site settings → "Our story" -->
+  <!-- Text and photos: Supabase table site_settings → story_* columns -->
   <section class="section section--alt story" aria-labelledby="story-title" id="about">
     <div class="container story__grid">
       <div class="story__media">
@@ -355,7 +358,7 @@
   </section>
 
   <!-- ===================== 11. Instagram ===================== -->
-  <!-- Handle and photos: /admin → Site settings → "Instagram" -->
+  <!-- Handle and photos: Supabase table site_settings → instagram, instagram_photos -->
   <section class="section instagram" aria-labelledby="instagram-title">
     <div class="container instagram__head">
       <div>
@@ -418,6 +421,11 @@
   <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-wa"/></svg>Order on WhatsApp
 </a>
 
+<!-- Data: products and site settings come from Supabase (js/supabase-config.js).
+     supabase-js is pinned to one version; "integrity" makes the browser refuse the file if the CDN ever changes it.
+     To upgrade: change the version in the address AND the integrity value (see README, "Supabase setup"). -->
+<script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js" integrity="sha384-FwcSWLQVADltHPNUvAcFYVAWQOxfo21+ooyn1d4/w2k41CctUzs4Fn9o3nO11RE7" crossorigin="anonymous"></script>
+<script src="js/supabase-config.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

@@ -26,6 +26,9 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 
 <link rel="preload" href="assets/fonts/questrial-regular.woff2" as="font" type="font/woff2" crossorigin>
+<!-- Start connecting early to where the shop data comes from (Supabase) and its code (jsDelivr) -->
+<link rel="preconnect" href="https://tiiwkceozoyyauiozzky.supabase.co" crossorigin>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="css/tokens.css">
 <link rel="stylesheet" href="css/base.css">
 <link rel="stylesheet" href="css/components.css">
@@ -75,7 +78,7 @@
   </div>
 </header>
 
-<!-- The product details are filled in automatically from data/products.json -->
+<!-- The product details are filled in automatically from Supabase (table products, matched by slug: product.html?id=<slug>) -->
 <main id="product">
   <noscript><div class="container pdp-empty"><p>Please turn on JavaScript to see this product, or message us on WhatsApp: 070 369 9555.</p></div></noscript>
 </main>
@@ -113,6 +116,11 @@
   </div>
 </footer>
 
+<!-- Data: products and site settings come from Supabase (js/supabase-config.js).
+     supabase-js is pinned to one version; "integrity" makes the browser refuse the file if the CDN ever changes it.
+     To upgrade: change the version in the address AND the integrity value (see README, "Supabase setup"). -->
+<script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js" integrity="sha384-FwcSWLQVADltHPNUvAcFYVAWQOxfo21+ooyn1d4/w2k41CctUzs4Fn9o3nO11RE7" crossorigin="anonymous"></script>
+<script src="js/supabase-config.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
