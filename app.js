@@ -1,18 +1,28 @@
 /* =====================================================================
    Curvana & Co — site code.
    You don't need to edit this file. Products, photos, prices, sizes and
-   the site text live in data/products.json and data/site.json, and are
+   the site text live in data/products/*.json and data/site.json, and are
    edited from the admin panel at /admin.
+
+   index.html   → home page: categories, featured carousel, shop tabs,
+                  size guide, delivery, story and Instagram are filled in
+                  from the data files.
+   product.html → one page for every product (product.html?id=…).
    ===================================================================== */
 (function () {
   "use strict";
+
+  document.documentElement.classList.add("js");
 
   /* filled in by loadData() from data/site.json and data/products.json */
   var SITE = {}, SHOP = {}, PRODUCTS = [], SIZE_GUIDE = [];
 
   var ALL_SIZES = ["L", "XL", "2XL", "3XL", "4XL"];
-  var CATEGORIES = ["All", "Dresses", "Shirts", "Tops", "Co-ords"];
-  var TONES = ["#D9CBB8", "#CFC6B0", "#E2D5C3", "#C9B8A3"];
+  /* the order categories are listed in; a new category added in
+     admin/config.yml still shows, after these */
+  var CATEGORY_ORDER = ["Dresses", "Shirts", "Tops", "Co-ords"];
+  var TONES = ["var(--surface-photo-1)", "var(--surface-photo-2)", "var(--surface-photo-3)", "var(--surface-photo-4)"];
+  var reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   /* ---------- helpers ---------- */
   function $(sel, root) { return (root || document).querySelector(sel); }
@@ -23,6 +33,7 @@
       return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
     });
   }
+  function icon(name) { return '<svg class="icon" aria-hidden="true" focusable="false"><use href="#i-' + name + '"/></svg>'; }
   function fmtPrice(p) {
     if (!has(p)) return "Price on request";
     var n = Number(String(p).replace(/[^\d.]/g, ""));
@@ -39,6 +50,11 @@
     return "In stock: " + s.join(", ");
   }
   function tone(i) { return TONES[i % TONES.length]; }
+  function slug(s) {
+    return String(s).toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  }
+  function plural(n, one, many) { return n + " " + (n === 1 ? one : many); }
+  function listJoin(a) { return a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1]; }
 
   /* A photo box. The label underneath is shown until the photo loads.
      If the photo file is missing, the image removes itself and the
@@ -50,8 +66,8 @@
         (opts.eager ? ' fetchpriority="high"' : ' loading="lazy"') +
         ' decoding="async" onerror="this.remove()">'
       : "";
-    return '<div class="ph ' + (opts.cls || "") + '" style="background:' + (opts.bg || "var(--stone)") + '"' +
-      (opts.attrs || "") + ">" +
+    var bg = opts.onAccent ? "" : ' style="background:' + (opts.bg || tone(0)) + '"';
+    return '<div class="ph' + (opts.onAccent ? " ph--on-accent" : "") + (opts.cls ? " " + opts.cls : "") + '"' + bg + ">" +
       (label ? '<span class="ph-label" aria-hidden="true">' + esc(label) + "</span>" : "") +
       img + (opts.extra || "") + "</div>";
   }
@@ -63,9 +79,6 @@
       if (!r.ok) throw new Error(url + " → " + r.status);
       return r.json();
     });
-  }
-  function slug(s) {
-    return String(s).toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
   }
   /* WhatsApp number as typed in /admin ("070 369 9555", "+94 70…") → "94703699555" */
   function waIntl(n) {
@@ -79,14 +92,18 @@
     var l = "0" + intl.slice(2);
     return l.slice(0, 3) + " " + l.slice(3, 6) + " " + l.slice(6);
   }
+  /* "@curvana.co", "curvana.co" or a full Instagram link → "curvana.co" */
+  function igHandle(v) {
+    return String(v || "").trim().replace(/^https?:\/\/(www\.)?instagram\.com\//i, "").replace(/^@/, "").replace(/[/?#].*$/, "");
+  }
 
   function loadData() {
     return Promise.all([getJSON("data/site.json"), getJSON("data/products.json")]).then(function (res) {
       SITE = res[0] || {};
       SHOP = {
         whatsapp: waIntl(SITE.whatsapp),
-        heroImage: SITE.heroImage || {},
-        storyImage: SITE.storyImage || {}
+        email: has(SITE.email) ? String(SITE.email).trim() : "",
+        instagram: igHandle(SITE.instagram)
       };
       SIZE_GUIDE = SITE.sizeGuide || [];
 
@@ -126,106 +143,356 @@
     if (window.console) console.error("Curvana & Co: could not load the shop data.", err,
       "If you opened the file by double-clicking it, open it with Live Server instead.");
     var msg = "Sorry, the collection didn't load. Please refresh the page, or message us on WhatsApp.";
-    var grid = $("#grid"), root = $("#product");
-    if (grid) grid.innerHTML = '<div class="empty">' + msg + "</div>";
-    if (root) root.innerHTML = '<div class="wrap" style="padding-top:72px;text-align:center"><p>' + msg + "</p></div>";
-  }
-
-  /* ---------- shared: menu and year (straight away), WhatsApp (after loading) ---------- */
-  function initWhatsApp() {
-    if (!SHOP.whatsapp) return;
-    $$(".wa-general").forEach(function (a) {
-      a.href = waLink("Hi Curvana & Co! I'd like some help with sizing / an order.");
+    ["#grid", "#featuredTrack", "#categoryList"].forEach(function (sel) {
+      var el = $(sel);
+      if (el) el.innerHTML = sel === "#grid" ? '<li class="empty-note">' + msg + "</li>" : "";
     });
-    $$(".wa-num").forEach(function (el) { el.textContent = waLocal(SHOP.whatsapp); });
+    var root = $("#product");
+    if (root) root.innerHTML = '<div class="container pdp-empty"><p>' + msg + "</p></div>";
   }
 
+  /* categories that have at least one product, in the usual order */
+  function usedCategories() {
+    var found = [];
+    PRODUCTS.forEach(function (p) { if (has(p.category) && found.indexOf(p.category) < 0) found.push(p.category); });
+    return found.sort(function (a, b) {
+      var ia = CATEGORY_ORDER.indexOf(a), ib = CATEGORY_ORDER.indexOf(b);
+      return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
+    });
+  }
+
+  /* ================= SHARED (both pages) ================= */
   function initCommon() {
-    var btn = $("#menuBtn"), nav = $("#nav");
-    if (btn && nav) {
-      btn.onclick = function () {
-        var open = nav.classList.toggle("open");
-        btn.setAttribute("aria-expanded", open);
+    /* header hairline once the page scrolls */
+    var header = $("[data-header]");
+    function onScroll() { if (header) header.classList.toggle("is-scrolled", window.scrollY > 8); }
+    window.addEventListener("scroll", onScroll, { passive: true });
+    onScroll();
+
+    /* mobile menu */
+    var toggle = $("[data-menu-toggle]"), nav = $("[data-nav]");
+    if (toggle && nav) {
+      var setMenu = function (open) {
+        toggle.setAttribute("aria-expanded", String(open));
+        nav.classList.toggle("is-open", open);
+        document.body.classList.toggle("menu-open", open);
       };
-      $$("a", nav).forEach(function (a) {
-        a.addEventListener("click", function () { nav.classList.remove("open"); btn.setAttribute("aria-expanded", false); });
+      toggle.addEventListener("click", function () { setMenu(toggle.getAttribute("aria-expanded") !== "true"); });
+      nav.addEventListener("click", function (e) { if (e.target.closest("a")) setMenu(false); });
+      document.addEventListener("keydown", function (e) {
+        if (e.key === "Escape" && nav.classList.contains("is-open")) { setMenu(false); toggle.focus(); }
+      });
+      if (window.matchMedia) {
+        var mq = window.matchMedia("(min-width: 64em)");
+        var close = function (m) { if (m.matches) setMenu(false); };
+        if (mq.addEventListener) mq.addEventListener("change", close); else if (mq.addListener) mq.addListener(close);
+      }
+    }
+
+    /* accordion (FAQ) */
+    $$("[data-accordion] .accordion__trigger").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var open = btn.getAttribute("aria-expanded") === "true";
+        btn.setAttribute("aria-expanded", String(!open));
+        document.getElementById(btn.getAttribute("aria-controls")).hidden = open;
+      });
+    });
+
+    $$("[data-year]").forEach(function (el) { el.textContent = new Date().getFullYear(); });
+  }
+
+  /* WhatsApp, email and Instagram from data/site.json */
+  function initContact() {
+    if (SHOP.whatsapp) {
+      $$(".wa-general").forEach(function (a) {
+        a.href = waLink("Hi Curvana & Co! I'd like some help with sizing / an order.");
+      });
+      $$(".wa-num").forEach(function (el) { el.textContent = waLocal(SHOP.whatsapp); });
+      $$(".tel-link").forEach(function (a) { a.href = "tel:+" + SHOP.whatsapp; });
+    }
+    if (SHOP.email) {
+      $$("[data-email]").forEach(function (a) {
+        a.href = "mailto:" + SHOP.email;
+        var t = $("[data-email-text]", a);
+        (t || a).textContent = SHOP.email;
       });
     }
-    var yr = $("#yr");
-    if (yr) yr.textContent = new Date().getFullYear();
+    if (SHOP.instagram) {
+      $$("[data-instagram]").forEach(function (a) { a.href = "https://www.instagram.com/" + encodeURIComponent(SHOP.instagram); });
+      $$("[data-instagram-handle]").forEach(function (el) { el.textContent = "@" + SHOP.instagram; });
+    }
+    /* delivery time / charge / exchange policy: a clear placeholder when empty */
+    $$("[data-site]").forEach(function (el) {
+      var v = SITE[el.getAttribute("data-site")];
+      if (has(v)) { el.textContent = v; el.classList.remove("placeholder"); }
+      else { el.textContent = el.getAttribute("data-placeholder") || "To be confirmed"; el.classList.add("placeholder"); }
+    });
   }
 
-  /* ---------- product card (home page + "you may also like") ---------- */
+  /* ---------- product card (carousel, shop tabs, "you may also like") ---------- */
   function cardHTML(p) {
     var i = PRODUCTS.indexOf(p);
     var out = !inStock(p).length;
-    var tags = (p.isNew && !out ? '<span class="tag">NEW</span>' : "") +
-               (out ? '<span class="tag out">SOLD OUT</span>' : "");
-    return '<article class="card"><a class="card-link" href="' + productUrl(p) + '">' +
-      photoBox((p.photos || [])[0], "Photo coming soon", { bg: tone(i), extra: tags }) +
-      "<h3>" + esc(p.name) + "</h3>" +
-      '<div class="meta">' + esc(p.category) + " · " + esc(p.colour) + "</div>" +
-      '<div class="price">' + esc(fmtPrice(p.price)) + "</div>" +
-      '<div class="stock">' + esc(sizeRange(p)) + "</div>" +
-      '<span class="more">View &amp; order</span>' +
-      "</a></article>";
+    var tags = (p.isNew && !out ? '<span class="tag">New</span>' : "") +
+               (out ? '<span class="tag tag--out">Sold out</span>' : "");
+    var url = productUrl(p);
+    return '<li class="product-card">' +
+      '<a class="product-card__media" href="' + url + '" tabindex="-1" aria-hidden="true">' +
+        photoBox((p.photos || [])[0], "Photo coming soon", { bg: tone(i), extra: tags }) +
+      "</a>" +
+      '<div class="product-card__body">' +
+        '<h3 class="product-card__name"><a href="' + url + '">' + esc(p.name) + "</a></h3>" +
+        '<p class="product-card__price">' + esc(fmtPrice(p.price)) + "</p>" +
+      "</div>" +
+      '<p class="product-card__meta">' + esc(p.colour) + (p.colour ? " · " : "") + esc(sizeRange(p)) + "</p>" +
+      '<a class="product-card__order" href="' + url + '">' + (out ? "Ask about restock" : "Choose size &amp; order") +
+        '<span class="visually-hidden">: ' + esc(p.name) + "</span></a>" +
+      "</li>";
   }
 
   /* ================= HOME PAGE ================= */
   function initHome() {
     var grid = $("#grid");
     if (!grid) return;
-    var activeCat = "All";
 
-    var hero = $("#heroPh");
-    if (hero) hero.outerHTML = photoBox(SHOP.heroImage, "Campaign photo", { eager: true });
-    var story = $("#storyPh");
-    if (story) story.outerHTML = photoBox(SHOP.storyImage, "Brand photo", { bg: "#6E4C36" });
-    var st = SITE.story || {};
-    if (has(st.heading) && $("#storyHeading")) $("#storyHeading").textContent = st.heading;
-    if (has(st.text) && $("#storyText")) $("#storyText").textContent = st.text;
-
-    function renderFilters() {
-      var box = $("#filters");
-      box.innerHTML = CATEGORIES.map(function (c) {
-        return '<button class="chip" type="button" aria-pressed="' + (c === activeCat) + '" data-cat="' + c + '">' + c + "</button>";
-      }).join("");
-      $$(".chip", box).forEach(function (b) {
-        b.onclick = function () { activeCat = b.dataset.cat; renderFilters(); renderGrid(); };
+    /* --- photos from Site settings (hero, plus-size, delivery, story) --- */
+    $$("[data-photo]").forEach(function (fig) {
+      fig.innerHTML = photoBox(SITE[fig.getAttribute("data-photo")], fig.getAttribute("data-label"), {
+        eager: fig.hasAttribute("data-eager"),
+        onAccent: fig.hasAttribute("data-on-accent"),
+        bg: "var(--surface-photo-2)"
       });
+    });
+
+    var cats = usedCategories();
+
+    /* --- 2. shop by category --- */
+    var list = $("#categoryList"), preview = $("#categoryPreview");
+    function firstPhoto(cat) {
+      var p = PRODUCTS.filter(function (x) { return x.category === cat; })[0];
+      return { photo: p && p.photos[0], i: PRODUCTS.indexOf(p) };
     }
-    function renderGrid() {
-      var list = PRODUCTS.filter(function (p) { return activeCat === "All" || p.category === activeCat; });
-      grid.innerHTML = list.length
-        ? list.map(cardHTML).join("")
-        : '<div class="empty">New ' + esc(activeCat.toLowerCase()) + " coming soon. Message us on WhatsApp to hear first.</div>";
+    function showPreview(cat) {
+      var f = firstPhoto(cat);
+      var html = photoBox(f.photo, cat, { bg: tone(f.i) });
+      if (reduceMotion || !preview.innerHTML) { preview.innerHTML = html; return; }
+      preview.classList.add("is-fading");
+      setTimeout(function () { preview.innerHTML = html; preview.classList.remove("is-fading"); }, 180);
     }
-    function renderSizeGuide() {
-      var t = $("#sizeTable");
-      if (!t) return;
-      function cell(v) { return has(v) ? esc(v) : "—"; }
+    if (list) {
+      if (!cats.length) {
+        $("#categories").hidden = true;
+      } else {
+        list.innerHTML = cats.map(function (c, i) {
+          var n = PRODUCTS.filter(function (p) { return p.category === c; }).length;
+          return '<li><a class="category-list__link" href="#shop-' + slug(c) + '" data-cat="' + esc(c) + '">' +
+            '<span class="category-list__num">' + (i < 9 ? "0" : "") + (i + 1) + "</span>" +
+            '<span class="category-list__name">' + esc(c) + "</span>" +
+            '<span class="category-list__count">' + plural(n, "style", "styles") + "</span>" +
+            icon("arrow-r") + "</a></li>";
+        }).join("");
+        var links = $$(".category-list__link", list);
+        var current = "";
+        links.forEach(function (a) {
+          var activate = function () {
+            if (current === a.dataset.cat) return;
+            current = a.dataset.cat;
+            links.forEach(function (l) { l.classList.toggle("is-active", l === a); });
+            showPreview(current);
+          };
+          a.addEventListener("mouseenter", activate);
+          a.addEventListener("focus", activate);
+          a.addEventListener("click", function (e) {
+            e.preventDefault();
+            history.replaceState(null, "", a.getAttribute("href"));
+            selectTab(slug(a.dataset.cat), true);
+          });
+        });
+        links[0].classList.add("is-active");
+        current = cats[0];
+        showPreview(cats[0]);
+      }
+    }
+
+    /* --- 3. featured carousel: NEW first, then shop order, up to 8 --- */
+    var track = $("#featuredTrack");
+    if (track) {
+      var featured = PRODUCTS.filter(function (p) { return p.isNew; })
+        .concat(PRODUCTS.filter(function (p) { return !p.isNew; })).slice(0, 8);
+      track.innerHTML = featured.length ? featured.map(cardHTML).join("")
+        : '<li class="empty-note">New pieces are coming soon. Message us on WhatsApp to hear first.</li>';
+      initCarousel($("[data-carousel='featured']"));
+    }
+
+    /* --- 4. plus-size facts --- */
+    var styles = $("#plusStyles");
+    if (styles && cats.length) {
+      styles.textContent = listJoin(cats.map(function (c, i) { return i ? c.toLowerCase() : c; }));
+    }
+
+    /* --- 5. shop tabs: All, New in, then each category --- */
+    var tabsBox = $("#shopTabs");
+    var tabs = [{ key: "all", label: "All", list: PRODUCTS }];
+    var fresh = PRODUCTS.filter(function (p) { return p.isNew; });
+    if (fresh.length) tabs.push({ key: "new", label: "New in", list: fresh });
+    cats.forEach(function (c) {
+      tabs.push({ key: slug(c), label: c, list: PRODUCTS.filter(function (p) { return p.category === c; }) });
+    });
+    tabsBox.innerHTML = tabs.map(function (t, i) {
+      return '<button class="tabs__tab" role="tab" type="button" id="tab-' + t.key + '" aria-controls="shopPanel"' +
+        ' aria-selected="' + (i === 0) + '"' + (i ? ' tabindex="-1"' : "") + ' data-key="' + t.key + '">' +
+        esc(t.label) + "</button>";
+    }).join("");
+    var tabBtns = $$(".tabs__tab", tabsBox);
+    var panel = $("#shopPanel");
+
+    function selectTab(key, scroll, focus) {
+      var t = tabs.filter(function (x) { return x.key === key; })[0] || tabs[0];
+      tabBtns.forEach(function (b) {
+        var on = b.dataset.key === t.key;
+        b.setAttribute("aria-selected", String(on));
+        b.tabIndex = on ? 0 : -1;
+        if (on && focus) b.focus();
+        if (on) { // keep the chosen tab in view when the tab row scrolls sideways (phones)
+          var br = b.getBoundingClientRect(), lr = tabsBox.getBoundingClientRect();
+          if (br.left < lr.left || br.right > lr.right) tabsBox.scrollLeft += br.left - lr.left - 24;
+        }
+      });
+      panel.setAttribute("aria-labelledby", "tab-" + t.key);
+      grid.innerHTML = t.list.length
+        ? t.list.map(cardHTML).join("")
+        : '<li class="empty-note">New pieces coming soon. Message us on WhatsApp to hear first.</li>';
+      if (!reduceMotion) { panel.style.animation = "none"; void panel.offsetWidth; panel.style.animation = ""; }
+      if (scroll) $("#shop").scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth" });
+    }
+    tabBtns.forEach(function (b, i) {
+      b.addEventListener("click", function () { selectTab(b.dataset.key); });
+      b.addEventListener("keydown", function (e) {
+        var to = null;
+        if (e.key === "ArrowRight") to = tabBtns[(i + 1) % tabBtns.length];
+        if (e.key === "ArrowLeft") to = tabBtns[(i - 1 + tabBtns.length) % tabBtns.length];
+        if (e.key === "Home") to = tabBtns[0];
+        if (e.key === "End") to = tabBtns[tabBtns.length - 1];
+        if (to) { e.preventDefault(); selectTab(to.dataset.key, false, true); }
+      });
+    });
+    selectTab("all");
+
+    /* --- size guide (inside the first FAQ answer) --- */
+    var t = $("#sizeTable");
+    if (t) {
+      var cell = function (v) { return has(v) ? esc(v) : "—"; };
       t.innerHTML = SIZE_GUIDE.map(function (r) {
-        return "<tr><td><b>" + esc(r.size) + "</b></td><td>" + cell(r.bust) + "</td><td>" + cell(r.waist) + "</td><td>" + cell(r.hip) + "</td></tr>";
+        return "<tr><td>" + esc(r.size) + "</td><td>" + cell(r.bust) + "</td><td>" + cell(r.waist) + "</td><td>" + cell(r.hip) + "</td></tr>";
       }).join("");
     }
-    renderFilters(); renderGrid(); renderSizeGuide();
+
+    /* --- 10. our story --- */
+    var st = SITE.story || {};
+    if (has(st.heading)) $("#story-title").textContent = st.heading;
+    if (has(st.text)) $("#storyText").textContent = st.text;
+    var vision = $("#storyVision");
+    if (vision && has(st.vision)) { $("p", vision).textContent = st.vision; vision.hidden = false; }
+
+    /* --- 11. Instagram grid: items 1 and 4 are tall, like the design --- */
+    var ig = $("#instaGrid");
+    var igPhotos = (SITE.instagramPhotos || []).filter(function (p) { return p && has(p.src); }).slice(0, 6);
+    if (ig) {
+      if (!igPhotos.length) igPhotos = [{}, {}, {}, {}, {}, {}];
+      ig.innerHTML = igPhotos.map(function (p, i) {
+        return '<li class="insta-grid__item' + (i % 3 === 0 ? " insta-grid__item--tall" : "") + '">' +
+          photoBox(p, has(p.src) ? "" : "Instagram photo", { bg: tone(i) }) + "</li>";
+      }).join("");
+    }
+
+    initWhatsAppBar();
+    initReveal();
+
+    /* --- links from other pages: index.html#shop-dresses, #size-guide, … --- */
+    function goToHash(smooth) {
+      var h = decodeURIComponent(location.hash.slice(1));
+      if (!h) return;
+      if (h.indexOf("shop-") === 0) { selectTab(h.slice(5)); h = "shop"; }
+      if (h === "size-guide") {
+        var b = $("#faq-1-btn");
+        b.setAttribute("aria-expanded", "true");
+        $("#faq-1").hidden = false;
+      }
+      var target = document.getElementById(h);
+      if (target) target.scrollIntoView({ behavior: smooth && !reduceMotion ? "smooth" : "auto" });
+    }
+    goToHash(false); // the page was taller after the data loaded, so land on the right spot again
+    window.addEventListener("hashchange", function () { goToHash(true); });
+  }
+
+  /* carousel prev / next buttons */
+  function initCarousel(carousel) {
+    if (!carousel) return;
+    var controls = $('[data-carousel-controls="' + carousel.getAttribute("data-carousel") + '"]');
+    if (!controls) return;
+    var prev = $("[data-carousel-prev]", controls), next = $("[data-carousel-next]", controls);
+    function step() {
+      var card = $("li", carousel);
+      var gap = parseFloat(getComputedStyle(carousel.firstElementChild).columnGap) || 0;
+      return card ? card.getBoundingClientRect().width + gap : carousel.clientWidth * 0.8;
+    }
+    function update() {
+      var max = carousel.scrollWidth - carousel.clientWidth - 2;
+      prev.disabled = carousel.scrollLeft <= 2;
+      next.disabled = carousel.scrollLeft >= max;
+    }
+    prev.addEventListener("click", function () { carousel.scrollBy({ left: -step(), behavior: reduceMotion ? "auto" : "smooth" }); });
+    next.addEventListener("click", function () { carousel.scrollBy({ left: step(), behavior: reduceMotion ? "auto" : "smooth" }); });
+    carousel.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
+    update();
+  }
+
+  /* phones: sticky WhatsApp bar after the hero, hidden again at the final call to action */
+  function initWhatsAppBar() {
+    var bar = $("[data-whatsapp-bar]"), hero = $(".hero"), finalCta = $(".final-cta");
+    if (!bar || !hero) return;
+    function onScroll() {
+      var pastHero = window.scrollY > hero.offsetTop + hero.offsetHeight - window.innerHeight / 2;
+      var atEnd = finalCta && finalCta.getBoundingClientRect().top < window.innerHeight;
+      var show = pastHero && !atEnd;
+      bar.classList.toggle("is-visible", show);
+      bar.tabIndex = show ? 0 : -1;
+    }
+    window.addEventListener("scroll", onScroll, { passive: true });
+    onScroll();
+  }
+
+  /* gentle fade-up as sections scroll into view */
+  function initReveal() {
+    if (reduceMotion || !("IntersectionObserver" in window)) return;
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (entry.isIntersecting) { entry.target.classList.add("is-revealed"); io.unobserve(entry.target); }
+      });
+    }, { rootMargin: "0px 0px -8% 0px" });
+    $$(".section-title, .categories__preview, .plus__grid > *, .why__item, .step, .delivery__card, .story__img, .insta-grid__item, .final-cta__title").forEach(function (el) {
+      // anything already on screen stays visible (no flash on load or when coming back to a section)
+      if (el.getBoundingClientRect().top < window.innerHeight) return;
+      el.setAttribute("data-reveal", "");
+      io.observe(el);
+    });
   }
 
   /* ================= PRODUCT PAGE ================= */
   function initProduct() {
     var root = $("#product");
     if (!root) return;
-    document.body.classList.add("pdp-page");
 
     var id = new URLSearchParams(location.search).get("id");
     var p = PRODUCTS.filter(function (x) { return x.id === id; })[0];
 
     if (!p) {
       document.title = "Not found — Curvana & Co";
-      root.innerHTML = '<div class="wrap" style="padding-top:72px;text-align:center">' +
-        '<div class="eyebrow">Not found</div><h1 style="font-size:36px;margin:14px 0 18px">This piece isn\'t available.</h1>' +
-        '<p style="color:var(--ink-soft);margin:0 0 28px">It may have sold out or moved. Browse the full collection instead.</p>' +
-        '<a class="btn btn-dark" href="index.html#shop">Back to the collection</a></div>';
+      root.innerHTML = '<div class="container pdp-empty">' +
+        '<p class="eyebrow">Not found</p><h1>This piece isn\'t available.</h1>' +
+        "<p>It may have sold out or moved. Browse the full collection instead.</p>" +
+        '<a class="btn btn--solid" href="index.html#shop">Back to the collection</a></div>';
       return;
     }
 
@@ -260,9 +527,9 @@
       return cols.some(function (c) { return has(mRows[s][c]); });
     });
     var mTable = cols.length
-      ? '<div class="table-box"><table><thead><tr><th>Size</th>' + cols.map(function (c) { return "<th>" + esc(c) + "</th>"; }).join("") + "</tr></thead><tbody>" +
+      ? '<div class="table-box"><table class="size-table"><thead><tr><th scope="col">Size</th>' + cols.map(function (c) { return '<th scope="col">' + esc(c) + "</th>"; }).join("") + "</tr></thead><tbody>" +
         Object.keys(mRows).map(function (s) {
-          return '<tr data-size="' + esc(s) + '"><td><b>' + esc(s) + "</b></td>" + cols.map(function (c) {
+          return '<tr data-size="' + esc(s) + '"><td>' + esc(s) + "</td>" + cols.map(function (c) {
             var v = mRows[s][c];
             return "<td>" + (has(v) ? esc(v) + '"' : "—") + "</td>";
           }).join("") + "</tr>";
@@ -284,48 +551,50 @@
         (ok ? "" : ' disabled aria-label="' + s + ', sold out"') + ">" + s + "</button>";
     }).join("");
 
+    function acc(title, body, open) {
+      return '<details class="acc"' + (open ? " open" : "") + "><summary>" + title + icon("plus") + '</summary><div class="acc-body">' + body + "</div></details>";
+    }
+
     root.innerHTML =
-      '<div class="wrap">' +
+      '<div class="container pdp-wrap">' +
         '<nav class="crumbs" aria-label="Breadcrumb"><a href="index.html#shop">Shop</a><span aria-hidden="true">/</span>' +
-          '<span>' + esc(p.category) + '</span></nav>' +
+          (has(p.category) ? '<a href="index.html#shop-' + slug(p.category) + '">' + esc(p.category) + '</a><span aria-hidden="true">/</span>' : "") +
+          '<span aria-current="page">' + esc(p.name) + "</span></nav>" +
         '<div class="pdp">' +
           '<div class="gallery">' +
             (photos.length > 1 ? '<div class="count" aria-hidden="true"><span id="cur">1</span> / ' + photos.length + "</div>" : "") +
-            '<div class="track" id="track" tabindex="0" aria-label="Product photos, swipe to see more">' + slides + "</div>" +
+            '<div class="track" id="track" tabindex="0" role="region" aria-label="Product photos, swipe to see more">' + slides + "</div>" +
             thumbs +
           "</div>" +
           '<div class="info">' +
-            '<div class="eyebrow">' + esc(p.category) + (p.isNew ? " · New" : "") + "</div>" +
-            "<h1>" + esc(p.name) + "</h1>" +
-            '<p class="colour">Colour: ' + esc(p.colour) + "</p>" +
-            '<div class="price">' + esc(fmtPrice(p.price)) + "</div>" +
+            '<p class="eyebrow">' + esc(p.category) + (p.isNew ? " · New" : "") + "</p>" +
+            '<h1 class="info__title">' + esc(p.name) + "</h1>" +
+            '<p class="info__colour">Colour: ' + esc(p.colour) + "</p>" +
+            '<p class="info__price">' + esc(fmtPrice(p.price)) + "</p>" +
             '<div class="pick"><span>Size' + (stock.length ? "" : " · Sold out") + '</span><a href="index.html#size-guide">Size guide</a></div>' +
             '<div class="sizes" id="sizes" role="group" aria-label="Choose your size">' + sizeBtns + "</div>" +
-            '<a class="btn btn-wa order-btn" id="orderBtn" href="#" target="_blank" rel="noopener"></a>' +
+            '<a class="btn btn--solid btn--lg order-btn" id="orderBtn" href="#" target="_blank" rel="noopener">' + icon("wa") + "<span></span></a>" +
             '<p class="hint" id="hint" role="status" aria-live="polite"></p>' +
             '<ul class="assure"><li>Cash on delivery or bank transfer</li><li>Islandwide delivery across Sri Lanka</li><li>Questions about fit? Ask us on WhatsApp</li></ul>' +
             '<p class="desc">' + (has(p.description) ? esc(p.description) : '<span class="missing">Product description coming soon.</span>') + "</p>" +
-            '<details class="acc" open><summary>Size &amp; fit</summary><div class="acc-body">' +
-              "<p>" + modelLine + "</p>" + mTable + mNote +
-            "</div></details>" +
-            '<details class="acc"><summary>Fabric &amp; care</summary><div class="acc-body"><dl class="dl">' +
+            acc("Size &amp; fit", "<p>" + modelLine + "</p>" + mTable + mNote, true) +
+            acc("Fabric &amp; care", '<dl class="dl">' +
               "<dt>Fabric</dt><dd>" + (has(p.fabric) ? esc(p.fabric) : '<span class="missing">Coming soon</span>') + "</dd>" +
               "<dt>Care</dt><dd>" + (has(p.care) ? esc(p.care) : '<span class="missing">Coming soon</span>') + "</dd>" +
-            "</dl></div></details>" +
-            '<details class="acc"><summary>' + (has(SITE.exchangePolicy) ? "Delivery, payment &amp; exchanges" : "Delivery &amp; payment") + '</summary><div class="acc-body">' +
+            "</dl>") +
+            acc(has(SITE.exchangePolicy) ? "Delivery, payment &amp; exchanges" : "Delivery &amp; payment",
               "<p>We deliver islandwide across Sri Lanka. Pay by cash on delivery or bank transfer.</p>" +
               (has(SITE.deliveryCharge) ? "<p><b>Delivery charge:</b> " + esc(SITE.deliveryCharge) + "</p>" : "") +
               (has(SITE.deliveryTime) ? "<p><b>Delivery time:</b> " + esc(SITE.deliveryTime) + "</p>" : "") +
               "<p>After you message us, we'll confirm availability, the delivery charge and your address before anything is sent.</p>" +
-              (has(SITE.exchangePolicy) ? '<p style="white-space:pre-line"><b>Exchanges:</b> ' + esc(SITE.exchangePolicy) + "</p>" : "") +
-            "</div></details>" +
+              (has(SITE.exchangePolicy) ? '<p style="white-space:pre-line"><b>Exchanges:</b> ' + esc(SITE.exchangePolicy) + "</p>" : "")) +
           "</div>" +
         "</div>" +
       "</div>" +
       relatedHTML(p) +
       '<div class="buybar" id="buybar" aria-hidden="true">' +
         '<div class="bb-text"><b>' + esc(p.name) + '</b><span id="bbPrice">' + esc(fmtPrice(p.price)) + "</span></div>" +
-        '<a class="btn btn-wa order-btn" id="orderBtn2" href="#" target="_blank" rel="noopener" tabindex="-1"></a>' +
+        '<a class="btn btn--solid order-btn" id="orderBtn2" href="#" target="_blank" rel="noopener" tabindex="-1">' + icon("wa") + "<span></span></a>" +
       "</div>";
 
     /* --- order buttons --- */
@@ -345,10 +614,10 @@
     }
     function updateOrder() {
       var out = !stock.length;
-      orderBtns[0].textContent = out ? "Ask about restock" : selected ? "Order size " + selected + " on WhatsApp" : "Order on WhatsApp";
-      orderBtns[1].textContent = out ? "Ask about restock" : selected ? "Order size " + selected : "Order on WhatsApp";
+      $("span", orderBtns[0]).textContent = out ? "Ask about restock" : selected ? "Order size " + selected + " on WhatsApp" : "Order on WhatsApp";
+      $("span", orderBtns[1]).textContent = out ? "Ask about restock" : selected ? "Order size " + selected : "Order on WhatsApp";
       orderBtns.forEach(function (b) { b.href = waLink(message()); });
-      $$("#product tr[data-size]").forEach(function (tr) { tr.classList.toggle("sel", tr.dataset.size === selected); });
+      $$("#product tr[data-size]").forEach(function (tr) { tr.classList.toggle("is-selected", tr.dataset.size === selected); });
       if (selected) hint.textContent = "";
     }
     orderBtns.forEach(function (b) {
@@ -357,7 +626,7 @@
           e.preventDefault();
           hint.textContent = "Please choose your size first.";
           var box = $("#sizes");
-          box.scrollIntoView({ behavior: "smooth", block: "center" });
+          box.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "center" });
           box.classList.remove("nudge"); void box.offsetWidth; box.classList.add("nudge");
         }
       });
@@ -406,13 +675,14 @@
     others.sort(function (a, b) { return (b.category === p.category) - (a.category === p.category); });
     others = others.slice(0, 4);
     if (!others.length) return "";
-    return '<section class="related"><div class="wrap"><h2>You may also like</h2><div class="grid">' +
-      others.map(cardHTML).join("") + "</div></div></section>";
+    return '<section class="section section--alt related" aria-labelledby="related-title"><div class="container">' +
+      '<p class="eyebrow">More to love</p><h2 class="section-title" id="related-title">You may also like.</h2>' +
+      '<ul class="product-grid">' + others.map(cardHTML).join("") + "</ul></div></section>";
   }
 
   initCommon();
   loadData().then(function () {
-    initWhatsApp();
+    initContact();
     initHome();
     initProduct();
   }).catch(loadFailed);

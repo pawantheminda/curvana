@@ -20,8 +20,16 @@ Tips:
   each one in the admin panel, so it describes what's really there.
 
 HOME PAGE
-  hero.jpg                     big photo at the top
-  story.jpg                    "Our story" section
+  The home page photos are chosen in the admin panel under
+  Site settings ("Home page · 1 · Big photo at the top" and so on).
+  For now the hero, delivery, "Our story" and Instagram photos are
+  Pexels STOCK photos from images/stock/ (credits in
+  images/stock/CREDITS.md). They are mood pictures only, never product
+  photos. Replace them with your own and switch "Stock photo" off.
+  The plus-size section has no photo yet and shows a "Campaign photo"
+  box until you add one.
+  Sizes: hero, plus-size and story photos tall (about 1200 x 1600);
+  delivery photo wide (about 2400 x 1600).
 
 THE SHIRT DRESS
   shirt-dress-front.jpg        (first photo = shown on the shop page)

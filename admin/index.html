@@ -5,13 +5,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- Keep the admin page out of Google and other search engines -->
 <meta name="robots" content="noindex, nofollow">
-<title>Curvana &amp; Co — Admin</title>
+<title>Curvana Admin</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <!-- Full path, so the settings are found whether the address is /admin or /admin/ -->
 <link href="/admin/config.yml" type="text/yaml" rel="cms-config-url">
 </head>
 <body>
 <!-- Decap CMS reads its settings from config.yml in this folder -->
 <script src="https://unpkg.com/decap-cms@3.17.3/dist/decap-cms.js"></script>
+<!-- Previews that show a product / the home page as they'll look on the site -->
+<script src="/admin/preview.js"></script>
 </body>
 </html>

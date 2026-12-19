@@ -1,0 +1,76 @@
+{
+  "basic": {
+    "name": "The Shirt Dress",
+    "category": "Dresses",
+    "colour": "Ivory stripe",
+    "price": "",
+    "isNew": true,
+    "description": "",
+    "order": 1
+  },
+  "photos": [
+    {
+      "src": "/images/shirt-dress-front.jpg",
+      "alt": "The Shirt Dress in ivory stripe, front view"
+    },
+    {
+      "src": "/images/shirt-dress-back.jpg",
+      "alt": "The Shirt Dress in ivory stripe, back view"
+    },
+    {
+      "src": "/images/shirt-dress-detail.jpg",
+      "alt": "Close-up of the ivory stripe fabric on The Shirt Dress"
+    }
+  ],
+  "sizing": {
+    "sizes": [
+      "L",
+      "XL",
+      "2XL",
+      "3XL",
+      "4XL"
+    ],
+    "measurements": [
+      {
+        "name": "Bust",
+        "L": "",
+        "XL": "",
+        "2XL": "",
+        "3XL": "",
+        "4XL": ""
+      },
+      {
+        "name": "Waist",
+        "L": "",
+        "XL": "",
+        "2XL": "",
+        "3XL": "",
+        "4XL": ""
+      },
+      {
+        "name": "Hip",
+        "L": "",
+        "XL": "",
+        "2XL": "",
+        "3XL": "",
+        "4XL": ""
+      },
+      {
+        "name": "Length",
+        "L": "",
+        "XL": "",
+        "2XL": "",
+        "3XL": "",
+        "4XL": ""
+      }
+    ]
+  },
+  "fabricCare": {
+    "fabric": "",
+    "care": ""
+  },
+  "model": {
+    "height": "",
+    "wearing": ""
+  }
+}

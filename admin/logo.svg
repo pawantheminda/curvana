@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300" width="300" height="300" role="img" aria-label="Curvana &amp; Co">
+  <!-- Brand colours (css/tokens.css): cream #FAF5F0, line #DDD2CA, ink #2B2326, wine #5B1A2E, rose #C98B7B.
+       The big "C&" keeps the logo recognisable when Decap shows it small in the top bar;
+       the full name is readable on the login screen. -->
+  <rect x="0.75" y="0.75" width="298.5" height="298.5" fill="#FAF5F0" stroke="#DDD2CA" stroke-width="1.5"/>
+  <g font-family="'Century Gothic', Questrial, 'Helvetica Neue', Arial, sans-serif" text-anchor="middle">
+    <text x="150" y="168" font-size="130" fill="#2B2326">C<tspan fill="#5B1A2E">&amp;</tspan></text>
+    <text x="150" y="222" font-size="19" fill="#2B2326" textLength="196" lengthAdjust="spacing">CURVANA &amp; CO</text>
+    <text x="150" y="252" font-size="9.5" fill="#5E5357" textLength="168" lengthAdjust="spacing">DESIGNED FOR PRESENCE</text>
+  </g>
+  <line x1="126" y1="236" x2="174" y2="236" stroke="#C98B7B" stroke-width="1.2"/>
+</svg>

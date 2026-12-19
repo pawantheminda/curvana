@@ -1,6 +1,7 @@
 {
   "products": [
     {
+      "id": "shirt-dress",
       "name": "The Shirt Dress",
       "category": "Dresses",
       "colour": "Ivory stripe",
@@ -67,10 +68,10 @@
           "3XL": "",
           "4XL": ""
         }
-      ],
-      "id": "shirt-dress"
+      ]
     },
     {
+      "id": "statement-dress",
       "name": "The Statement Dress",
       "category": "Dresses",
       "colour": "Black",
@@ -137,10 +138,10 @@
           "3XL": "",
           "4XL": ""
         }
-      ],
-      "id": "statement-dress"
+      ]
     },
     {
+      "id": "tailored-shirt",
       "name": "The Tailored Shirt",
       "category": "Shirts",
       "colour": "Olive",
@@ -207,10 +208,10 @@
           "3XL": "",
           "4XL": ""
         }
-      ],
-      "id": "tailored-shirt"
+      ]
     },
     {
+      "id": "everyday-top",
       "name": "The Everyday Top",
       "category": "Tops",
       "colour": "Ivory",
@@ -269,10 +270,10 @@
           "3XL": "",
           "4XL": ""
         }
-      ],
-      "id": "everyday-top"
+      ]
     },
     {
+      "id": "linen-co-ord",
       "name": "The Linen Co-ord",
       "category": "Co-ords",
       "colour": "Chocolate",
@@ -339,10 +340,10 @@
           "3XL": "",
           "4XL": ""
         }
-      ],
-      "id": "linen-co-ord"
+      ]
     },
     {
+      "id": "wrap-midi",
       "name": "The Wrap Midi",
       "category": "Dresses",
       "colour": "Olive",
@@ -409,8 +410,7 @@
           "3XL": "",
           "4XL": ""
         }
-      ],
-      "id": "wrap-midi"
+      ]
     }
   ]
 }

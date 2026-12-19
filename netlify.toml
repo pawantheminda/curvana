@@ -1,0 +1,6 @@
+# Netlify settings (these override the settings in the Netlify website)
+[build]
+  # Combine data/products/*.json into data/products.json for the website
+  command = "node scripts/build-products.js"
+  # The site is the top folder of the repository
+  publish = "."

@@ -1,0 +1,144 @@
+/* =========================================================
+   Curvana & Co. — Design tokens
+   Every colour, type size, space, radius and motion value
+   used on the site lives here. Other files reference these
+   custom properties only.
+   ========================================================= */
+
+@font-face {
+  font-family: "Questrial";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("../assets/fonts/questrial-regular.woff2") format("woff2");
+}
+
+:root {
+  /* ---------- Brand palette ---------- */
+  --color-wine: #5B1A2E;        /* deep wine — the one accent */
+  --color-rose: #C98B7B;        /* dusty rose — quiet secondary, non-text use */
+  --color-cream: #FAF5F0;       /* warm cream — the page */
+  --color-ink: #2B2326;         /* soft black — text */
+
+  /* Derived from brand palette (tints only, no new hues) */
+  --color-cream-deep: #F2EAE2;  /* cream, one step darker, for alternating surfaces */
+  --color-ink-muted: #5E5357;   /* soft black at reduced strength; 6.8:1 on cream */
+  --color-line: #DDD2CA;        /* hairline dividers on cream */
+  --color-line-strong: #2B2326;
+  --color-line-on-wine: rgba(250, 245, 240, 0.28);
+  --color-rose-on-wine: #E3B4A7; /* rose lifted for legibility on wine (7:1) */
+
+  /* ---------- Semantic roles ---------- */
+  --surface-page: var(--color-cream);
+  --surface-alt: var(--color-cream-deep);
+  --surface-accent: var(--color-wine);
+  --surface-inverse: var(--color-ink);
+
+  --text-primary: var(--color-ink);
+  --text-secondary: var(--color-ink-muted);
+  --text-accent: var(--color-wine);
+  --text-inverse: var(--color-cream);
+
+  --border-subtle: var(--color-line);
+  --border-strong: var(--color-line-strong);
+  --focus-ring: var(--color-wine);
+
+  /* ---------- Typography ---------- */
+  --font-family-base: "Century Gothic", "CenturyGothic", "Questrial", sans-serif;
+
+  --font-weight-regular: 400;
+  --font-weight-bold: 700;
+
+  /* Fluid type scale — strong hierarchy */
+  --font-size-2xs: 0.75rem;                                   /* 12px  eyebrow / labels */
+  --font-size-xs: 0.8125rem;                                  /* 13px */
+  --font-size-sm: 0.9375rem;                                  /* 15px */
+  --font-size-md: 1.0625rem;                                  /* 17px  body */
+  --font-size-lg: clamp(1.1875rem, 1.1rem + 0.4vw, 1.375rem); /* lead */
+  --font-size-xl: clamp(1.5rem, 1.3rem + 0.9vw, 2rem);
+  --font-size-2xl: clamp(2rem, 1.6rem + 1.8vw, 3rem);         /* section titles */
+  --font-size-3xl: clamp(2.5rem, 1.8rem + 3.2vw, 4.5rem);
+  --font-size-display: clamp(3rem, 1.6rem + 6.4vw, 7.5rem);   /* hero / final CTA */
+
+  --line-height-tight: 1.02;
+  --line-height-snug: 1.18;
+  --line-height-base: 1.65;
+
+  --letter-spacing-tight: -0.02em;
+  --letter-spacing-normal: 0;
+  --letter-spacing-wide: 0.08em;
+  --letter-spacing-wider: 0.18em;
+
+  /* ---------- Spacing (8px base) ---------- */
+  --space-1: 0.25rem;  /* 4 */
+  --space-2: 0.5rem;   /* 8 */
+  --space-3: 0.75rem;  /* 12 */
+  --space-4: 1rem;     /* 16 */
+  --space-5: 1.5rem;   /* 24 */
+  --space-6: 2rem;     /* 32 */
+  --space-7: 3rem;     /* 48 */
+  --space-8: 4rem;     /* 64 */
+  --space-9: 6rem;     /* 96 */
+  --space-10: 8rem;    /* 128 */
+  --space-11: 11rem;   /* 176 */
+
+  /* Section rhythm — extreme whitespace, scales with viewport */
+  --space-section: clamp(var(--space-9), 6rem + 6vw, var(--space-11));
+  --space-section-tight: clamp(var(--space-8), 4rem + 3vw, var(--space-10));
+
+  /* ---------- Layout ---------- */
+  --container-max: 90rem;   /* 1440 */
+  --container-text: 38rem;
+  --gutter: clamp(1.25rem, 0.6rem + 3vw, 4rem);
+  --grid-columns: 12;
+  --grid-gap: clamp(1rem, 0.5rem + 1.5vw, 2rem);
+  --header-height: 4.5rem;
+
+  /* ---------- Shape ---------- */
+  --radius-none: 0;
+  --radius-pill: 999px;
+
+  /* ---------- Borders ---------- */
+  --border-width-hairline: 1px;
+  --border-width-strong: 1.5px;
+
+  /* ---------- Elevation (flat by design) ---------- */
+  --shadow-none: none;
+
+  /* ---------- Image ratios ---------- */
+  --ratio-portrait: 4 / 5;
+  --ratio-tall: 3 / 4;
+  --ratio-square: 1 / 1;
+  --ratio-landscape: 3 / 2;
+  --ratio-wide: 16 / 9;
+  --ratio-cinema: 21 / 9;
+
+  /* ---------- Motion ---------- */
+  --duration-fast: 160ms;
+  --duration-base: 320ms;
+  --duration-slow: 700ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+
+  /* ---------- Layers ---------- */
+  --z-base: 1;
+  --z-overlap: 2;
+  --z-sticky: 50;
+  --z-header: 100;
+  --z-menu: 200;
+
+  /* ---------- Curvana site additions (tints of the palette only) ---------- */
+  /* Backgrounds for photo boxes while a photo is missing or loading */
+  --surface-photo-1: #F2EAE2;
+  --surface-photo-2: #EBE0D7;
+  --surface-photo-3: #E8D9D0;
+  --surface-photo-4: #E2D5CC;
+  --surface-photo-on-wine: #6C3043;   /* wine lifted 12% toward cream, opaque so boxes can overlap */
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-fast: 0ms;
+    --duration-base: 0ms;
+    --duration-slow: 0ms;
+  }
+}

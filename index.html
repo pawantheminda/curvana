@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Curvana &amp; Co — Elegant plus-size fashion, sizes L–4XL</title>
 <meta name="description" content="Curvana &amp; Co — thoughtfully designed smart-casual plus-size clothing in sizes L to 4XL. Dresses, shirts, tops and co-ords. Islandwide delivery in Sri Lanka. Order on WhatsApp.">
-<meta name="theme-color" content="#F6F1E9">
+<meta name="theme-color" content="#FAF5F0">
 <!-- Site address: curvanaco.netlify.app. If it changes, update it below (3 places). -->
 <link rel="canonical" href="https://curvanaco.netlify.app/">
 
@@ -27,165 +27,395 @@
 <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css">
+<!-- Design: css/tokens.css holds every colour, size and space; the other files only use those -->
+<link rel="preload" href="assets/fonts/questrial-regular.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/components.css">
+<link rel="stylesheet" href="css/home.css">
 </head>
 <body>
+<!-- Icons, used below with <use href="#i-…"> -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="i-wa" viewBox="0 0 24 24"><path fill="currentColor" d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38a9.9 9.9 0 0 0 4.74 1.21h.01c5.46 0 9.91-4.45 9.91-9.91A9.85 9.85 0 0 0 12.04 2Zm0 18.15h-.01a8.2 8.2 0 0 1-4.19-1.15l-.3-.18-3.12.82.83-3.04-.2-.31a8.22 8.22 0 0 1-1.26-4.38c0-4.54 3.7-8.24 8.25-8.24a8.2 8.2 0 0 1 8.24 8.25c0 4.54-3.7 8.23-8.24 8.23Zm4.52-6.16c-.25-.12-1.47-.72-1.69-.8-.23-.09-.39-.13-.56.12-.16.25-.64.81-.79.97-.14.17-.29.19-.54.06-.25-.12-1.05-.39-1.99-1.23-.74-.66-1.23-1.47-1.38-1.72-.14-.25-.01-.38.11-.51.11-.11.25-.29.37-.43.13-.15.17-.25.25-.42.08-.17.04-.31-.02-.43-.06-.12-.56-1.34-.76-1.84-.2-.48-.41-.42-.56-.43h-.48a.92.92 0 0 0-.67.31c-.23.25-.87.85-.87 2.07 0 1.22.89 2.4 1.02 2.57.12.17 1.75 2.67 4.23 3.74.59.26 1.05.41 1.41.52.59.19 1.13.16 1.56.1.48-.07 1.47-.6 1.67-1.18.21-.58.21-1.07.15-1.18-.06-.1-.23-.17-.48-.29Z"/></symbol>
+  <symbol id="i-arrow-r" viewBox="0 0 24 24"><path d="M3 12h17M14 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square"/></symbol>
+  <symbol id="i-arrow-l" viewBox="0 0 24 24"><path d="M21 12H4M10 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M3 8h18M3 16h18" fill="none" stroke="currentColor" stroke-width="1.5"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19" fill="none" stroke="currentColor" stroke-width="1.5"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16" fill="none" stroke="currentColor" stroke-width="1.5"/></symbol>
+  <symbol id="i-insta" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4.2"/></g><circle cx="17.4" cy="6.6" r="0.9" fill="currentColor"/></symbol>
+  <symbol id="i-mail" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="5" width="18" height="14"/><path d="M3 6l9 7 9-7"/></g></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5"><rect x="6.5" y="2.5" width="11" height="19" rx="1.5"/><path d="M10.5 18.5h3"/></g></symbol>
+</svg>
 
-<div class="announce">Islandwide delivery · Order easily on WhatsApp · Sizes L – 4XL</div>
+<a class="skip-link" href="#main">Skip to content</a>
 
-<header>
-  <!-- Row 1: logo (on phones also the menu button and WhatsApp icon) -->
-  <div class="head">
-    <button class="menu-btn" aria-label="Open menu" aria-expanded="false" aria-controls="nav" id="menuBtn">
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 7h18M3 12h18M3 17h18"/></svg>
-    </button>
-    <a href="./" class="logo" aria-label="Curvana &amp; Co home"><b>CURVANA &amp; CO</b><small>DESIGNED FOR PRESENCE</small></a>
-    <a class="head-wa-icon wa-general" href="https://wa.me/94703699555" target="_blank" rel="noopener" aria-label="Chat on WhatsApp">
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2c-1.5 0-3-.4-4.3-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1-.7-.3-1.4-.7-2-1.3-.5-.5-1-1.1-1.3-1.7-.1-.2 0-.4.1-.5l.4-.4.3-.5v-.5l-.8-1.9c-.2-.5-.4-.4-.6-.4h-.5c-.2 0-.5.1-.7.3-.7.7-1 1.6-1 2.5.1 1.1.5 2.1 1.2 3 1.3 1.9 3 3.4 5.1 4.2.6.2 1.2.4 1.8.4.7.1 1.6-.3 2-.9.2-.4.3-.9.2-1.3l-.6-.4z"/></svg>
-    </a>
-  </div>
-  <!-- Row 2: divider, centred menu, small WhatsApp link on the right -->
-  <div class="head-bar">
-    <nav class="nav" id="nav" aria-label="Main">
-      <a href="#shop">Shop</a>
-      <a href="#size-guide">Size guide</a>
-      <a href="#about">About</a>
-      <a href="#order">How to order</a>
+<!-- ===================== Header (same on product.html) ===================== -->
+<header class="site-header" data-header>
+  <div class="container site-header__inner">
+    <a class="wordmark" href="./" aria-label="Curvana &amp; Co home">Curvana <span class="wordmark__amp">&amp;</span> Co</a>
+
+    <!-- Shop, Plus-Size, About and Contact point at home page sections until those pages exist -->
+    <nav class="site-nav" id="site-nav" aria-label="Main" data-nav>
+      <ul class="site-nav__list">
+        <li><a class="site-nav__link" href="./" aria-current="page">Home</a></li>
+        <li><a class="site-nav__link" href="#shop">Shop</a></li>
+        <li><a class="site-nav__link" href="#plus-size">Plus-Size</a></li>
+        <li><a class="site-nav__link" href="#about">About</a></li>
+        <li><a class="site-nav__link" href="#contact">Contact</a></li>
+      </ul>
+      <a class="btn btn--outline site-nav__cta wa-general" href="https://wa.me/94703699555" target="_blank" rel="noopener">
+        <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-wa"/></svg>Order on WhatsApp
+      </a>
     </nav>
-    <a class="head-wa wa-general" href="https://wa.me/94703699555" target="_blank" rel="noopener">WhatsApp us</a>
+
+    <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav" data-menu-toggle>
+      <svg class="icon icon--menu" aria-hidden="true" focusable="false"><use href="#i-menu"/></svg>
+      <svg class="icon icon--close" aria-hidden="true" focusable="false"><use href="#i-close"/></svg>
+      <span class="visually-hidden">Menu</span>
+    </button>
   </div>
 </header>
 
-<main>
-  <!-- HERO (photo is set in /admin → Site settings, saved in data/site.json) -->
-  <div class="wrap">
-    <div class="hero">
-      <div class="ph" id="heroPh"><span class="ph-label">Campaign photo</span></div>
-      <div class="hero-text">
-        <div>
-          <div class="eyebrow">New collection · Sizes L – 4XL</div>
-          <h1>Made to be present.</h1>
+<main id="main">
+
+  <!-- ===================== 1. Hero ===================== -->
+  <!-- Photo: /admin → Site settings → "Hero photo" (data/site.json) -->
+  <section class="hero" aria-labelledby="hero-title">
+    <div class="container hero__grid">
+      <div class="hero__text">
+        <p class="eyebrow">New collection · Sizes L – 4XL</p>
+        <h1 class="hero__title" id="hero-title">Made to be <em>present</em>.</h1>
+        <p class="hero__lead">Thoughtfully designed clothing, made to celebrate every curve. Smart-casual dresses, shirts and co-ords cut for real bodies.</p>
+        <div class="hero__actions">
+          <a class="btn btn--solid" href="#shop">Explore the collection</a>
+          <a class="link-arrow" href="#size-guide">Find my size<svg class="icon" aria-hidden="true" focusable="false"><use href="#i-arrow-r"/></svg></a>
         </div>
+      </div>
+      <figure class="hero__media" data-photo="heroImage" data-label="Campaign photo" data-eager></figure>
+      <ul class="hero__notes" aria-label="Why shop with us">
+        <li>Sizes L – 4XL</li>
+        <li>Islandwide delivery</li>
+        <li>Order on WhatsApp</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- ===================== 2. Shop by category ===================== -->
+  <!-- Built from the products: only categories that have products are listed -->
+  <section class="section categories" aria-labelledby="categories-title" id="categories">
+    <div class="container categories__grid">
+      <header class="categories__head">
+        <p class="eyebrow">Shop by category</p>
+        <h2 class="section-title" id="categories-title">Find what you're looking for.</h2>
+      </header>
+      <figure class="categories__preview" aria-hidden="true" id="categoryPreview"></figure>
+      <ol class="category-list" id="categoryList"></ol>
+    </div>
+  </section>
+
+  <!-- ===================== 3. Featured carousel ===================== -->
+  <!-- Products marked NEW first, then the rest in shop order (up to 8) -->
+  <section class="section section--alt featured" aria-labelledby="featured-title">
+    <div class="container featured__head">
+      <div>
+        <p class="eyebrow">Featured</p>
+        <h2 class="section-title" id="featured-title">New in, made for L to 4XL.</h2>
+      </div>
+      <div class="carousel-controls" data-carousel-controls="featured">
+        <button class="icon-btn" type="button" data-carousel-prev aria-label="Previous pieces"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-arrow-l"/></svg></button>
+        <button class="icon-btn" type="button" data-carousel-next aria-label="Next pieces"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-arrow-r"/></svg></button>
+      </div>
+    </div>
+
+    <div class="carousel" data-carousel="featured" tabindex="0" role="region" aria-label="Featured pieces, scroll horizontally">
+      <ul class="carousel__track" id="featuredTrack">
+        <noscript><li>Please turn on JavaScript to see our collection, or message us on WhatsApp: 070 369 9555.</li></noscript>
+      </ul>
+    </div>
+
+    <div class="container featured__foot">
+      <p class="featured__note">Pick your size on each piece, then order in one WhatsApp message.</p>
+      <a class="link-arrow" href="#shop">See the full collection<svg class="icon" aria-hidden="true" focusable="false"><use href="#i-arrow-r"/></svg></a>
+    </div>
+  </section>
+
+  <!-- ===================== 4. Plus-size spotlight ===================== -->
+  <!-- Photos: /admin → Site settings → "Plus-size section photos" -->
+  <section class="plus" aria-labelledby="plus-title" id="plus-size">
+    <div class="container plus__grid">
+      <figure class="plus__media" data-photo="plusImage" data-label="Campaign photo" data-on-accent></figure>
+      <div class="plus__text">
+        <p class="eyebrow eyebrow--on-accent">Sizes L – 4XL</p>
+        <h2 class="plus__title" id="plus-title">Made for L to 4XL. Never an afterthought.</h2>
+        <p class="plus__lead">Every Curvana &amp; Co style starts at size L and goes up to 4XL. The same considered cut, fabric and finish in every size.</p>
+        <dl class="plus__facts">
+          <div>
+            <dt>Sizes</dt>
+            <dd>L, XL, 2XL, 3XL, 4XL</dd>
+          </div>
+          <div>
+            <dt>Styles</dt>
+            <dd id="plusStyles">Our full collection</dd>
+          </div>
+        </dl>
+        <a class="btn btn--outline-inverse" href="#shop">Shop the collection<svg class="icon" aria-hidden="true" focusable="false"><use href="#i-arrow-r"/></svg></a>
+      </div>
+      <figure class="plus__detail" aria-hidden="true" data-photo="plusDetailImage" data-label="Detail photo" data-on-accent></figure>
+    </div>
+  </section>
+
+  <!-- ===================== 5. Collections tabs = the shop ===================== -->
+  <!-- Tabs: All, New in (if any) and each category that has products -->
+  <section class="section collections" aria-labelledby="collections-title" id="shop">
+    <div class="container">
+      <header class="collections__head">
         <div>
-          <p>Thoughtfully designed clothing, made to celebrate every curve. Smart-casual dresses, shirts and co-ords cut for real bodies.</p>
-          <div class="row">
-            <a class="btn btn-dark" href="#shop">Explore the collection</a>
-            <a class="btn btn-line" href="#size-guide">Find my size</a>
+          <p class="eyebrow">The collection</p>
+          <h2 class="section-title" id="collections-title">Shop the collection.</h2>
+        </div>
+        <p class="collections__lead">Tap a piece to see every photo, the measurements and the sizes in stock.</p>
+      </header>
+
+      <div class="tabs" data-tabs>
+        <div class="tabs__list" role="tablist" aria-label="Collections" id="shopTabs"></div>
+        <div class="tabs__panel" role="tabpanel" id="shopPanel" tabindex="0">
+          <ul class="product-grid" id="grid">
+            <noscript><li class="empty-note">Please turn on JavaScript to see our collection, or message us on WhatsApp: 070 369 9555.</li></noscript>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== 6. Why us ===================== -->
+  <section class="section section--alt why" aria-labelledby="why-title">
+    <div class="container why__grid">
+      <header class="why__head">
+        <p class="eyebrow">Why Curvana &amp; Co</p>
+        <h2 class="why__statement" id="why-title">Clothing should celebrate your presence, not hide your shape.</h2>
+      </header>
+      <ol class="why__list">
+        <li class="why__item">
+          <span class="why__num">01</span>
+          <h3 class="why__title">Made for L – 4XL</h3>
+          <p>Every style is designed for sizes L to 4XL — not adapted as an afterthought.</p>
+        </li>
+        <li class="why__item">
+          <span class="why__num">02</span>
+          <h3 class="why__title">Real measurements</h3>
+          <p>Bust, waist and hip for every size, so you can order with confidence.</p>
+        </li>
+        <li class="why__item">
+          <span class="why__num">03</span>
+          <h3 class="why__title">Islandwide delivery</h3>
+          <p>We deliver anywhere in Sri Lanka. Pay by cash on delivery or bank transfer.</p>
+        </li>
+        <li class="why__item">
+          <span class="why__num">04</span>
+          <h3 class="why__title">Help on WhatsApp</h3>
+          <p>Questions about fit or fabric? Chat with us directly before you order.</p>
+        </li>
+      </ol>
+    </div>
+  </section>
+
+  <!-- ===================== 7. How to order ===================== -->
+  <section class="section order" aria-labelledby="order-title" id="order">
+    <div class="container">
+      <header class="order__head">
+        <p class="eyebrow">How to order</p>
+        <h2 class="section-title" id="order-title">Ordering takes one message.</h2>
+        <p class="order__lead">No accounts, no checkout forms. Just a chat with us on WhatsApp.</p>
+      </header>
+      <ol class="steps">
+        <li class="step">
+          <span class="step__num" aria-hidden="true">1</span>
+          <h3 class="step__title">Pick your piece</h3>
+          <p>Choose your style and select your size on its page.</p>
+        </li>
+        <li class="step">
+          <span class="step__num" aria-hidden="true">2</span>
+          <h3 class="step__title">Tap "Order on WhatsApp"</h3>
+          <p>Your order message is already written. Just press send.</p>
+        </li>
+        <li class="step">
+          <span class="step__num" aria-hidden="true">3</span>
+          <h3 class="step__title">We confirm</h3>
+          <p>We confirm availability, the delivery charge and your address.</p>
+        </li>
+        <li class="step">
+          <span class="step__num" aria-hidden="true">4</span>
+          <h3 class="step__title">It's on its way</h3>
+          <p>Pay by cash on delivery or bank transfer. Your order is on its way.</p>
+        </li>
+      </ol>
+      <div class="order__cta">
+        <a class="btn btn--solid wa-general" href="https://wa.me/94703699555" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-wa"/></svg>Start your order</a>
+        <p class="order__number">WhatsApp <a class="wa-general wa-num" href="https://wa.me/94703699555" target="_blank" rel="noopener">070 369 9555</a></p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== 8. Delivery ===================== -->
+  <!-- Photo and delivery time / charge: /admin → Site settings -->
+  <section class="delivery" aria-labelledby="delivery-title" id="delivery">
+    <figure class="delivery__media" data-photo="deliveryImage" data-label="Delivery photo"></figure>
+    <div class="container delivery__wrap">
+      <div class="delivery__card">
+        <p class="eyebrow">Delivery</p>
+        <h2 class="section-title" id="delivery-title">Delivered anywhere in Sri Lanka.</h2>
+        <p>Wherever you are on the island, we deliver to your door. After you message us, we'll confirm availability, the delivery charge and your address before anything is sent.</p>
+        <dl class="delivery__facts">
+          <div><dt>Delivery time</dt><dd data-site="deliveryTime" data-placeholder="[Delivery time, e.g. 2–4 working days]"></dd></div>
+          <div><dt>Delivery charge</dt><dd data-site="deliveryCharge" data-placeholder="[Delivery charge, e.g. Rs. 400]"></dd></div>
+          <div><dt>Payment</dt><dd>Cash on delivery or bank transfer</dd></div>
+        </dl>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== 9. FAQ ===================== -->
+  <section class="section faq" aria-labelledby="faq-title" id="faq">
+    <div class="container faq__grid">
+      <header class="faq__head">
+        <p class="eyebrow">Before you buy</p>
+        <h2 class="section-title" id="faq-title">Questions we hear a lot.</h2>
+        <p class="faq__lead">Can't see yours? Ask us on WhatsApp. We're happy to help with sizes, fabrics or anything else.</p>
+        <a class="link-arrow wa-general" href="https://wa.me/94703699555" target="_blank" rel="noopener">Ask a question<svg class="icon" aria-hidden="true" focusable="false"><use href="#i-arrow-r"/></svg></a>
+      </header>
+
+      <div class="accordion" data-accordion>
+        <!-- Product pages link here ("Size guide") -->
+        <div class="accordion__item" id="size-guide">
+          <h3 class="accordion__heading"><button class="accordion__trigger" type="button" aria-expanded="true" aria-controls="faq-1" id="faq-1-btn">What sizes do you have? Is there a size guide?<svg class="icon" aria-hidden="true" focusable="false"><use href="#i-plus"/></svg></button></h3>
+          <div class="accordion__panel" id="faq-1" role="region" aria-labelledby="faq-1-btn">
+            <p>Every style comes in sizes L, XL, 2XL, 3XL and 4XL. Here are the body measurements for each size, in inches:</p>
+            <div class="table-box">
+              <table class="size-table">
+                <thead><tr><th scope="col">Size</th><th scope="col">Bust</th><th scope="col">Waist</th><th scope="col">Hip</th></tr></thead>
+                <tbody id="sizeTable"></tbody>
+              </table>
+            </div>
+            <p class="note">Each product page also lists the garment measurements for every size. Not sure? Message us on WhatsApp and we'll help you choose.</p>
           </div>
         </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- SHOP (products come from data/products.json, edited in /admin) -->
-  <section id="shop">
-    <div class="wrap">
-      <div class="sec-head">
-        <div>
-          <div class="eyebrow" style="margin-bottom:10px">The collection</div>
-          <h2>Shop the collection</h2>
+        <div class="accordion__item">
+          <h3 class="accordion__heading"><button class="accordion__trigger" type="button" aria-expanded="false" aria-controls="faq-2" id="faq-2-btn">How much do your clothes cost?<svg class="icon" aria-hidden="true" focusable="false"><use href="#i-plus"/></svg></button></h3>
+          <div class="accordion__panel" id="faq-2" role="region" aria-labelledby="faq-2-btn" hidden><p>Each piece shows its price on its page. If a piece says "Price on request", message us on WhatsApp and we'll tell you straight away.</p></div>
         </div>
-        <div class="filters" id="filters" role="group" aria-label="Filter by category"></div>
-      </div>
-      <div class="grid" id="grid">
-        <noscript><p class="empty">Please turn on JavaScript to see our collection, or message us on WhatsApp: 070 369 9555.</p></noscript>
+        <div class="accordion__item">
+          <h3 class="accordion__heading"><button class="accordion__trigger" type="button" aria-expanded="false" aria-controls="faq-3" id="faq-3-btn">What fabric is it? How do I care for it?<svg class="icon" aria-hidden="true" focusable="false"><use href="#i-plus"/></svg></button></h3>
+          <div class="accordion__panel" id="faq-3" role="region" aria-labelledby="faq-3-btn" hidden><p>The fabric and care instructions are on each product page, under "Fabric &amp; care". If you'd like to know more about a particular piece, just ask us on WhatsApp.</p></div>
+        </div>
+        <div class="accordion__item">
+          <h3 class="accordion__heading"><button class="accordion__trigger" type="button" aria-expanded="false" aria-controls="faq-4" id="faq-4-btn">Will it look the same as the photos?<svg class="icon" aria-hidden="true" focusable="false"><use href="#i-plus"/></svg></button></h3>
+          <div class="accordion__panel" id="faq-4" role="region" aria-labelledby="faq-4-btn" hidden><p>We want you to know exactly what you're getting. If you're unsure about a colour or detail, message us before you order and we'll answer honestly.</p></div>
+        </div>
+        <div class="accordion__item">
+          <h3 class="accordion__heading"><button class="accordion__trigger" type="button" aria-expanded="false" aria-controls="faq-5" id="faq-5-btn">Do you have other colours?<svg class="icon" aria-hidden="true" focusable="false"><use href="#i-plus"/></svg></button></h3>
+          <div class="accordion__panel" id="faq-5" role="region" aria-labelledby="faq-5-btn" hidden><p>When a style comes in more than one colour, each colour is shown as its own piece in the collection. Ask us on WhatsApp if you're looking for a colour you can't see.</p></div>
+        </div>
+        <div class="accordion__item">
+          <h3 class="accordion__heading"><button class="accordion__trigger" type="button" aria-expanded="false" aria-controls="faq-6" id="faq-6-btn">Can I exchange if the size doesn't fit?<svg class="icon" aria-hidden="true" focusable="false"><use href="#i-plus"/></svg></button></h3>
+          <div class="accordion__panel" id="faq-6" role="region" aria-labelledby="faq-6-btn" hidden><p data-site="exchangePolicy" data-placeholder="[Exchange policy, e.g. size exchanges within 7 days if unworn with tags]" style="white-space:pre-line"></p></div>
+        </div>
+        <div class="accordion__item">
+          <h3 class="accordion__heading"><button class="accordion__trigger" type="button" aria-expanded="false" aria-controls="faq-7" id="faq-7-btn">Do you deliver islandwide? How long does it take?<svg class="icon" aria-hidden="true" focusable="false"><use href="#i-plus"/></svg></button></h3>
+          <div class="accordion__panel" id="faq-7" role="region" aria-labelledby="faq-7-btn" hidden><p>Yes, we deliver anywhere in Sri Lanka. Delivery usually takes <span data-site="deliveryTime" data-placeholder="[delivery time]"></span>. Delivery charge: <span data-site="deliveryCharge" data-placeholder="[delivery charge]"></span>.</p></div>
+        </div>
+        <div class="accordion__item">
+          <h3 class="accordion__heading"><button class="accordion__trigger" type="button" aria-expanded="false" aria-controls="faq-8" id="faq-8-btn">How can I pay?<svg class="icon" aria-hidden="true" focusable="false"><use href="#i-plus"/></svg></button></h3>
+          <div class="accordion__panel" id="faq-8" role="region" aria-labelledby="faq-8-btn" hidden><p>Cash on delivery or bank transfer. Once we confirm your order on WhatsApp, we'll send you the details.</p></div>
+        </div>
+        <div class="accordion__item">
+          <h3 class="accordion__heading"><button class="accordion__trigger" type="button" aria-expanded="false" aria-controls="faq-9" id="faq-9-btn">How do I place an order?<svg class="icon" aria-hidden="true" focusable="false"><use href="#i-plus"/></svg></button></h3>
+          <div class="accordion__panel" id="faq-9" role="region" aria-labelledby="faq-9-btn" hidden><p>Open the piece you like, choose your size and tap "Order on WhatsApp". Your order message is ready to send. You can also message us at <a class="wa-general wa-num" href="https://wa.me/94703699555" target="_blank" rel="noopener">070 369 9555</a>.</p></div>
+        </div>
       </div>
     </div>
   </section>
 
-  <!-- STORY (text and photo come from data/site.json, edited in /admin) -->
-  <div class="story" id="about">
-    <div class="wrap">
+  <!-- ===================== 10. Our story ===================== -->
+  <!-- Text and photos: /admin → Site settings → "Our story" -->
+  <section class="section section--alt story" aria-labelledby="story-title" id="about">
+    <div class="container story__grid">
+      <div class="story__media">
+        <figure class="story__img story__img--main" data-photo="storyImage" data-label="Brand photo"></figure>
+        <figure class="story__img story__img--detail" data-photo="storyDetailImage" data-label="Detail photo"></figure>
+      </div>
+      <div class="story__text">
+        <p class="eyebrow">Our story</p>
+        <h2 class="section-title" id="story-title">Designed for every curve.</h2>
+        <p class="story__lead" id="storyText" style="white-space:pre-line">Clothing should celebrate your presence, not hide your shape. Curvana &amp; Co creates elegant, smart-casual pieces in sizes L to 4XL — designed to fit beautifully and help you feel confident, every day.</p>
+        <blockquote class="story__vision" id="storyVision" hidden><p></p></blockquote>
+        <a class="link-arrow" href="#shop">Shop the collection<svg class="icon" aria-hidden="true" focusable="false"><use href="#i-arrow-r"/></svg></a>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== 11. Instagram ===================== -->
+  <!-- Handle and photos: /admin → Site settings → "Instagram" -->
+  <section class="section instagram" aria-labelledby="instagram-title">
+    <div class="container instagram__head">
       <div>
-        <div class="eyebrow">Our story</div>
-        <h2 id="storyHeading">Designed for every curve.</h2>
-        <p id="storyText">Clothing should celebrate your presence, not hide your shape. Curvana &amp; Co creates elegant, smart-casual pieces in sizes L to 4XL — designed to fit beautifully and help you feel confident, every day.</p>
+        <p class="eyebrow">Instagram</p>
+        <h2 class="section-title" id="instagram-title">New arrivals and styling ideas, first.</h2>
       </div>
-      <div class="ph" id="storyPh"><span class="ph-label">Brand photo</span></div>
+      <a class="btn btn--outline" href="https://www.instagram.com/curvana.co" target="_blank" rel="noopener" data-instagram><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-insta"/></svg><span data-instagram-handle>@curvana.co</span></a>
     </div>
-  </div>
-
-  <!-- SIZE GUIDE (numbers come from data/site.json, edited in /admin) -->
-  <section id="size-guide">
-    <div class="wrap">
-      <div class="eyebrow" style="margin-bottom:10px">Fit</div>
-      <h2 style="margin-bottom:24px">Size guide</h2>
-      <div class="table-box">
-        <table>
-          <thead><tr><th>Size</th><th>Bust (in)</th><th>Waist (in)</th><th>Hip (in)</th></tr></thead>
-          <tbody id="sizeTable"></tbody>
-        </table>
-      </div>
-      <p class="note">Measurements are body measurements in inches. Each product page also lists the garment measurements for every size. Not sure? Message us on WhatsApp and we'll help you choose.</p>
-    </div>
+    <ul class="insta-grid" id="instaGrid" aria-label="Photos from our Instagram"></ul>
   </section>
 
-  <!-- PROMISES -->
-  <section>
-    <div class="wrap">
-      <h2 style="margin-bottom:32px">Shopping with confidence</h2>
-      <div class="promises">
-        <div><div class="eyebrow">01</div><h3>Made for L – 4XL</h3><p>Every style is designed for sizes L to 4XL — not adapted as an afterthought.</p></div>
-        <div><div class="eyebrow">02</div><h3>Real measurements</h3><p>Bust, waist and hip for every size, so you can order with confidence.</p></div>
-        <div><div class="eyebrow">03</div><h3>Islandwide delivery</h3><p>We deliver anywhere in Sri Lanka. Pay by cash on delivery or bank transfer.</p></div>
-        <div><div class="eyebrow">04</div><h3>Help on WhatsApp</h3><p>Questions about fit or fabric? Chat with us directly before you order.</p></div>
-      </div>
-    </div>
-  </section>
-
-  <!-- HOW TO ORDER -->
-  <section id="order">
-    <div class="wrap">
-      <h2 style="margin-bottom:32px">How to order</h2>
-      <div class="steps">
-        <div><b>1</b><p>Choose your style and select your size.</p></div>
-        <div><b>2</b><p>Tap "Order on WhatsApp" — your order message is ready to send.</p></div>
-        <div><b>3</b><p>We confirm availability, delivery charge and your address.</p></div>
-        <div><b>4</b><p>Pay by cash on delivery or bank transfer. Your order is on its way.</p></div>
-      </div>
-    </div>
-  </section>
-
-  <!-- CTA -->
-  <section>
-    <div class="wrap">
-      <div class="cta">
-        <div style="flex:1 1 300px">
-          <h2 style="font-size:30px;margin-bottom:8px">Need help with your size?</h2>
-          <p style="margin:0;color:var(--ink-soft)">Message us on WhatsApp — we'll help you find your fit.</p>
-        </div>
-        <a class="btn btn-wa wa-general" href="https://wa.me/94703699555" target="_blank" rel="noopener">Chat on WhatsApp · <span class="wa-num">070 369 9555</span></a>
+  <!-- ===================== 12. Final WhatsApp CTA ===================== -->
+  <section class="final-cta" aria-labelledby="final-title" id="contact">
+    <div class="container final-cta__inner">
+      <p class="eyebrow">Ready when you are</p>
+      <h2 class="final-cta__title" id="final-title">Your next favourite piece is one message away.</h2>
+      <div class="final-cta__actions">
+        <a class="btn btn--solid btn--lg wa-general" href="https://wa.me/94703699555" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-wa"/></svg>Chat with us on WhatsApp</a>
+        <p class="final-cta__alt">Questions about sizes or fabrics? We'll answer those too. Or email <a href="mailto:curvana.co@gmail.com" data-email>curvana.co@gmail.com</a>.</p>
       </div>
     </div>
   </section>
 </main>
 
-<footer>
-  <div class="foot">
-    <div>
-      <div style="font-size:18px;letter-spacing:.3em;color:var(--ivory);margin-bottom:10px">CURVANA &amp; CO</div>
-      <span>Elegant plus-size fashion.<br>Sizes L – 4XL.</span>
+<!-- ===================== Footer (same on product.html) ===================== -->
+<footer class="site-footer">
+  <div class="container site-footer__grid">
+    <div class="site-footer__brand">
+      <a class="wordmark wordmark--inverse" href="./">Curvana <span class="wordmark__amp">&amp;</span> Co</a>
+      <p>Elegant, smart-casual plus-size fashion in sizes L to 4XL. Delivered islandwide across Sri Lanka.</p>
     </div>
-    <div>
-      <h4>SHOP</h4>
-      <a href="#shop">All styles</a><a href="#size-guide">Size guide</a><a href="#order">How to order</a>
-    </div>
-    <div>
-      <h4>CONTACT</h4>
-      <a class="wa-general" href="https://wa.me/94703699555" target="_blank" rel="noopener">WhatsApp: <span class="wa-num">070 369 9555</span></a>
-      <a href="https://www.instagram.com/curvana.co" target="_blank" rel="noopener">Instagram: @curvana.co</a>
-      <span>Islandwide delivery, Sri Lanka</span>
-      <span>Cash on delivery · Bank transfer</span>
+    <nav class="site-footer__nav" aria-label="Footer">
+      <h2 class="site-footer__label">Explore</h2>
+      <ul>
+        <li><a href="#shop">Shop</a></li>
+        <li><a href="#plus-size">Plus-Size</a></li>
+        <li><a href="#size-guide">Size guide</a></li>
+        <li><a href="#order">How to order</a></li>
+        <li><a href="#about">About</a></li>
+      </ul>
+    </nav>
+    <div class="site-footer__contact">
+      <h2 class="site-footer__label">Get in touch</h2>
+      <ul>
+        <li><a class="wa-general" href="https://wa.me/94703699555" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-wa"/></svg><span class="wa-num">070 369 9555</span></a></li>
+        <li><a class="tel-link" href="tel:+94703699555"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-phone"/></svg>Call <span class="wa-num">070 369 9555</span></a></li>
+        <li><a href="mailto:curvana.co@gmail.com" data-email><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-mail"/></svg><span data-email-text>curvana.co@gmail.com</span></a></li>
+        <li><a href="https://www.instagram.com/curvana.co" target="_blank" rel="noopener" data-instagram><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-insta"/></svg><span data-instagram-handle>@curvana.co</span></a></li>
+      </ul>
     </div>
   </div>
-  <div class="copy">© <span id="yr"></span> Curvana &amp; Co. All rights reserved.</div>
+  <div class="container site-footer__base">
+    <p>&copy; <span data-year>2026</span> Curvana &amp; Co. All rights reserved.</p>
+    <p>Islandwide delivery · Cash on delivery or bank transfer</p>
+  </div>
 </footer>
 
-<a class="float wa-general" href="https://wa.me/94703699555" target="_blank" rel="noopener" aria-label="Chat on WhatsApp">
-  <svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2c-1.5 0-3-.4-4.3-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1-.7-.3-1.4-.7-2-1.3-.5-.5-1-1.1-1.3-1.7-.1-.2 0-.4.1-.5l.4-.4.3-.5v-.5l-.8-1.9c-.2-.5-.4-.4-.6-.4h-.5c-.2 0-.5.1-.7.3-.7.7-1 1.6-1 2.5.1 1.1.5 2.1 1.2 3 1.3 1.9 3 3.4 5.1 4.2.6.2 1.2.4 1.8.4.7.1 1.6-.3 2-.9.2-.4.3-.9.2-1.3l-.6-.4z"/></svg>
+<!-- Phones: sticky WhatsApp bar, shown after the hero -->
+<a class="whatsapp-bar wa-general" href="https://wa.me/94703699555" target="_blank" rel="noopener" data-whatsapp-bar tabindex="-1">
+  <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-wa"/></svg>Order on WhatsApp
 </a>
 
 <script src="app.js"></script>

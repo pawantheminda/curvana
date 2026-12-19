@@ -1,0 +1,76 @@
+{
+  "basic": {
+    "name": "The Linen Co-ord",
+    "category": "Co-ords",
+    "colour": "Chocolate",
+    "price": "",
+    "isNew": true,
+    "description": "",
+    "order": 5
+  },
+  "photos": [
+    {
+      "src": "/images/linen-co-ord-front.jpg",
+      "alt": "The Linen Co-ord set in chocolate, front view"
+    },
+    {
+      "src": "/images/linen-co-ord-back.jpg",
+      "alt": "The Linen Co-ord set in chocolate, back view"
+    },
+    {
+      "src": "/images/linen-co-ord-detail.jpg",
+      "alt": "Close-up of the linen texture on The Linen Co-ord in chocolate"
+    }
+  ],
+  "sizing": {
+    "sizes": [
+      "L",
+      "XL",
+      "2XL",
+      "3XL",
+      "4XL"
+    ],
+    "measurements": [
+      {
+        "name": "Top bust",
+        "L": "",
+        "XL": "",
+        "2XL": "",
+        "3XL": "",
+        "4XL": ""
+      },
+      {
+        "name": "Top length",
+        "L": "",
+        "XL": "",
+        "2XL": "",
+        "3XL": "",
+        "4XL": ""
+      },
+      {
+        "name": "Bottom waist",
+        "L": "",
+        "XL": "",
+        "2XL": "",
+        "3XL": "",
+        "4XL": ""
+      },
+      {
+        "name": "Bottom length",
+        "L": "",
+        "XL": "",
+        "2XL": "",
+        "3XL": "",
+        "4XL": ""
+      }
+    ]
+  },
+  "fabricCare": {
+    "fabric": "",
+    "care": ""
+  },
+  "model": {
+    "height": "",
+    "wearing": ""
+  }
+}
