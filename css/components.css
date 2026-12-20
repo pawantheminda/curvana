@@ -285,6 +285,7 @@ body.menu-open { overflow: hidden; }
 .header-icon .icon { fill: none; }
 .heart[aria-pressed="true"],
 .wish-btn[aria-pressed="true"] { color: var(--text-accent); }
+.wish-btn[aria-pressed="true"]:hover { color: var(--text-inverse); }   /* readable on the dark hover background */
 .heart[aria-pressed="true"] .icon,
 .wish-btn[aria-pressed="true"] .icon { fill: currentColor; }
 .heart[aria-busy="true"],
