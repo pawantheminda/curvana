@@ -11,12 +11,12 @@
 
    siteUrl: the website's public address, without a / at the end. Links
    in WhatsApp order messages use it (product pages, the order in /admin).
-   When the shop moves to its own domain, change it here, e.g.
-   "https://curvanaco.lk", and every message follows.
+   If the address ever changes, change it here and every message follows
+   (and see README → Website address for the other places).
    ===================================================================== */
 window.CURVANA_SUPABASE = {
   url: "https://tiiwkceozoyyauiozzky.supabase.co",
   publishableKey: "sb_publishable_4tcnmMTT3Qd0l-x9_EnD8g_txsi2zQi",
   photoBucket: "product-photos",
-  siteUrl: "https://curvanaco.netlify.app"
+  siteUrl: "https://curvanaco.lk"
 };

@@ -1,0 +1,34 @@
+# Files Cloudflare must NOT publish (wrangler.jsonc publishes this folder).
+# Same rules as .gitignore. Everything else in the folder is public, so
+# add new private files or folders here before you push them.
+
+# Git, editor and tool folders
+.git
+.gitignore
+.github
+.claude
+.vscode
+.wrangler
+node_modules
+
+# Settings for Cloudflare and Netlify (not pages)
+wrangler.json
+wrangler.jsonc
+wrangler.toml
+netlify.toml
+package.json
+package-lock.json
+
+# Database files, scripts and notes
+supabase
+scripts
+*.sql
+*.md
+*.log
+images/PHOTO-NAMES.txt
+
+# Secrets (should never be in the repository at all)
+.env
+.env.*
+.dev.vars
+.dev.vars.*

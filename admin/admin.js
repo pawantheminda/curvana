@@ -1617,7 +1617,7 @@
           input("st-whatsapp", "whatsapp", "WhatsApp number", s.whatsapp || "", { required: true, type: "tel", max: 30, inputmode: "tel", placeholder: "070 369 9555",
             hint: "Type it the usual way, e.g. 070 369 9555. If you change it, also tell Pawan: the website keeps a copy of the number for when the database can’t be reached." }) +
           '<div class="grid-2">' +
-            input("st-email", "email", "Email address", s.email || "", { type: "email", max: 120, inputmode: "email", placeholder: "curvana.co@gmail.com" }) +
+            input("st-email", "email", "Email address", s.email || "", { type: "email", max: 120, inputmode: "email", placeholder: "hello@curvanaco.lk" }) +
             input("st-instagram", "instagram", "Instagram username", s.instagram || "", { max: 60, placeholder: "curvana.co", hint: "Without the @." }) +
           "</div>") +
         section("s2", "Delivery &amp; exchanges", "Shown on the home page and on every product page. While a box is empty, the home page shows a reminder in [square brackets].",

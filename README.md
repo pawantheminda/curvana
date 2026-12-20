@@ -2,14 +2,17 @@
 
 A simple website for Curvana & Co. Customers choose a size and tap **Add to bag**, then check out **without an account**: name, mobile number, delivery address, delivery option and how they'd like to pay. The order is saved with a number (CUR-0001 …), and WhatsApp opens with the order message already written, so you confirm it together there. Customers can still tap **Or order on WhatsApp** on any piece instead. See [Cart, checkout and orders](#cart-checkout-and-orders).
 
-**Where the shop data comes from:** the products and the site settings (WhatsApp number, delivery details, "Our story", home page photos, size guide) live in a **Supabase database**. The website reads them every time someone opens a page. You change them in the **admin dashboard** at **https://curvanaco.netlify.app/admin**.
+**Where the shop data comes from:** the products and the site settings (WhatsApp number, delivery details, "Our story", home page photos, size guide) live in a **Supabase database**. The website reads them every time someone opens a page. You change them in the **admin dashboard** at **https://curvanaco.lk/admin**.
+
+The website's address is **https://curvanaco.lk**, hosted on **Cloudflare**. The email address is **hello@curvanaco.lk** (it arrives in curvana.co@gmail.com).
 
 Customers can save pieces to a **wishlist** with the heart on each piece. **Customer accounts** (sign in, My account, a wishlist on every device) are built but switched **off** until the website can send emails to customers. Shopping and ordering on WhatsApp never need an account.
 
 - [The admin dashboard (for the person who runs the shop)](#the-admin-dashboard)
 - [Cart, checkout and orders](#cart-checkout-and-orders)
 - [Customer accounts and wishlists](#customer-accounts-and-wishlists)
-- [Publishing the website (Netlify)](#publishing-the-website-netlify)
+- [Publishing the website (Cloudflare)](#publishing-the-website-cloudflare)
+- [Moving from Netlify to Cloudflare (once)](#moving-from-netlify-to-cloudflare-once)
 - [Supabase setup (for Pawan)](#supabase-setup)
 - [Files](#files)
 
@@ -21,7 +24,7 @@ Customers can save pieces to a **wishlist** with the heart on each piece. **Cust
 
 ### Signing in
 
-1. Open **https://curvanaco.netlify.app/admin**.
+1. Open **https://curvanaco.lk/admin**.
 2. Type your email and password and click **Sign in**.
 3. You'll see four tabs: **Products**, **Site settings**, **Orders** (coming soon) and **Backup**.
 
@@ -88,7 +91,7 @@ If you try to leave a page with unsaved changes (back to the list, another websi
 The **Site settings** tab has:
 
 - **Customer accounts:** the on/off switch for Sign in and My account on the website. Leave it off for now: see [Customer accounts and wishlists](#customer-accounts-and-wishlists). The dashboard asks you to confirm before it's turned on or off.
-- **Contact:** the WhatsApp number (type it the usual way, for example *070 369 9555*; every WhatsApp button uses it), email address and Instagram username.
+- **Contact:** the WhatsApp number (type it the usual way, for example *070 369 9555*; every WhatsApp button uses it), email address (**hello@curvanaco.lk**) and Instagram username. The email typed here replaces the one written in the pages, so keep it as hello@curvanaco.lk.
 - **Delivery & exchanges:** delivery time, delivery charge and exchange policy. They show on the home page and on every product page. While a box is empty, the home page shows a reminder in [square brackets], so please fill these in.
 - **Checkout:** the delivery options customers choose from at checkout, the ways to pay, and your bank details. See [Checkout settings](#checkout-settings).
 - **Our story:** the heading, the text and an optional short quote.
@@ -98,7 +101,7 @@ The **Site settings** tab has:
 
 Click **Save settings** at the bottom. **Undo changes** puts everything back to how it was last saved.
 
-If you change the WhatsApp number, tell Pawan too: the website keeps a copy of the number in each page's HTML (`index.html`, `product.html`, `wishlist.html`, `account.html`, `privacy.html`) for when the database can't be reached.
+If you change the WhatsApp number or the email address, tell Pawan too: the website keeps a copy of them in each page's HTML (`index.html`, `product.html`, `wishlist.html`, `bag.html`, `checkout.html`, `order.html`, `account.html`, `privacy.html`, `404.html`) for when the database can't be reached.
 
 ### Backing up
 
@@ -222,7 +225,7 @@ While accounts are off, `account.html` says "Accounts are coming soon" and the h
 **2. Set up custom SMTP, so emails reach customers.** Supabase's built-in email service only sends to members of your Supabase team (that's why only pawantheminda@gmail.com and curvana.co@gmail.com work today), and only a few emails an hour. Customers need emails to confirm their address and to reset their password.
 
 1. Pick an email sending service. Brevo, Resend and Postmark all work with Supabase and have free or cheap plans for a small shop. (Gmail's own SMTP is not a good idea: low limits, and messages often land in spam.)
-2. In that service, add and verify a sending address, for example `hello@` on your own domain if you have one, or follow the service's steps for a single sender address. Copy the SMTP **host**, **port**, **username** and **password** it gives you.
+2. In that service, add and verify the sending address **hello@curvanaco.lk**. The service gives you a few DNS records (usually DKIM, and an SPF line): add them in Cloudflare → **curvanaco.lk → DNS → Records**. There can only be **one** SPF record (a TXT starting `v=spf1`): Email Routing already has one, so add the service's part into that same line instead of making a second one, and don't change or delete the MX records. Copy the SMTP **host**, **port**, **username** and **password** it gives you.
 3. Supabase → **Authentication → Emails → SMTP Settings** → turn on **Enable custom SMTP** → fill in the sender email, the sender name (**Curvana & Co**) and the SMTP details → **Save**.
 4. Supabase → **Authentication → Rate Limits**: with custom SMTP you can raise **emails per hour** (for example to 30 or more).
 5. Optional but nice: **Authentication → Emails → Templates**: change the wording of **Confirm signup** and **Reset Password** to mention Curvana & Co. Keep the `{{ .ConfirmationURL }}` link in each.
@@ -235,7 +238,7 @@ While accounts are off, `account.html` says "Accounts are coming soon" and the h
 
 **4. Allow the account page's address for email links.** Supabase → **Authentication → URL Configuration → Redirect URLs** → **Add URL**, add both:
 
-- `https://curvanaco.netlify.app/account.html`
+- `https://curvanaco.lk/account.html`
 - `http://127.0.0.1:5500/account.html` (for Live Server)
 
 (Keep the two `/admin/` addresses from before.) Without these, the links in "confirm your email" and "reset your password" emails open the home page instead, and the customer has to sign in by hand.
@@ -248,7 +251,7 @@ While accounts are off, `account.html` says "Accounts are coming soon" and the h
 
 You can try everything now, without turning accounts on for customers, using **preview mode**:
 
-1. Open the website with `?accounts=preview` at the end of the address, for example `https://curvanaco.netlify.app/?accounts=preview` (or `http://127.0.0.1:5500/index.html?accounts=preview` with Live Server). A **Preview** bar appears under the header, and **Sign in** appears. Only this browser sees it. It stays on in this browser until you click **End the preview** (or open any page with `?accounts=off`).
+1. Open the website with `?accounts=preview` at the end of the address, for example `https://curvanaco.lk/?accounts=preview` (or `http://127.0.0.1:5500/index.html?accounts=preview` with Live Server). A **Preview** bar appears under the header, and **Sign in** appears. Only this browser sees it. It stays on in this browser until you click **End the preview** (or open any page with `?accounts=off`).
 2. Click **Sign in → Create an account**. Use **only pawantheminda@gmail.com or curvana.co@gmail.com**: Supabase can't send emails to anyone else until custom SMTP is set up, and the form says "We can't send emails to this address yet".
 3. Open the "Confirm your email address" email and click the link **in the same browser** (where preview is on). My account opens with "Your email address is confirmed". If you open it on another device, the email is still confirmed: you'll see "Customer accounts aren't open yet", and you can sign in on the first browser.
 4. Try the hearts, My wishlist, My account (save a phone number and address), Change password, Sign out, and **Forgot your password?**.
@@ -273,15 +276,93 @@ The on/off switch only hides the Sign in and My account features. While it's off
 
 ---
 
-## Publishing the website (Netlify)
+## Publishing the website (Cloudflare)
 
-Netlify publishes the site from the GitHub repository `pawantheminda/curvana` (branch `main`). Every push to `main` goes live on its own, usually within a minute.
+**Cloudflare** publishes the site at **https://curvanaco.lk** from the GitHub repository `pawantheminda/curvana` (branch `main`), with **Workers Builds**. Every push to `main` goes live on its own, usually within a minute or two. You can watch it in Cloudflare → **Workers & Pages → curvana → Deployments**.
 
-There's **no build step**. The site is plain files, published as they are (`netlify.toml`: `publish = "."`; its `command` only prints a message). Product and settings changes made in the admin dashboard **don't** need a deploy: they're in the database, and the website reads them directly.
+There's **no build step**. The site is plain files, published as they are (Cloudflare's "Workers Static Assets"):
 
-If the site ever needs connecting to GitHub again: Netlify → the **curvanaco** site → **Site configuration → Build & deploy → Continuous deployment → Link repository** → GitHub → **pawantheminda/curvana**, branch `main`. Leave the build command empty and the publish directory as `.`.
+- `wrangler.jsonc`: the settings. The Worker is called `curvana` (the same name as in the dashboard), and it publishes the top folder of the repository.
+- `.assetsignore`: files that are **not** published: `supabase/`, `README.md` and every other `.md` file, `.claude/`, `scripts/`, `netlify.toml`, `wrangler.jsonc`, `images/PHOTO-NAMES.txt`, `.git`. **Everything else in the folder is public.** If you add a private file or folder, add it to `.assetsignore` first.
+- `_headers`: security headers, and "don't list in Google" for `/admin`, account, wishlist, bag, checkout and order pages.
+- `404.html`: what visitors see (with the code 404) at an address that doesn't exist.
+- `robots.txt` and `sitemap.xml`: for search engines. The sitemap lists the home page and the privacy policy.
+
+**Addresses without `.html`:** Cloudflare serves `privacy.html` at `/privacy`, `product.html?id=wrap-midi` at `/product?id=wrap-midi`, and so on. Links with `.html` (in the pages, in WhatsApp messages, shared before) keep working: Cloudflare sends them on to the address without `.html`, keeping the `?id=…` part. `/admin` goes to `/admin/`.
+
+Product and settings changes made in the admin dashboard **don't** need a deploy: they're in the database, and the website reads them directly.
+
+**If a deploy fails:** Cloudflare → **Workers & Pages → curvana → Deployments** → click the failed build to see why. The site keeps showing the last version that worked. In **Settings → Build**, the build command should be empty and the deploy command `npx wrangler deploy`.
 
 **Previewing on your computer:** in VS Code, right-click `index.html` → **Open with Live Server**. The shop and the dashboard (`http://127.0.0.1:5500/admin/`) use the real data in Supabase, so you need an internet connection, and changes you save in the dashboard there are **live**. Double-clicking `index.html` doesn't work properly; always use Live Server.
+
+To see it exactly as Cloudflare serves it (addresses without `.html`, the 404 page, the headers), run `npx wrangler dev` in this folder (needs Node.js) and open http://localhost:8787. It also uses the real data.
+
+### Moving from Netlify to Cloudflare (once)
+
+*For Pawan.* The site used to be on Netlify at `curvanaco.netlify.app`. Do these in order. The Netlify site keeps working the whole time, until step 6.
+
+**1. Connect the repository to Cloudflare**
+
+1. Push this version to GitHub (`main`). Netlify publishes it too; that's fine.
+2. Go to https://dash.cloudflare.com → **Workers & Pages** (in the left menu, under **Compute**) → **Create application**.
+3. Choose **Import a repository** (or **Continue with GitHub**). If asked, allow the **Cloudflare Workers and Pages** GitHub app to see the repository **pawantheminda/curvana** (only that one is enough).
+4. Pick **pawantheminda/curvana** and fill in:
+   - **Project name:** `curvana` (it must be the same as `name` in `wrangler.jsonc`)
+   - **Build command:** leave empty
+   - **Deploy command:** `npx wrangler deploy`
+   - **Path / root directory:** leave as `/`
+   - Production branch: `main`
+5. Click **Create and deploy** (or **Deploy**). After a minute or two you get an address like `https://curvana.<your-name>.workers.dev`. Open it and check the shop, a product page and `/admin/` look right.
+
+**2. Point curvanaco.lk and www.curvanaco.lk at it**
+
+1. First, in **curvanaco.lk → DNS → Records**: if there are **A**, **AAAA** or **CNAME** records named `curvanaco.lk` (`@`) or `www` (for example pointing to Netlify or a "parking" page), delete **only those**. **Don't touch the MX or TXT records**: they're the email (hello@curvanaco.lk).
+2. **Workers & Pages → curvana → Settings → Domains & Routes → Add → Custom domain** → type `curvanaco.lk` → **Add domain**. Cloudflare makes the DNS record and the certificate itself.
+3. Do the same again with `www.curvanaco.lk`.
+4. Wait a few minutes until both say **Active**, then open https://curvanaco.lk.
+
+**3. Send www.curvanaco.lk to curvanaco.lk**
+
+1. **curvanaco.lk → Rules → Overview → Create rule → Redirect Rule** (or pick the template **Redirect from WWW to root**).
+2. Rule name: `www to curvanaco.lk`.
+3. **If incoming requests match:** Custom filter expression → **Field** `Hostname`, **Operator** `equals`, **Value** `www.curvanaco.lk`.
+4. **Then:** Type **Dynamic**, Expression `concat("https://curvanaco.lk", http.request.uri.path)`, Status code **301**, tick **Preserve query string**.
+5. **Deploy**. Test: https://www.curvanaco.lk/privacy should end on https://curvanaco.lk/privacy.
+
+**4. Security (SSL)**
+
+1. **curvanaco.lk → SSL/TLS → Overview** → **Configure** → **Full (strict)** → Save.
+2. **SSL/TLS → Edge Certificates:** switch on **Always Use HTTPS** and **Automatic HTTPS Rewrites**. Set **Minimum TLS Version** to **TLS 1.2**.
+3. Leave **HSTS** off for now. It can be switched on later, once everything has worked for a few weeks (it's hard to undo).
+
+**5. Supabase sign-in links**
+
+Supabase → **Authentication → URL Configuration**:
+
+1. **Site URL:** `https://curvanaco.lk` → **Save**.
+2. **Redirect URLs** → **Add URL**, add:
+   - `https://curvanaco.lk/admin/`
+   - `https://curvanaco.lk/account.html`
+3. Keep `http://127.0.0.1:5500/admin/` and `http://127.0.0.1:5500/account.html` (Live Server).
+4. Keep the two `curvanaco.netlify.app` addresses until step 6 is done, then delete them.
+
+Then try **Forgot your password?** on https://curvanaco.lk/admin: the link in the email must open the dashboard on curvanaco.lk.
+
+**6. Send old Netlify links to curvanaco.lk**
+
+Only when https://curvanaco.lk works:
+
+1. In `netlify.toml`, at the bottom, remove the `# ` at the start of the 5 lines from `# [[redirects]]` to `#   force = true`. Commit and push.
+2. Test: https://curvanaco.netlify.app/product.html?id=wrap-midi must end on the same product on curvanaco.lk. Links already shared on WhatsApp keep working this way.
+3. Then stop Netlify building every push: Netlify → the **curvanaco** site → **Site configuration → Build & deploy → Continuous deployment → Build settings → Configure → Stop builds**. The redirect stays live.
+4. **Don't delete the Netlify site.** If it's deleted, someone else could take the name `curvanaco.netlify.app` and old links would open their site.
+
+**7. Afterwards**
+
+- Admin dashboard → **Site settings → Contact → Email**: `hello@curvanaco.lk` → **Save settings** (the pages show this setting).
+- Optional: once curvanaco.lk works, switch off the `….workers.dev` address so the shop isn't in two places: **Workers & Pages → curvana → Settings → Domains & Routes** → **workers.dev** → **Disable** (same for **Preview URLs**).
+- Optional: Google Search Console → add `curvanaco.lk` (as a **Domain** property; it can check it through Cloudflare) → **Sitemaps** → `https://curvanaco.lk/sitemap.xml`.
 
 ### What you can delete in GitHub and Netlify
 
@@ -368,11 +449,11 @@ Admins can only be added or removed here in the SQL Editor. Nobody can do it fro
 Supabase only sends people back to addresses on its allowed list. Without this step, the link in a reset or confirmation email opens the wrong page.
 
 1. Supabase → **Authentication → URL Configuration**.
-2. **Site URL:** `https://curvanaco.netlify.app`
+2. **Site URL:** `https://curvanaco.lk`
 3. **Redirect URLs** → **Add URL**, add all four:
-   - `https://curvanaco.netlify.app/admin/`
+   - `https://curvanaco.lk/admin/`
    - `http://127.0.0.1:5500/admin/` (for trying it with Live Server)
-   - `https://curvanaco.netlify.app/account.html` (customer accounts)
+   - `https://curvanaco.lk/account.html` (customer accounts)
    - `http://127.0.0.1:5500/account.html`
 4. Click **Save**.
 
@@ -444,8 +525,12 @@ In `index.html`, `product.html`, `wishlist.html`, `account.html`, `privacy.html`
 | `assets/fonts/` | Questrial font and its licence (`OFL.txt`, keep it with the font) |
 | `images/` | Starter photos. See `images/PHOTO-NAMES.txt` |
 | `images/stock/` | Pexels stock photos used only as home page mood pictures, with `CREDITS.md` |
-| `netlify.toml` | Netlify settings: no build step, publish the top folder |
-| `_headers` | Netlify headers: keep `/admin`, `account.html`, `wishlist.html`, `bag.html`, `checkout.html` and `order.html` out of Google; don't allow `/admin`, `account.html`, `checkout.html` or `order.html` inside other websites' frames; never send the order page's private link on to other websites |
+| `wrangler.jsonc` | Cloudflare settings: publish the top folder, addresses without `.html`, show `404.html` for unknown addresses |
+| `.assetsignore` | Files Cloudflare must **not** publish (database files, notes, settings). Everything else is public |
+| `404.html` | "Page not found". Every link in it starts with `/`, because it can appear at any address |
+| `robots.txt`, `sitemap.xml` | For search engines |
+| `netlify.toml` | Netlify settings, only for the old address `curvanaco.netlify.app`: no build step, and (once switched on) the redirect to curvanaco.lk |
+| `_headers` | Headers (Cloudflare, and Netlify until the move): keep `/admin`, `account.html`, `wishlist.html`, `bag.html`, `checkout.html` and `order.html` out of Google; don't allow `/admin`, `account.html`, `checkout.html` or `order.html` inside other websites' frames; never send the order page's private link on to other websites |
 | `favicon.svg`, `favicon-32.png`, `apple-touch-icon.png` | The "C" icon in the browser tab |
 | `og-image.png` | Picture shown when the link is shared on WhatsApp or Instagram |
 
@@ -453,7 +538,9 @@ In `index.html`, `product.html`, `wishlist.html`, `account.html`, `privacy.html`
 
 ## Website address
 
-The site address is `curvanaco.netlify.app`. It appears in `js/supabase-config.js` (`siteUrl`: the product and admin links in WhatsApp order messages use it), in `index.html`, `product.html` and `privacy.html`, and in Supabase under **Authentication → URL Configuration**. If you ever change the site name on Netlify, replace every `curvanaco.netlify.app` in those places. If you skip this, links shared on WhatsApp or Instagram won't show the preview picture, and password reset links won't work.
+The site address is `https://curvanaco.lk` (`www.curvanaco.lk` is sent on to it, and so is the old `curvanaco.netlify.app` once [step 6](#moving-from-netlify-to-cloudflare-once) is done). It appears in `js/supabase-config.js` (`siteUrl`: the product and admin links in WhatsApp order messages use it), in `index.html` and `product.html` (link preview), `privacy.html` (canonical), `robots.txt` and `sitemap.xml`, in Cloudflare (**Custom domains**, the www **Redirect Rule**), and in Supabase under **Authentication → URL Configuration**. If it ever changes, change it in all those places. If you skip this, links shared on WhatsApp or Instagram won't show the preview picture, and password reset links won't work.
+
+The email address is `hello@curvanaco.lk`. Cloudflare **Email Routing** passes its emails on to curvana.co@gmail.com (curvanaco.lk → **Email → Email Routing**). Its MX and TXT records in Cloudflare DNS must stay as they are. It's written in the footer of every page, `index.html` (contact section), `privacy.html` and `js/account.js`, and in the dashboard's **Site settings → Contact**.
 
 ## Link preview picture
 

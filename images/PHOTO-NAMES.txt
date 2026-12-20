@@ -1,6 +1,6 @@
 PHOTOS FOR THE WEBSITE
 ======================
-Upload photos in the admin dashboard (curvanaco.netlify.app/admin):
+Upload photos in the admin dashboard (curvanaco.lk/admin):
   - Product photos: Products -> open the product -> "2 . Photos".
   - Home page and Instagram photos: Site settings.
 The dashboard makes each photo smaller (at most 1600 pixels wide, JPEG)

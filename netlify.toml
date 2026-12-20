@@ -1,4 +1,8 @@
-# Netlify settings (these override the settings in the Netlify website)
+# Netlify settings (these override the settings in the Netlify website).
+# The website now lives on Cloudflare (wrangler.jsonc). Netlify only keeps
+# curvanaco.netlify.app working, then sends it on to curvanaco.lk.
+# Cloudflare doesn't read or publish this file.
+
 [build]
   # No build step: the site is plain files, published as they are.
   # (This command does nothing. It's here so a build command left over in
@@ -6,3 +10,16 @@
   command = "echo 'No build step: publishing the files as they are.'"
   # The site is the top folder of the repository
   publish = "."
+
+# ---------------------------------------------------------------------
+# MOVING TO curvanaco.lk: once https://curvanaco.lk works, remove the "# "
+# at the start of the 5 lines below, commit and push. Every old link, e.g.
+#   https://curvanaco.netlify.app/product.html?id=wrap-midi
+# then goes to the same page on curvanaco.lk (the ?id=… part is kept).
+# "301" tells browsers and Google the move is for good.
+# ---------------------------------------------------------------------
+# [[redirects]]
+#   from = "/*"
+#   to = "https://curvanaco.lk/:splat"
+#   status = 301
+#   force = true

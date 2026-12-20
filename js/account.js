@@ -55,6 +55,12 @@
   }
   function capital(s) { s = String(s || ""); return s.charAt(0).toUpperCase() + s.slice(1); }
   function pageUrl(file) { return new URL(file, location.href).href; }
+  /* this page's file name, e.g. "account.html". Cloudflare serves pages without
+     ".html" (/account.html is sent on to /account), Live Server with it. */
+  function pageFile() {
+    var f = location.pathname.split("/").pop() || "index.html";
+    return /\.html$/i.test(f) ? f : f + ".html";
+  }
 
   /* localStorage can be switched off or full (private browsing, some phones). Never let that break the page. */
   function lsGet(k) { try { return window.localStorage.getItem(k); } catch (e) { return null; } }
@@ -380,7 +386,7 @@
 
   function signInHref() {
     // come back to this page after signing in
-    var here = (location.pathname.split("/").pop() || "index.html") + location.search;
+    var here = pageFile() + location.search;
     if (/^account\.html/.test(here)) return "account.html";
     return "account.html" + (/^[a-z0-9-]+\.html(\?[\w=&%.-]*)?$/i.test(here) ? "?next=" + encodeURIComponent(here) : "");
   }
@@ -391,7 +397,7 @@
     if (!slot) return;
     if (!state.enabled || !state.authReady) { slot.hidden = true; slot.innerHTML = ""; return; }
     slot.hidden = false;
-    var onAccount = /account\.html$/.test(location.pathname);
+    var onAccount = pageFile() === "account.html";
     if (!state.user) {
       slot.innerHTML = '<a class="header-link header-link--signin" href="' + esc(signInHref()) + '"' + (onAccount ? ' aria-current="page"' : "") + ">" +
         icon("user") + "<span>Sign in</span></a>";
@@ -1041,7 +1047,7 @@
         if (errCode(r.error) === "42501" && /admin/i.test(m)) {
           msg(f, "Admin accounts can't be deleted here. Ask Pawan to remove you as an admin first.");
         } else if (errCode(r.error) === "PGRST202" || /could not find the function/i.test(m)) {
-          msg(f, "Deleting accounts isn't set up on the website yet. Email curvana.co@gmail.com and we'll delete your account for you.");
+          msg(f, "Deleting accounts isn't set up on the website yet. Email hello@curvanaco.lk and we'll delete your account for you.");
         } else {
           msg(f, capital(dataMessage(r.error, "not deleted")));
         }

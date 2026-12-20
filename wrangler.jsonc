@@ -1,0 +1,27 @@
+// Cloudflare settings for the website (Workers Static Assets).
+// There's no code and no build step: Cloudflare serves the files in this
+// folder as they are. Workers Builds deploys every push to `main` with
+// `npx wrangler deploy` (see README → Publishing the website).
+//
+//  - name: must be the same as the Worker's name in the Cloudflare dashboard.
+//  - assets.directory: the top folder of the repository. Files that are not
+//    part of the public website are left out by `.assetsignore`.
+//  - html_handling: `/privacy` serves privacy.html and `/admin/` serves
+//    admin/index.html. Old links ending in `.html` still work: they are sent
+//    on to the same address without `.html` (query and #part kept).
+//  - not_found_handling: an address that doesn't exist shows our 404.html.
+//  - _headers (security headers, noindex) and _redirects in this folder are
+//    read by Cloudflare too; they are never served as files.
+{
+  "$schema": "https://unpkg.com/wrangler/config-schema.json",
+  "name": "curvana",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page"
+  },
+  "observability": {
+    "enabled": true
+  }
+}

@@ -1,0 +1,6 @@
+# Every search engine may visit the site. Private pages (/admin, account,
+# bag, checkout, order) tell them not to list the page (see _headers).
+User-agent: *
+Allow: /
+
+Sitemap: https://curvanaco.lk/sitemap.xml

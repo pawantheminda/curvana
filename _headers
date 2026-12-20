@@ -1,11 +1,22 @@
-# Netlify headers
+# Headers for the website. Cloudflare reads this file (and Netlify, until the
+# move is finished). It is never served as a page.
 #  - X-Robots-Tag: keep the page out of Google (the pages also have a noindex tag)
 #  - X-Frame-Options / frame-ancestors: no other website may show the page
 #    inside a frame (stops "clickjacking" tricks on someone who is signed in)
 #  - Referrer-Policy: don't send the page address to other websites
 #  - Cache-Control: always load the latest code
+#  - X-Content-Type-Options: browsers must not guess file types (every page)
+#
+# If two rules give the same header to one address, Cloudflare joins the two
+# values with a comma, so only give each header once per address.
 
-# Admin dashboard
+# Every address
+/*
+  X-Content-Type-Options: nosniff
+
+# Admin dashboard (/admin is sent on to /admin/)
+/admin
+  X-Robots-Tag: noindex, nofollow
 /admin/*
   X-Robots-Tag: noindex, nofollow
   X-Frame-Options: DENY
@@ -14,7 +25,8 @@
   Cache-Control: no-cache
 
 # Customer pages: sign in, My account (change password, delete account), wishlist.
-# Each is listed with and without ".html" because Netlify can serve both.
+# Each is listed with and without ".html": Cloudflare sends /account.html on
+# to /account (and Netlify can serve both).
 /account.html
   X-Robots-Tag: noindex
   X-Frame-Options: DENY

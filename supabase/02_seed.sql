@@ -86,7 +86,7 @@ insert into public.site_settings (
   instagram_photos, size_guide
 )
 values (
-  true, '070 369 9555', 'curvana.co@gmail.com', 'curvana.co',
+  true, '070 369 9555', 'hello@curvanaco.lk', 'curvana.co',
   '', '', '',
   'Designed for every curve.',
   'Clothing should celebrate your presence, not hide your shape. Curvana & Co creates elegant, smart-casual pieces in sizes L to 4XL — designed to fit beautifully and help you feel confident, every day.',
