@@ -179,6 +179,11 @@
   --surface-photo-2: var(--color-stone);
   --surface-photo-3: var(--color-stone-2);
   --surface-photo-4: var(--color-panel);
+  /* the home page hero while a slide has no photo: dark and warm, so the white
+     header, button and dots on it stay readable */
+  --surface-hero: #2E2925;
+  --surface-hero-2: #3A332D;
+  --surface-hero-3: #25211E;
 }
 
 @media (prefers-reduced-motion: reduce) {

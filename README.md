@@ -137,7 +137,7 @@ The **Discounts** tab lists your promo codes, newest first. (Before 07 is run it
 
 The **Site photos & home page** tab has everything on the home page that isn't a product:
 
-- **Hero slides** (up to 6): the big rounded photos at the top. Each has a photo, the button text (for example *Shop dresses*), where the button goes (for example `shop.html?category=dresses`) and an optional headline. **Add a slide**, the arrows to reorder, and **Remove**. Wide photos work best (about 2000 × 1200), with the model near the middle, because phones show the centre. They change every 7 seconds, stop while someone points at them, and never move by themselves for visitors who turned animations off.
+- **Hero slides** (up to 6): the full-screen photos at the top, edge to edge, with the logo and menu on top of them. Each has a photo, the button text (for example *Shop dresses*), where the button goes (for example `shop.html?category=dresses`), an optional headline, and **Keep in view**: *Top*, *Middle* or *Bottom* of the photo. The photo always fills the screen, so some of it is cut off (on phones, the sides; on wide screens, the top and bottom): choose *Top* when faces are near the top, so they're never cut off. **Add a slide**, the arrows to reorder, and **Remove**. Wide photos work best (about 2400 × 1400), with the model near the middle, because phones show a tall slice from the centre. A slide without a photo shows a dark plain background until you add one. They change every 7 seconds, stop while someone points at them, and never move by themselves for visitors who turned animations off.
 - **Category photos:** the same photos as in the Categories tab, all in one place.
 - **Our story:** the full-width photo (wide, about 2400 × 1400), the heading and the text.
 
@@ -227,7 +227,8 @@ To check it again later, run just the last `select` of the file.
 *What customers see, from the top.* The design is `design-reference/homepage-final.html` (only for reference: it's never published).
 
 - **Header (every page):** the menu and search on the left, the logo in the middle (`images/curvana-logo.svg`, with `curvana-logo.png` as a fallback; it links home), and account, wishlist and bag on the right. The menu opens a drawer with Home, Shop, the categories, About, Contact, Size guide and **Order on WhatsApp**.
-- **Hero slider:** rounded full-width photos with arrows, dots and swipe (see [Site photos & home page](#site-photos--home-page)).
+- **Header on the home page:** it sits on top of the hero photo, with no background: the white logo (`images/curvana-logo-white.svg`) and white icons, over a soft dark band at the top so they read on light and dark photos. Once the page scrolls past the hero (or the search box opens) it turns into the normal off-white header with the black logo. Every other page has the normal header.
+- **Hero slider:** full-screen photos, edge to edge with no rounded corners (the height of the screen, at least 560 px; about 85% of the screen on phones). A square white **Shop now** button in the middle near the bottom, small arrows (not on phones: swipe), and dots. The photos change every 7 seconds, except for visitors who turned animations off (see [Site photos & home page](#site-photos--home-page)).
 - **Just landed:** the newest pieces from the database, newest first. Pieces sold out in every colour are left out. **View all** opens the shop.
 - **Product cards:** the name in capitals, "LKR 6,890", square colour swatches and, when switched on, the Koko line. All prices on the website are written "LKR …".
 - **Shop by category:** the first four categories as big photos, 2 × 2 (one column on phones).
@@ -662,7 +663,7 @@ In `index.html`, `product.html`, `wishlist.html`, `account.html`, `privacy.html`
 | `app.js` | Shop code: loads the products and settings from Supabase, then builds the home page, the shop, the menu and footer categories and the product pages. Also shows the loading shapes and the "Connection problem" message |
 | `css/` | Design: `tokens.css` (colours, type, spacing), `base.css`, `components.css`, `home.css`, `product.css`, `pages.css` (account, wishlist, privacy), `shop.css` (bag, checkout, order page, My orders). The dashboard uses the same files |
 | `design-reference/` | The approved home page design and the original logo file. For reference only: never published (see `.assetsignore`). The original logo file and other big artwork files (`.tif`, `.psd`, `.ai` and similar) are also kept out of git (see `.gitignore`), so keep your own copy of them |
-| `images/` | The logo: `curvana-logo.svg` (used on every page) and `curvana-logo.png` (1200 px wide, used if the SVG can't load). See `images/PHOTO-NAMES.txt` |
+| `images/` | The logo: `curvana-logo.svg` (used on every page), `curvana-logo.png` (1200 px wide, used if the SVG can't load) and `curvana-logo-white.svg` (the home page header, on top of the hero photo). See `images/PHOTO-NAMES.txt` |
 | `wrangler.jsonc` | Cloudflare settings: publish the top folder, addresses without `.html`, show `404.html` for unknown addresses |
 | `.assetsignore` | Files Cloudflare must **not** publish (database files, notes, settings). Everything else is public |
 | `404.html` | "Page not found". Every link in it starts with `/`, because it can appear at any address |

@@ -242,7 +242,8 @@
       storyImage: ownPhoto(r.story_image),
       /* the hero slides; before 06 is run there are none, and the page shows one plain slide */
       heroSlides: (Array.isArray(r.hero_slides) ? r.hero_slides : []).filter(function (s) { return s && typeof s === "object"; }).map(function (s) {
-        return { image: ownPhoto(s.image), cta: String(s.cta || "").trim(), link: safeLink(s.link, page("shop.html")), headline: String(s.headline || "").trim() };
+        return { image: ownPhoto(s.image), cta: String(s.cta || "").trim(), link: safeLink(s.link, page("shop.html")), headline: String(s.headline || "").trim(),
+          focus: s.focus === "top" || s.focus === "bottom" ? s.focus : "center" };    // which part of the photo stays in view
       }).filter(function (s) { return has(s.cta) || s.image; }),
       /* "or 3 × LKR … with Koko" on the product cards: Site settings → Koko instalments (06) */
       koko: r.koko_enabled === true,
@@ -596,6 +597,7 @@
         if (!input.value.trim()) { e.preventDefault(); input.focus(); }
       });
     }
+    initHeroHeader();
 
     $$("[data-year]").forEach(function (el) { el.textContent = new Date().getFullYear(); });
   }
@@ -743,21 +745,41 @@
     if (target) target.scrollIntoView({ behavior: "auto" });
   }
 
+  /* --- the home page header, on top of the hero photo (css/home.css) ---
+     White logo and icons with a soft dark band (.is-over) while the hero is
+     behind the header; the normal header once the page scrolls past it, or
+     while the search box is open. */
+  function initHeroHeader() {
+    var header = $(".site-header--hero"), hero = $("#hero");
+    if (!header || !hero) return;
+    var form = $("[data-search]", header), queued = false;
+    function update() {
+      queued = false;
+      var over = hero.getBoundingClientRect().bottom > header.offsetHeight && !(form && !form.hidden);
+      header.classList.toggle("is-over", over);
+    }
+    function soon() { if (!queued) { queued = true; requestAnimationFrame(update); } }
+    window.addEventListener("scroll", soon, { passive: true });
+    window.addEventListener("resize", soon);
+    if (form && "MutationObserver" in window) new MutationObserver(soon).observe(form, { attributes: true, attributeFilter: ["hidden"] });
+    update();
+  }
+
   /* --- 1. hero slider: arrows, dots, swipe; slow auto-play that stops on hover, focus or "pause" --- */
   function initHero() {
     var sec = $("#hero"), track = $("#heroTrack"), frame = $(".hero__frame", sec);
     var slides = SITE.heroSlides && SITE.heroSlides.length ? SITE.heroSlides
-      : [{ image: null, cta: "Shop now", link: page("shop.html"), headline: "" }];
+      : [{ image: null, cta: "Shop now", link: page("shop.html"), headline: "", focus: "center" }];
     var n = slides.length;
     track.innerHTML = slides.map(function (s, i) {
       var alt = s.image ? s.image.alt : "";
-      return '<div class="hero__slide" id="hero-slide-' + i + '" role="group" aria-roledescription="slide" aria-label="' + (i + 1) + " of " + n + '">' +
+      return '<div class="hero__slide' + (s.focus === "top" || s.focus === "bottom" ? " hero__slide--" + s.focus : "") + '" id="hero-slide-' + i + '" role="group" aria-roledescription="slide" aria-label="' + (i + 1) + " of " + n + '">' +
         '<div class="shape"' + (has(alt) ? "" : ' aria-hidden="true"') + ">" +
           imgTag(s.image, { eager: i === 0, sizes: "100vw" }) + "</div>" +
         (has(s.cta) || has(s.headline)
           ? '<div class="hero__content">' +
               (has(s.headline) ? '<p class="hero__headline">' + esc(s.headline) + "</p>" : "") +
-              (has(s.cta) ? '<a class="pill-btn pill-btn--light hero__cta" href="' + esc(s.link) + '">' + esc(s.cta) + "</a>" : "") +
+              (has(s.cta) ? '<a class="pill-btn hero__cta" href="' + esc(s.link) + '">' + esc(s.cta) + "</a>" : "") +
             "</div>"
           : "") +
       "</div>";

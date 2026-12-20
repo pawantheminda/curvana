@@ -8,14 +8,69 @@
    tinted photo blocks are in components.css.
    ========================================================= */
 
-/* ---------- 1. Hero slider ---------- */
-.hero { padding: var(--inset-home) var(--inset-home) 0; }
+/* ---------- The header on top of the hero (home page only) ----------
+   The header is fixed at the top. app.js adds .is-over while the hero is
+   behind it: no background, white logo and icons, and a soft dark band
+   (dark at the top, clear below) so they read on light and dark photos.
+   Past the hero (or with the search box open) it's the normal header. */
+.site-header--hero {
+  position: fixed;
+  inset: 0 0 auto;
+  transition: background-color var(--duration-base) var(--ease-standard),
+              border-color var(--duration-base) var(--ease-standard),
+              color var(--duration-base) var(--ease-standard);
+}
+.site-header--hero::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: -1;
+  height: calc(100% + 4rem);
+  background: linear-gradient(to bottom, rgba(0, 0, 0, 0.6) 0%, rgba(0, 0, 0, 0.42) 45%, rgba(0, 0, 0, 0) 100%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--duration-base) var(--ease-standard);
+}
+.logo__img--white { display: none; }
+.site-header--hero.is-over {
+  background: transparent;
+  border-bottom-color: transparent;
+  color: var(--color-white);
+}
+.site-header--hero.is-over::before { opacity: 1; }
+.site-header--hero.is-over .logo picture { display: none; }
+.site-header--hero.is-over .logo__img--white { display: block; }
+/* a faint shadow under the white logo and icons: still readable on a white dress */
+.site-header--hero.is-over .logo__img--white,
+.site-header--hero.is-over .header-icon .icon,
+.site-header--hero.is-over .header-link .icon { filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.35)); }
+.site-header--hero.is-over .header-icon:hover,
+.site-header--hero.is-over .header-icon[aria-expanded="true"],
+.site-header--hero.is-over .header-link:hover,
+.site-header--hero.is-over .header-link[aria-expanded="true"] { background: rgba(255, 255, 255, 0.16); }
+.site-header--hero.is-over .header-icon__count { background: var(--color-white); color: var(--color-ink); }
+/* keyboard focus: a white ring with a dark edge, seen on any photo */
+.site-header--hero.is-over :focus-visible {
+  outline: var(--border-width-strong) solid var(--color-white);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--color-ink);
+}
+/* the account menu is a white card: normal dark text, whatever the header */
+.site-header--hero .account-menu__list { color: var(--text-primary); }
+/* the "Preview" bar (customer accounts) can't hide under the fixed header */
+.site-header--hero + .preview-bar { position: fixed; inset: auto 0 0; z-index: var(--z-header); }
+
+/* ---------- 1. Hero slider: edge to edge, the height of the screen ---------- */
 .hero__frame {
   position: relative;
-  height: clamp(28rem, 50vw + 10rem, 45rem);   /* 448 on phones → 720 on a 1440 screen */
+  height: 100vh;               /* older browsers */
+  height: 100svh;              /* the screen without the phone's address bar */
+  min-height: 35rem;           /* 560 */
   overflow: hidden;
-  border-radius: var(--radius-xl);
-  background: var(--surface-photo-2);
+  background: var(--surface-hero);
+}
+@media (max-width: 47.99em) {
+  .hero__frame { height: 85vh; height: 85svh; min-height: min(35rem, 100svh); }
 }
 .hero__track {
   display: flex;
@@ -33,98 +88,127 @@
   scroll-snap-align: start;
   scroll-snap-stop: always;
 }
-.hero__slide .shape { position: absolute; inset: 0; }
-.hero__slide:nth-child(3n + 2) .shape { background: var(--surface-photo-3); }
-.hero__slide:nth-child(3n + 3) .shape { background: var(--color-line); }
-/* the button (and the optional headline) near the bottom, in the middle */
+/* a slide without a photo yet: a dark warm block, so the white header,
+   button and dots stay readable */
+.hero__slide .shape { position: absolute; inset: 0; background: var(--surface-hero); }
+.hero__slide:nth-child(3n + 2) .shape { background: var(--surface-hero-2); }
+.hero__slide:nth-child(3n + 3) .shape { background: var(--surface-hero-3); }
+/* the focus point (dashboard → Site photos & home page → each slide) */
+.hero__slide .shape img { object-fit: cover; object-position: 50% 50%; }
+.hero__slide--top .shape img { object-position: 50% 0%; }
+.hero__slide--bottom .shape img { object-position: 50% 100%; }
+/* a soft dark band at the bottom, under the button and dots */
+.hero__slide::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 40%;
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.42), rgba(0, 0, 0, 0));
+  pointer-events: none;
+}
+
+/* the button (and the optional headline): in the middle, near the bottom */
 .hero__content {
   position: absolute;
   left: 50%;
-  bottom: clamp(4.5rem, 2.5rem + 4.2vw, 6.875rem);   /* 110 on a 1440 screen */
+  bottom: clamp(4.75rem, 3rem + 4vw, 7rem);
+  z-index: var(--z-base);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-4);
   width: max-content;
   max-width: calc(100% - 2 * var(--space-5));
   transform: translateX(-50%);
   text-align: center;
 }
 .hero__headline {
-  padding: var(--space-2) var(--space-4);
-  border-radius: var(--radius-pill);
-  background: var(--color-page);
-  color: var(--text-primary);
-  font-size: var(--font-size-xs);
+  color: var(--color-white);
+  font-size: var(--font-size-sm);
   font-weight: var(--font-weight-medium);
   letter-spacing: var(--letter-spacing-wider);
-  line-height: 1.35;
+  line-height: 1.4;
   text-transform: uppercase;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
   white-space: normal;
 }
-.hero__cta { white-space: normal; }
+/* "Shop now": square, white, black letters */
+.hero__cta {
+  min-height: 3.25rem;
+  padding-inline: var(--space-7);
+  border-radius: 0;
+  background: var(--color-white);
+  color: var(--color-ink);
+  white-space: normal;
+}
+.hero__cta:hover { background: var(--color-ink); color: var(--color-white); }
 
+/* the arrows: small, white, no circle (phones swipe instead) */
 .hero__arrow {
   position: absolute;
   top: 50%;
   z-index: var(--z-overlap);
   display: grid;
   place-items: center;
-  width: 3.25rem;
-  height: 3.25rem;
-  margin-top: -1.625rem;
+  width: 2.75rem;
+  height: 2.75rem;
+  margin-top: -1.375rem;
   border-radius: 50%;
-  background: var(--color-page);
-  color: var(--text-primary);
-  transition: background-color var(--duration-fast) var(--ease-standard), color var(--duration-fast) var(--ease-standard);
+  background: rgba(0, 0, 0, 0.16);
+  color: var(--color-white);
+  opacity: 0.85;
+  transition: opacity var(--duration-fast) var(--ease-standard), background-color var(--duration-fast) var(--ease-standard);
 }
-.hero__arrow:hover { background: var(--color-ink); color: var(--color-on-ink); }
-.hero__arrow .icon { width: 1.25rem; height: 1.25rem; }
-.hero__arrow--prev { left: 1.25rem; }
-.hero__arrow--next { right: 1.25rem; }
+.hero__arrow:hover,
+.hero__arrow:focus-visible { opacity: 1; background: rgba(0, 0, 0, 0.36); }
+/* a thin dark edge keeps the white arrow visible on a white photo */
+.hero__arrow .icon { width: 1.375rem; height: 1.375rem; filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.75)) drop-shadow(0 1px 2px rgba(0, 0, 0, 0.35)); }
+.hero__arrow--prev { left: clamp(var(--space-3), 2vw, var(--space-6)); }
+.hero__arrow--next { right: clamp(var(--space-3), 2vw, var(--space-6)); }
 
+/* the dots (and the pause button) at the bottom, in the middle */
 .hero__controls {
   position: absolute;
-  right: clamp(var(--space-4), 1rem + 2.2vw, var(--space-7));   /* 48 on a 1440 screen */
-  bottom: clamp(var(--space-4), 1rem + 1.6vw, 2.5rem);         /* 40 */
+  left: 50%;
+  bottom: clamp(var(--space-4), 0.75rem + 1.4vw, 2.25rem);
   z-index: var(--z-overlap);
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-3);
+  transform: translateX(-50%);
 }
 .hero__dots { display: flex; align-items: center; gap: 0.375rem; }
-/* 24px tall to tap; the visible dot inside is 12px */
-.hero__dot { display: grid; place-items: center; height: 1.5rem; padding: 0; }
+/* 24px tall to tap; the visible dot inside is 8px */
+.hero__dot { display: grid; place-items: center; height: 1.5rem; padding: 0 2px; }
 .hero__dot::before {
   content: "";
   display: block;
-  width: 0.75rem;
-  height: 0.75rem;
+  width: 0.5rem;
+  height: 0.5rem;
   border-radius: var(--radius-pill);
-  background: var(--color-dot-on-photo);
+  background: rgba(255, 255, 255, 0.55);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.12);
   transition: width var(--duration-base) var(--ease-standard), background-color var(--duration-base) var(--ease-standard);
 }
-.hero__dot[aria-current="true"]::before { width: 2.25rem; background: var(--color-page); }
+.hero__dot[aria-current="true"]::before { width: 1.75rem; background: var(--color-white); }
 .hero__pause {
   display: grid;
   place-items: center;
-  width: 2.25rem;
-  height: 2.25rem;
+  width: 2rem;
+  height: 2rem;
+  border: var(--border-width-hairline) solid rgba(255, 255, 255, 0.7);
   border-radius: 50%;
-  background: var(--color-page);
-  color: var(--text-primary);
+  color: var(--color-white);
+  transition: background-color var(--duration-fast) var(--ease-standard);
 }
-.hero__pause .icon { width: 0.95rem; height: 0.95rem; }
+.hero__pause:hover { background: rgba(0, 0, 0, 0.28); }
+.hero__pause .icon { width: 0.8rem; height: 0.8rem; }
 .hero__pause .icon--play,
 .hero__pause[aria-pressed="true"] .icon--pause { display: none; }
 .hero__pause[aria-pressed="true"] .icon--play { display: block; }
 
 @media (max-width: 47.99em) {
-  .hero__arrow { width: 2.75rem; height: 2.75rem; margin-top: -1.375rem; }
-  .hero__arrow--prev { left: var(--space-3); }
-  .hero__arrow--next { right: var(--space-3); }
-  .hero__controls { left: 50%; right: auto; transform: translateX(-50%); }
-  .hero__content { bottom: 4.5rem; }
+  .hero__arrow { display: none; }
 }
 
 /* ---------- 2. Just landed: product cards in a sliding row ---------- */

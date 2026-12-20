@@ -58,7 +58,10 @@
 <a class="skip-link" href="#main">Skip to content</a>
 
 <!-- ===================== Header and menu (the same on every page) ===================== -->
-<header class="site-header" data-header>
+<!-- On the home page only, the header sits on top of the hero photo (white logo
+     and icons, a soft dark band behind them) until the page scrolls past the hero;
+     app.js switches it. Without JavaScript it stays the normal header. -->
+<header class="site-header site-header--hero" data-header>
   <div class="site-header__inner">
     <div class="site-header__start">
       <button class="header-icon" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="site-drawer" data-drawer-open>
@@ -68,7 +71,7 @@
         <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-search"/></svg><span class="visually-hidden">Search</span>
       </button>
     </div>
-    <a class="logo" href="./"><picture><source srcset="images/curvana-logo.svg" type="image/svg+xml"><img class="logo__img" src="images/curvana-logo.png" width="1200" height="135" alt="Curvana &amp; Co"></picture></a>
+    <a class="logo" href="./"><picture><source srcset="images/curvana-logo.svg" type="image/svg+xml"><img class="logo__img" src="images/curvana-logo.png" width="1200" height="135" alt="Curvana &amp; Co"></picture><img class="logo__img logo__img--white" src="images/curvana-logo-white.svg" width="2997" height="337" alt="" aria-hidden="true"></a>
     <!-- Sign in / account menu (only when customer accounts are on: js/account.js), wishlist and bag (always) -->
     <div class="site-header__tools">
       <div class="account-slot" data-account-slot hidden></div>
@@ -140,7 +143,7 @@
         <div class="hero__slide" role="group" aria-roledescription="slide" aria-label="1 of 1">
           <div class="shape" aria-hidden="true"></div>
           <div class="hero__content">
-            <a class="pill-btn pill-btn--light hero__cta" href="shop.html">Shop now</a>
+            <a class="pill-btn hero__cta" href="shop.html">Shop now</a>
           </div>
         </div>
       </div>

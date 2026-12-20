@@ -3103,7 +3103,7 @@
     homePanel.innerHTML = head +
       '<form class="eform" data-home-form novalidate autocomplete="off">' +
         '<datalist id="home-links">' + linkSuggestions().map(function (l) { return '<option value="' + esc(l[0]) + '">' + esc(l[1]) + "</option>"; }).join("") + "</datalist>" +
-        section("h1", "Hero slides", "The big rounded photos at the top of the home page. They change every 7 seconds (never for visitors who turned animations off). Wide photos work best (about 2000 × 1200), with the model near the middle: phones show the centre. Up to " + MAX_SLIDES + " slides.",
+        section("h1", "Hero slides", "The full-screen photos at the top of the home page, edge to edge, with the logo and menu on top of them. They change every 7 seconds (never for visitors who turned animations off). Wide photos work best (about 2400 × 1400), with the model near the middle: phones show a tall slice from the centre. Use “Keep in view” so faces aren’t cut off. Up to " + MAX_SLIDES + " slides.",
           '<ol class="ed-list" data-slides></ol>' +
           '<div><button class="btn btn--outline btn--sm" type="button" data-home-act="add-slide">' + icon("i-plus") + "Add a slide</button></div>") +
         section("h2", "Category photos", "The big photos under “Shop by category”. The home page shows the first four categories that are on the website, in the order set in Categories. A tall photo works best (about 4 × 5), with the piece in the middle; the name is written in the top-left corner.",
@@ -3161,12 +3161,21 @@
         input("sl-" + key + "-link", "link", "Button link", sl.link || "", { max: 300, list: "home-links", placeholder: "shop.html",
           hint: "Pick one from the list, or paste a web address. Empty: the whole shop." }) +
       "</div>" +
-      input("sl-" + key + "-headline", "headline", "Small headline (optional)", sl.headline || "", { max: 80, placeholder: "e.g. The linen edit",
-        hint: "Shown above the button in a small light label." });
+      '<div class="grid-2">' +
+        input("sl-" + key + "-headline", "headline", "Small headline (optional)", sl.headline || "", { max: 80, placeholder: "e.g. The linen edit",
+          hint: "Shown above the button in small white capitals." }) +
+        '<div class="field"><label for="sl-' + key + '-focus">Keep in view</label>' +
+          '<select id="sl-' + key + '-focus" name="focus_point" aria-describedby="sl-' + key + '-focus-hint">' +
+            [["top", "Top of the photo (faces near the top)"], ["center", "Middle of the photo"], ["bottom", "Bottom of the photo"]].map(function (o) {
+              return '<option value="' + o[0] + '"' + ((sl.focus || "center") === o[0] ? " selected" : "") + ">" + o[1] + "</option>";
+            }).join("") +
+          "</select>" +
+          '<p class="field__hint" id="sl-' + key + '-focus-hint">The photo fills the whole screen, so some of it is cut off (more on phones). Choose the part that must always show, e.g. “Top” so faces aren’t cut off.</p></div>' +
+      "</div>";
     ol.appendChild(li);
     var row = { key: key, li: li };
     row.photo = new HomePhoto({ root: $("[data-slide-photo]", li), key: "sl-" + key, value: sl.image, folder: "site/hero", owner: ed,
-      label: "slide photo", maxW: 2000, shape: "wide", onChange: refreshHomeState });
+      label: "slide photo", maxW: 2400, shape: "wide", onChange: refreshHomeState });
     ed.slides.push(row);
     if (focus) { renumberHome(); $("#sl-" + key + "-cta").focus(); }
   }
@@ -3198,7 +3207,7 @@
     ed.cats.forEach(function (r) { cats[r.id] = r.photo.value(); });
     return {
       hero_slides: ed.slides.map(function (r) {
-        return { image: r.photo.value(), cta: val(r.li, "cta"), link: val(r.li, "link"), headline: val(r.li, "headline") };
+        return { image: r.photo.value(), cta: val(r.li, "cta"), link: val(r.li, "link"), headline: val(r.li, "headline"), focus: val(r.li, "focus_point") || "center" };
       }),
       story_image: ed.story.value(),
       story_heading: ed.form.story_heading.value.trim(),
