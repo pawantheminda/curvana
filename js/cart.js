@@ -12,11 +12,12 @@
 
    CHECKOUT (checkout.html) — no account needed
      The browser sends only the pieces, colours, sizes and quantities, the
-     customer's details and their choices. The database function
-     place_order() (supabase/05_colour_variants.sql) checks
-     everything again, prices it from the products table, saves the order
-     and gives it a number (CUR-0001 …). Prices shown here are only a
-     preview.
+     customer's details and their choices, and the promo code if there
+     is one (never a price or a discount). The database function
+     place_order() (supabase/07_discounts.sql) checks everything again,
+     prices it from the products table (sale prices included), checks the
+     code and works out its discount, saves the order and gives it a
+     number (CUR-0001 …). Prices shown here are only a preview.
 
    ORDER PAGE (order.html?t=<private code>)
      The confirmation, with a button that sends the order to the shop on
@@ -64,7 +65,20 @@
     });
   }
   function icon(name) { return '<svg class="icon" aria-hidden="true" focusable="false"><use href="#i-' + name + '"/></svg>'; }
-  function money(n) { return "Rs. " + Number(n).toLocaleString("en-LK"); }
+  function money(n) { return "LKR " + Number(n).toLocaleString("en-LK"); }
+  /* sale prices: "−20%", and the old price crossed out (screen readers hear "was LKR 6,890") */
+  function pctOff(was, now) { return Math.max(1, Math.round((was - now) / was * 100)); }
+  function onSale(was, now) { return has(was) && has(now) && Number(was) > Number(now); }
+  function wasHTML(was, now) {
+    if (!onSale(was, now)) return "";
+    return '<del class="price__was"><span class="visually-hidden">was </span>' + money(was) + "</del>" +
+      ' <span class="price__pct"><span class="visually-hidden">, </span>−' + pctOff(was, now) + '%<span class="visually-hidden"> off</span></span>';
+  }
+  function wasText(was, now) { return onSale(was, now) ? " (sale, was " + money(was) + ", −" + pctOff(was, now) + "%)" : ""; }
+  /* a promo code's discount in words: "10% off", "LKR 500 off", "Free delivery" */
+  function promoLabel(kind, value) {
+    return kind === "percent" ? value + "% off" : kind === "amount" ? money(value) + " off" : kind === "free_delivery" ? "Free delivery" : "";
+  }
   function plural(n, one, many) { return n + " " + (n === 1 ? one : many); }
   function toast(text, kind, link) { if (ACC && ACC.toast) ACC.toast(text, kind, link); }
 
@@ -233,7 +247,8 @@
         if (l.qty > max) status = "low";
       }
       return { id: l.id, colour: l.colour, size: l.size, qty: l.qty, product: p, col: c, status: status, max: max,
-        price: p && has(p.price) ? Number(p.price) : null };
+        price: p && has(p.price) ? Number(p.price) : null,              // the sale price during a sale
+        wasPrice: p && has(p.wasPrice) ? Number(p.wasPrice) : null };   // the normal price, during a sale
     });
   }
   /* "Olive" for a piece in more than one colour or with a named colour; "" otherwise */
@@ -470,7 +485,7 @@
       var p = l.product, cn = colourName(l);
       return (i + 1) + ". " + p.name + (has(p.code) ? " [" + p.code + "]" : "") + (cn ? ", colour " + cn : "") +
         ", size " + l.size + " × " + l.qty + " · " +
-        (l.price === null ? "price on request" : money(l.price * l.qty)) + "\n" + absUrl(productUrl(p, l.colour));
+        (l.price === null ? "price on request" : money(l.price * l.qty) + wasText(l.wasPrice && l.wasPrice * l.qty, l.price * l.qty)) + "\n" + absUrl(productUrl(p, l.colour));
     }).join("\n\n");
     return "Hello Curvana & Co! I'd like to order these pieces from my bag:\n\n" + list +
       (s.unknown ? "" : "\n\nSubtotal: " + money(s.subtotal)) +
@@ -478,10 +493,19 @@
   }
 
   function totalsHTML(o) {
-    // o: {subtotal, unknownItems, deliveryLabel, fee (null = to confirm; undefined = not chosen), total}
+    // o: {subtotal, unknownItems, deliveryLabel, fee (null = to confirm; undefined = not chosen), total,
+    //     promo (the code), promoKind, promoText ("10% off"), discount (LKR off the pieces)}
     var rows = '<div class="totals__row"><dt>Subtotal</dt><dd>' + (o.subtotal === null ? "To be confirmed" : money(o.subtotal)) + "</dd></div>";
+    var freeByCode = has(o.promo) && o.promoKind === "free_delivery";
+    if (has(o.promo) && !freeByCode) {
+      rows += '<div class="totals__row totals__row--discount"><dt>Promo code ' + esc(o.promo) +
+        (o.promoText ? '<span class="totals__sub">' + esc(o.promoText) + "</span>" : "") + "</dt><dd>" +
+        (o.discount ? "−" + money(o.discount) : "LKR 0") + "</dd></div>";
+    }
     if (o.fee !== undefined) {
-      rows += '<div class="totals__row"><dt>Delivery' + (o.deliveryLabel ? '<span class="totals__sub">' + esc(o.deliveryLabel) + "</span>" : "") + "</dt><dd>" +
+      rows += '<div class="totals__row' + (freeByCode ? " totals__row--discount" : "") + '"><dt>Delivery' +
+        (o.deliveryLabel || freeByCode ? '<span class="totals__sub">' + esc(o.deliveryLabel || "") +
+          (freeByCode ? (o.deliveryLabel ? " · " : "") + "promo code " + esc(o.promo) : "") + "</span>" : "") + "</dt><dd>" +
         (o.fee === null ? "To be confirmed" : o.fee === 0 ? "Free" : money(o.fee)) + "</dd></div>";
     } else {
       rows += '<div class="totals__row"><dt>Delivery</dt><dd>Chosen at checkout</dd></div>';
@@ -511,7 +535,8 @@
         : l.status === "sold_out" ? "Size " + esc(l.size) + inCol + " has just sold out. Please remove it, or choose another size on its page."
         : l.status === "low" ? "Only " + plural(l.max, "piece is", "pieces are") + " left in size " + esc(l.size) + inCol + "."
         : "";
-      var each = l.price === null ? (p ? "Price on request" : "") : money(l.price) + (l.qty > 1 ? " each" : "");
+      var each = l.price === null ? (p ? "Price on request" : "") : money(l.price) + (l.qty > 1 ? " each" : "") +
+        (onSale(l.wasPrice, l.price) ? " " + wasHTML(l.wasPrice, l.price) : "");
       var canStep = l.status === "ok" || l.status === "low";
       var key = esc(l.id) + '" data-colour="' + esc(l.colour) + '" data-size="' + esc(l.size);
       return '<li class="bag-line' + (l.status === "ok" ? "" : " is-problem") + '">' +
@@ -543,7 +568,7 @@
         (s.lines.length ? '<p class="page__lead">' + plural(s.count, "piece", "pieces") + ". No account needed to check out.</p>" : "") + "</header>";
       if (!s.lines.length) {
         html += '<div class="wish-empty"><p>Your bag is empty. Choose a size on any piece and tap “Add to bag”.</p>' +
-          '<a class="btn btn--solid" href="index.html#shop">Explore the collection</a></div>';
+          '<a class="btn btn--solid" href="shop.html">Explore the collection</a></div>';
         root.innerHTML = html;
         return;
       }
@@ -606,6 +631,14 @@
     var sumBox = $("[data-co-summary]", root), msgBox = $("[data-co-msg]", root);
     var placing = false, ref = uuid(), serverProblems = {}, filledFromProfile = false;
     var S = settings();
+    /* the promo code, once "Apply" has checked it with the database (check_promo, 07):
+       {code, kind, value, min_total, discount, free_delivery, label}. The discount is
+       worked out again here when the bag changes, the same way the database does it,
+       and the database checks it once more when the order is placed. */
+    var promo = null, promoBusy = false;
+    var promoBox = $("[data-co-promo]", form), promoInput = form.elements.promo;
+    var promoStatus = $("[data-promo-status]", form), promoBtn = $("[data-promo-apply]", form);
+    if (promoBox) promoBox.hidden = !(shop && shop.discounts);
 
     function showState(html) {
       body.hidden = true;
@@ -672,7 +705,10 @@
 
     function renderSummary() {
       var s = summary(), opt = chosenOption(), fee = feeFor(opt, s);
-      var total = fee === undefined || fee === null || s.subtotal === null ? null : s.subtotal + fee;
+      var pr = promoNow(s);
+      if (pr && pr.free_delivery && fee !== undefined) fee = 0;
+      var disc = pr ? pr.discount : 0;
+      var total = fee === undefined || fee === null || s.subtotal === null ? null : s.subtotal - disc + fee;
       var items = s.lines.map(function (l, i) {
         var p = l.product, cn = colourName(l), sp = serverProblems[lineKey(l.id, l.colour, l.size)];
         var bad = l.status !== "ok" || sp;
@@ -684,19 +720,109 @@
             '<span class="co-item__meta">' + (cn ? dot(l.col) + esc(cn) + " · " : "") + "Size " + esc(l.size) + (l.qty > 1 ? " · × " + l.qty : "") + "</span>" +
             (why ? '<span class="co-item__warn">' + esc(why) + "</span>" : "") +
           "</span>" +
-          '<span class="co-item__price">' + (l.price === null ? "On request" : money(l.price * l.qty)) + "</span>" +
+          '<span class="co-item__price">' + (l.price === null ? "On request" : money(l.price * l.qty) +
+            (onSale(l.wasPrice, l.price) ? '<span class="co-item__was">' + wasHTML(l.wasPrice * l.qty, l.price * l.qty) + "</span>" : "")) + "</span>" +
         "</li>";
       }).join("");
       sumBox.innerHTML =
         '<div class="co-summary__head"><h2 class="co-summary__title">Your order</h2><a class="link-btn" href="bag.html">Edit bag</a></div>' +
         '<ul class="co-items">' + items + "</ul>" +
-        totalsHTML({ subtotal: s.subtotal, fee: fee, deliveryLabel: opt ? opt.label : "", total: total });
+        totalsHTML({ subtotal: s.subtotal, fee: fee, deliveryLabel: opt ? opt.label : "", total: total,
+          promo: pr ? pr.code : "", promoKind: pr ? pr.kind : "", promoText: pr ? pr.label : "", discount: disc });
     }
+
+    /* ---------- the promo code ---------- */
+    function cleanCode(v) { return String(v || "").replace(/\s/g, "").toUpperCase(); }
+    /* the applied code with its discount for the bag as it is now, or null */
+    function promoNow(s) {
+      if (!promo) return null;
+      if (s.subtotal === null && (promo.kind !== "free_delivery" || promo.min_total)) return null;
+      if (promo.min_total && s.subtotal < promo.min_total) return null;
+      var d = promo.kind === "percent" ? Math.round(s.subtotal * promo.value / 100)
+        : promo.kind === "amount" ? Math.min(promo.value, s.subtotal) : 0;
+      return { code: promo.code, kind: promo.kind, label: promo.label || promoLabel(promo.kind, promo.value), free_delivery: !!promo.free_delivery, discount: Math.max(0, d) };
+    }
+    function showPromo() {
+      if (!promoStatus) return;
+      var pr = promo && promoNow(summary());
+      promoStatus.innerHTML = pr
+        ? '<span class="promo-status__ok"><strong>' + esc(pr.code) + "</strong> applied: " + esc(pr.label) +
+            (pr.discount ? " <span class=\"nowrap\">(−" + money(pr.discount) + ")</span>" : "") + ".</span> " +
+            '<button class="link-btn" type="button" data-promo-remove>Remove<span class="visually-hidden"> the code ' + esc(pr.code) + "</span></button>"
+        : "";
+      if (promoBtn) promoBtn.hidden = !!pr;
+    }
+    function dropPromo(why) {
+      promo = null;
+      if (why) fieldError("promo", why);
+      showPromo();
+      renderSummary();
+    }
+    async function applyPromo() {
+      if (promoBusy) return false;
+      var code = cleanCode(promoInput.value);
+      fieldError("promo", "");
+      if (!code) { fieldError("promo", "Type your promo code first."); promoInput.focus(); return false; }
+      var c = db();
+      if (!c) { fieldError("promo", "This page didn't load properly. Please reload it and try again."); return false; }
+      var s = summary();
+      promoBusy = true;
+      var label = promoBtn ? promoBtn.textContent : "";
+      if (promoBtn) { promoBtn.disabled = true; promoBtn.textContent = "Checking…"; }
+      var r;
+      try {
+        r = await limit(c.rpc("check_promo", {
+          p_code: code,
+          p_items: s.ok.map(function (l) { return { product_id: l.id, colour_id: l.colour, size: l.size, qty: l.qty }; }),
+          p_phone: lkMobile(form.phone.value) || null
+        }));
+      } catch (err) { r = { error: err }; }
+      promoBusy = false;
+      if (promoBtn) { promoBtn.disabled = false; promoBtn.textContent = label; }
+      if (r.error || !r.data) {
+        var why = r.error && notSetUp(r.error) ? "Promo codes aren't available yet."
+          : r.error && isNetwork(r.error) ? "We couldn't check the code. Check your internet connection and try again."
+          : "We couldn't check the code. Please try again.";
+        dropPromo(why);
+        promoInput.focus();
+        return false;
+      }
+      if (!r.data.ok) {
+        dropPromo(r.data.message || "That code doesn't work.");
+        promoInput.focus();
+        return false;
+      }
+      promo = r.data;
+      promoInput.value = promo.code;
+      fieldError("promo", "");
+      showPromo();
+      renderSummary();
+      return true;
+    }
+    if (promoBtn) promoBtn.addEventListener("click", function () { applyPromo(); });
+    if (promoInput) {
+      promoInput.addEventListener("keydown", function (e) {
+        if (e.key === "Enter") { e.preventDefault(); if (!promo || cleanCode(promoInput.value) !== promo.code) applyPromo(); }
+      });
+      promoInput.addEventListener("input", function () {
+        // typing a different code: the applied one no longer counts
+        if (promo && cleanCode(promoInput.value) !== promo.code) { promo = null; showPromo(); renderSummary(); }
+      });
+    }
+    if (promoBox) promoBox.addEventListener("click", function (e) {
+      if (!e.target.closest("[data-promo-remove]")) return;
+      promo = null;
+      promoInput.value = "";
+      fieldError("promo", "");
+      showPromo();
+      renderSummary();
+      promoInput.focus();
+    });
 
     function render() {
       var s = summary();
       if (!s.lines.length) {
-        showState('<div class="wish-empty"><p>Your bag is empty, so there’s nothing to check out yet.</p><a class="btn btn--solid" href="index.html#shop">Explore the collection</a></div>');
+        showState('<div class="wish-empty"><p>Your bag is empty, so there’s nothing to check out yet.</p><a class="btn btn--solid" href="shop.html">Explore the collection</a></div>');
         return;
       }
       if (!checkoutReady()) {
@@ -710,7 +836,14 @@
       }
       stateBox.hidden = true;
       body.hidden = false;
+      if (promo && !promoNow(s)) {
+        dropPromo(promo.min_total && s.subtotal !== null && s.subtotal < promo.min_total
+          ? "This code needs an order of at least " + money(promo.min_total) + " (before delivery)."
+          : "This code can't be used while your bag has a piece with “price on request”.");
+        return;
+      }
       renderSummary();
+      showPromo();
     }
 
     /* ---------- the form ---------- */
@@ -724,7 +857,7 @@
       if (err) err.textContent = text || "";
     }
     function clearErrors() {
-      ["name", "phone", "email", "address", "city", "district", "postal_code", "note", "delivery", "payment"].forEach(function (n) { fieldError(n, ""); });
+      ["name", "phone", "email", "address", "city", "district", "postal_code", "note", "delivery", "payment", "promo"].forEach(function (n) { fieldError(n, ""); });
       msg("");
     }
     function msg(html) {
@@ -811,23 +944,35 @@
         focusField(bad[0][0]);
         return;
       }
+      if (promoInput && promoBox && !promoBox.hidden && cleanCode(promoInput.value) && (!promo || cleanCode(promoInput.value) !== promo.code)) {
+        if (await applyPromo()) {
+          msg("Your promo code is applied. Check the total, then tap “Place order via WhatsApp” again.");
+          var sum = $("[data-co-summary]", root);
+          if (sum && window.matchMedia && window.matchMedia("(min-width: 64em)").matches) sum.scrollIntoView({ block: "nearest" });
+        } else {
+          msg("Please check the promo code, or clear the box, then place your order.");
+        }
+        return;
+      }
       var c = db();
       if (!c) { msg("This page didn't load properly. Please reload it and try again."); return; }
       placing = true;
       var btn = $("[data-co-submit]", form), label = btn.innerHTML;
       btn.disabled = true;
       btn.textContent = "Placing your order…";
-      var r;
+      var r, args = {
+        p_items: s.ok.map(function (l) { return { product_id: l.id, colour_id: l.colour, size: l.size, qty: l.qty }; }),
+        p_customer: { name: v.name, phone: v.phone, email: v.email, address: v.address, city: v.city,
+          district: v.district, postal_code: v.postal_code, note: v.note },
+        p_delivery_method: chosenOption().id,
+        p_payment_method: $("input[name=payment]:checked", form).value,
+        p_trap: form.website ? form.website.value : "",
+        p_ref: ref
+      };
+      // only the code is sent: the database works out the discount itself
+      if (promo && promoNow(s)) args.p_promo = promo.code;
       try {
-        r = await limit(c.rpc("place_order", {
-          p_items: s.ok.map(function (l) { return { product_id: l.id, colour_id: l.colour, size: l.size, qty: l.qty }; }),
-          p_customer: { name: v.name, phone: v.phone, email: v.email, address: v.address, city: v.city,
-            district: v.district, postal_code: v.postal_code, note: v.note },
-          p_delivery_method: chosenOption().id,
-          p_payment_method: $("input[name=payment]:checked", form).value,
-          p_trap: form.website ? form.website.value : "",
-          p_ref: ref
-        }));
+        r = await limit(c.rpc("place_order", args));
       } catch (err) { r = { error: err }; }
       placing = false;
       btn.disabled = false;
@@ -881,6 +1026,12 @@
         msgBox.scrollIntoView({ block: "center" });
         return;
       }
+      if (code === "CUPRO") {
+        dropPromo(errText(err));
+        msg("Your order wasn't placed: " + text + " Remove the code or try another one, then place your order again.");
+        focusField("promo");
+        return;
+      }
       if (code === "CUSET") {
         if (err.hint === "delivery" || err.hint === "payment") fieldError(err.hint, errText(err));
         msg(text + " If it keeps happening, please reload the page.");
@@ -898,6 +1049,7 @@
 
     if (ACC) ACC.onAuthChange(function () { prefill(); });
     listeners.push(function () { if (!placing) render(); });
+    showPromo();
     renderDelivery();
     renderPayment();
     render();
@@ -911,20 +1063,22 @@
     var items = (o.items || []).map(function (it, i) {
       return (i + 1) + ". " + it.name + (it.code ? " [" + it.code + "]" : "") + (it.colour ? ", colour " + it.colour : "") +
         ", size " + it.size + " × " + it.qty + " · " +
-        (it.price === null || it.price === undefined ? "price on request" : money(it.price * it.qty)) +
-        (it.slug ? "\n   " + absUrl("product.html?id=" + encodeURIComponent(it.slug) + (it.colour_id ? "&colour=" + encodeURIComponent(it.colour_id) : "")) : "");
+        (it.price === null || it.price === undefined ? "price on request"
+          : money(it.price * it.qty) + wasText(has(it.was_price) ? it.was_price * it.qty : null, it.price * it.qty)) +
+        (it.slug ? "\n   " + absUrl("product?id=" + encodeURIComponent(it.slug) + (it.colour_id ? "&colour=" + encodeURIComponent(it.colour_id) : "")) : "");
     }).join("\n");
     var pay = PAY[o.payment_method] ? PAY[o.payment_method].label : o.payment_method;
     return "Hello Curvana & Co! I've just placed order " + o.order_number + " on your website.\n\n" +
       items + "\n\n" +
       "Subtotal: " + (o.subtotal === null ? "to be confirmed" : money(o.subtotal)) + "\n" +
-      "Delivery (" + o.delivery_label + "): " + (o.delivery_fee === null ? "to be confirmed" : o.delivery_fee === 0 ? "free" : money(o.delivery_fee)) + "\n" +
+      (has(o.promo_code) && o.promo_kind !== "free_delivery" ? "Promo code " + o.promo_code + ": −" + money(o.discount || 0) + "\n" : "") +
+      "Delivery (" + o.delivery_label + "): " + (o.delivery_fee === null ? "to be confirmed" : o.delivery_fee === 0 ? "free" : money(o.delivery_fee)) +
+        (has(o.promo_code) && o.promo_kind === "free_delivery" ? " (promo code " + o.promo_code + ")" : "") + "\n" +
       "Total: " + (o.total === null ? "to be confirmed" : money(o.total)) + "\n" +
       "Payment: " + pay + "\n\n" +
       "Name: " + o.customer_name + "\n" +
       "City: " + o.city + (o.district ? ", " + o.district + " district" : "") + "\n\n" +
-      "Please confirm my order. Thank you!\n\n" +
-      "View in admin: " + absUrl("admin/?order=" + encodeURIComponent(o.order_number));
+      "Please confirm my order. Thank you!";
   }
 
   function nextSteps(o) {
@@ -954,7 +1108,8 @@
         '<span class="co-item__body"><span class="co-item__name">' + esc(it.name) + "</span>" +
           '<span class="co-item__meta">' + (it.colour ? "Colour: " + esc(it.colour) + " · " : "") + "Size " + esc(it.size) + (it.qty > 1 ? " · × " + it.qty : "") +
             (it.code ? " · " + esc(it.code) : "") + "</span></span>" +
-        '<span class="co-item__price">' + (it.price === null || it.price === undefined ? "On request" : money(it.price * it.qty)) + "</span>" +
+        '<span class="co-item__price">' + (it.price === null || it.price === undefined ? "On request" : money(it.price * it.qty) +
+          (onSale(it.was_price, it.price) ? '<span class="co-item__was">' + wasHTML(it.was_price * it.qty, it.price * it.qty) + "</span>" : "")) + "</span>" +
       "</li>";
     }).join("") + "</ul>";
   }
@@ -1001,7 +1156,8 @@
           '<aside class="bag-summary order-summary" aria-labelledby="order-summary-title">' +
             '<h2 class="bag-summary__title" id="order-summary-title">Order ' + esc(o.order_number) + "</h2>" +
             orderItemsHTML(o) +
-            totalsHTML({ subtotal: o.subtotal, fee: o.delivery_fee, deliveryLabel: o.delivery_label, total: o.total }) +
+            totalsHTML({ subtotal: o.subtotal, fee: o.delivery_fee, deliveryLabel: o.delivery_label, total: o.total,
+              promo: o.promo_code, promoKind: o.promo_kind, discount: o.discount || 0 }) +
             '<p class="order-pay">Payment: ' + esc(PAY[o.payment_method] ? PAY[o.payment_method].label : o.payment_method) + "</p>" +
             '<p class="order-pay">Deliver to: ' + esc(o.customer_name) + ", " + esc(o.city) + (o.district ? ", " + esc(o.district) : "") + "</p>" +
           "</aside>" +
@@ -1013,7 +1169,7 @@
       root.innerHTML = '<header class="page__head"><p class="eyebrow">Your order</p><h1 class="page__title" tabindex="-1">We couldn’t find this order.</h1>' +
         '<p class="page__lead">' + text + "</p></header>" +
         '<div class="page-actions"><a class="btn btn--solid" href="' + esc(waUrl("Hello Curvana & Co! I'd like to ask about my order.")) + '" target="_blank" rel="noopener">' + icon("wa") + "Ask us on WhatsApp</a>" +
-        '<a class="btn btn--outline" href="index.html#shop">Back to the shop</a></div>';
+        '<a class="btn btn--outline" href="shop.html">Back to the shop</a></div>';
     }
 
     if (cached) render(cached, null);

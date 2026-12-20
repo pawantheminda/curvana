@@ -6,13 +6,12 @@
 <!-- Admin dashboard: never listed by search engines (_headers adds the same rule) -->
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
-<meta name="theme-color" content="#FAF5F0">
+<meta name="theme-color" content="#F7F4EF">
 <title>Admin · Curvana &amp; Co</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 
-<link rel="preload" href="/assets/fonts/questrial-regular.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preconnect" href="https://tiiwkceozoyyauiozzky.supabase.co" crossorigin>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <!-- Same design as the shop: tokens (colours, type, spacing), base and components, plus a few admin-only styles -->
@@ -42,7 +41,7 @@
 <header class="site-header admin-header">
   <div class="container site-header__inner">
     <p class="admin-brand">
-      <a class="wordmark" href="/" title="Open the shop">Curvana <span class="wordmark__amp">&amp;</span> Co</a>
+      <a class="admin-logo" href="/" title="Open the shop"><picture><source srcset="/images/curvana-logo.svg" type="image/svg+xml"><img src="/images/curvana-logo.png" width="1200" height="135" alt="Curvana &amp; Co"></picture></a>
       <span class="admin-brand__tag">Admin</span>
     </p>
     <div class="admin-user" data-user hidden>
@@ -151,6 +150,9 @@
       <nav class="dash-tabs" aria-label="Dashboard sections">
         <div class="dash-tabs__list" role="tablist">
           <button class="dash-tabs__tab" type="button" role="tab" id="tab-products" aria-controls="panel-products" data-tab="products" aria-selected="true">Products</button>
+          <button class="dash-tabs__tab" type="button" role="tab" id="tab-categories" aria-controls="panel-categories" data-tab="categories" aria-selected="false" tabindex="-1">Categories</button>
+          <button class="dash-tabs__tab" type="button" role="tab" id="tab-discounts" aria-controls="panel-discounts" data-tab="discounts" aria-selected="false" tabindex="-1">Discounts</button>
+          <button class="dash-tabs__tab" type="button" role="tab" id="tab-home" aria-controls="panel-home" data-tab="home" aria-selected="false" tabindex="-1">Site photos &amp; home page</button>
           <button class="dash-tabs__tab" type="button" role="tab" id="tab-settings" aria-controls="panel-settings" data-tab="settings" aria-selected="false" tabindex="-1">Site settings</button>
           <button class="dash-tabs__tab" type="button" role="tab" id="tab-orders" aria-controls="panel-orders" data-tab="orders" aria-selected="false" tabindex="-1">Orders<span class="tab-count" data-new-orders hidden></span></button>
           <button class="dash-tabs__tab" type="button" role="tab" id="tab-backup" aria-controls="panel-backup" data-tab="backup" aria-selected="false" tabindex="-1">Backup</button>
@@ -158,6 +160,9 @@
       </nav>
 
       <div class="dash-panel" role="tabpanel" id="panel-products" aria-labelledby="tab-products" data-panel="products"></div>
+      <div class="dash-panel" role="tabpanel" id="panel-categories" aria-labelledby="tab-categories" data-panel="categories" hidden></div>
+      <div class="dash-panel" role="tabpanel" id="panel-discounts" aria-labelledby="tab-discounts" data-panel="discounts" hidden></div>
+      <div class="dash-panel" role="tabpanel" id="panel-home" aria-labelledby="tab-home" data-panel="home" hidden></div>
       <div class="dash-panel" role="tabpanel" id="panel-settings" aria-labelledby="tab-settings" data-panel="settings" hidden></div>
 
       <div class="dash-panel" role="tabpanel" id="panel-orders" aria-labelledby="tab-orders" data-panel="orders" hidden></div>
@@ -189,8 +194,24 @@
               </div>
             </li>
             <li class="backup__item">
+              <h2 class="backup__title">Categories</h2>
+              <p>The categories, their order, whether they show on the website, and their photo addresses.</p>
+              <div class="backup__actions">
+                <button class="btn btn--outline" type="button" data-backup="categories" data-format="json"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>Categories (JSON)</button>
+                <button class="btn btn--outline" type="button" data-backup="categories" data-format="csv"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>Categories (CSV)</button>
+              </div>
+            </li>
+            <li class="backup__item">
+              <h2 class="backup__title">Promo codes</h2>
+              <p>Every promo code with its discount, dates, limits and on/off switch (after 07_discounts.sql is run). Sale prices are in the products file.</p>
+              <div class="backup__actions">
+                <button class="btn btn--outline" type="button" data-backup="promos" data-format="json"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>Promo codes (JSON)</button>
+                <button class="btn btn--outline" type="button" data-backup="promos" data-format="csv"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>Promo codes (CSV)</button>
+              </div>
+            </li>
+            <li class="backup__item">
               <h2 class="backup__title">Site settings</h2>
-              <p>WhatsApp number, email, Instagram, delivery details, exchange policy, "Our story", home page photo addresses and the size guide.</p>
+              <p>WhatsApp number, email, Instagram, delivery details, exchange policy, the Koko switch, the hero slides, "Our story" and the size guide.</p>
               <div class="backup__actions">
                 <button class="btn btn--outline" type="button" data-backup="settings" data-format="json"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>Settings (JSON)</button>
                 <button class="btn btn--outline" type="button" data-backup="settings" data-format="csv"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>Settings (CSV)</button>

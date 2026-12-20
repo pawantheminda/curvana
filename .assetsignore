@@ -27,6 +27,9 @@ scripts
 *.log
 images/PHOTO-NAMES.txt
 
+# The approved design files and the original logo (for reference only)
+design-reference
+
 # Secrets (should never be in the repository at all)
 .env
 .env.*

@@ -1,10 +1,16 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- The pages search engines should list. Product pages are found through
-     the links on the home page. Addresses are without ".html" because that's
+     the links on the home page and the shop. Addresses are without ".html" because that's
      how Cloudflare serves them (/privacy.html is sent on to /privacy). -->
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
     <loc>https://curvanaco.lk/</loc>
+  </url>
+  <url>
+    <loc>https://curvanaco.lk/shop</loc>
+  </url>
+  <url>
+    <loc>https://curvanaco.lk/size-guide</loc>
   </url>
   <url>
     <loc>https://curvanaco.lk/privacy</loc>

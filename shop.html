@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Shop — Curvana &amp; Co</title>
+<meta name="description" content="Shop Curvana &amp; Co: smart-casual dresses, tops, co-ord sets, pants and skirts in sizes L to 4XL. Islandwide delivery in Sri Lanka.">
+<meta name="theme-color" content="#F7F4EF">
+<link rel="canonical" href="https://curvanaco.lk/shop">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Curvana &amp; Co">
+<meta property="og:title" content="Shop — Curvana &amp; Co">
+<meta property="og:description" content="Shop Curvana &amp; Co: smart-casual dresses, tops, co-ord sets, pants and skirts in sizes L to 4XL. Islandwide delivery in Sri Lanka.">
+<meta property="og:url" content="https://curvanaco.lk/shop">
+<meta property="og:image" content="https://curvanaco.lk/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+
+
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+
+<!-- Start connecting early to where the shop data comes from (Supabase) and its code (jsDelivr) -->
+<link rel="preconnect" href="https://tiiwkceozoyyauiozzky.supabase.co" crossorigin>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/components.css">
+<link rel="stylesheet" href="css/pages.css">
+</head>
+<body>
+<!-- Icons, used below with <use href="#i-…"> -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="i-wa" viewBox="0 0 24 24"><path fill="currentColor" d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38a9.9 9.9 0 0 0 4.74 1.21h.01c5.46 0 9.91-4.45 9.91-9.91A9.85 9.85 0 0 0 12.04 2Zm0 18.15h-.01a8.2 8.2 0 0 1-4.19-1.15l-.3-.18-3.12.82.83-3.04-.2-.31a8.22 8.22 0 0 1-1.26-4.38c0-4.54 3.7-8.24 8.25-8.24a8.2 8.2 0 0 1 8.24 8.25c0 4.54-3.7 8.23-8.24 8.23Zm4.52-6.16c-.25-.12-1.47-.72-1.69-.8-.23-.09-.39-.13-.56.12-.16.25-.64.81-.79.97-.14.17-.29.19-.54.06-.25-.12-1.05-.39-1.99-1.23-.74-.66-1.23-1.47-1.38-1.72-.14-.25-.01-.38.11-.51.11-.11.25-.29.37-.43.13-.15.17-.25.25-.42.08-.17.04-.31-.02-.43-.06-.12-.56-1.34-.76-1.84-.2-.48-.41-.42-.56-.43h-.48a.92.92 0 0 0-.67.31c-.23.25-.87.85-.87 2.07 0 1.22.89 2.4 1.02 2.57.12.17 1.75 2.67 4.23 3.74.59.26 1.05.41 1.41.52.59.19 1.13.16 1.56.1.48-.07 1.47-.6 1.67-1.18.21-.58.21-1.07.15-1.18-.06-.1-.23-.17-.48-.29Z"/></symbol>
+  <symbol id="i-arrow-r" viewBox="0 0 24 24"><path d="M3 12h17M14 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square"/></symbol>
+  <symbol id="i-arrow-l" viewBox="0 0 24 24"><path d="M21 12H4M10 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16" fill="none" stroke="currentColor" stroke-width="1.5"/></symbol>
+  <symbol id="i-insta" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4.2"/></g><circle cx="17.4" cy="6.6" r="0.9" fill="currentColor"/></symbol>
+  <symbol id="i-mail" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="5" width="18" height="14"/><path d="M3 6l9 7 9-7"/></g></symbol>
+  <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></g></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="1.5"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5"><rect x="6.5" y="2.5" width="11" height="19" rx="1.5"/><path d="M10.5 18.5h3"/></g></symbol>
+  <symbol id="i-bag" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M5 8h14l-1 12H6L5 8z"/><path d="M9 8a3 3 0 0 1 6 0"/></g></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></g></symbol>
+  <symbol id="i-chev-l" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-chev-r" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+</svg>
+
+<a class="skip-link" href="#main">Skip to content</a>
+
+<!-- The header, menu drawer and footer are the same on every page (index, shop, size-guide, product, wishlist, bag, checkout, order, account, privacy, 404). If you change one, change them all (in 404.html every link starts with "/"). -->
+<!-- ===================== Header and menu (the same on every page) ===================== -->
+<header class="site-header" data-header>
+  <div class="site-header__inner">
+    <div class="site-header__start">
+      <button class="header-icon" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="site-drawer" data-drawer-open>
+        <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-menu"/></svg><span class="visually-hidden">Menu</span>
+      </button>
+      <button class="header-icon" type="button" aria-expanded="false" aria-controls="site-search" data-search-toggle>
+        <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-search"/></svg><span class="visually-hidden">Search</span>
+      </button>
+    </div>
+    <a class="logo" href="./"><picture><source srcset="images/curvana-logo.svg" type="image/svg+xml"><img class="logo__img" src="images/curvana-logo.png" width="1200" height="135" alt="Curvana &amp; Co"></picture></a>
+    <!-- Sign in / account menu (only when customer accounts are on: js/account.js), wishlist and bag (always) -->
+    <div class="site-header__tools">
+      <div class="account-slot" data-account-slot hidden></div>
+      <a class="header-icon" href="wishlist.html" aria-label="My wishlist" data-wishlist-link>
+        <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-heart"/></svg>
+        <span class="header-icon__count" data-wishlist-count hidden></span>
+      </a>
+      <a class="header-icon" href="bag.html" aria-label="My bag" data-bag-link>
+        <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-bag"/></svg>
+        <span class="header-icon__count" data-bag-count hidden></span>
+      </a>
+    </div>
+  </div>
+  <form class="site-search" id="site-search" role="search" action="shop.html" method="get" hidden data-search>
+    <div class="site-search__inner">
+      <label class="visually-hidden" for="site-search-q">Search the shop</label>
+      <input class="search-input" id="site-search-q" name="q" type="search" placeholder="Search dresses, tops, colours…" autocomplete="off" enterkeyhint="search">
+      <button class="pill-btn pill-btn--ink" type="submit">Search</button>
+    </div>
+  </form>
+</header>
+
+<dialog class="drawer" id="site-drawer" aria-labelledby="drawer-title" data-drawer>
+  <div class="drawer__inner">
+    <div class="drawer__head">
+      <h2 class="logo" id="drawer-title"><picture><source srcset="images/curvana-logo.svg" type="image/svg+xml"><img class="logo__img" src="images/curvana-logo.png" width="1200" height="135" alt="Curvana &amp; Co"></picture><span class="visually-hidden">, menu</span></h2>
+      <button class="header-icon drawer__close" type="button" data-drawer-close>
+        <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-close"/></svg><span class="visually-hidden">Close the menu</span>
+      </button>
+    </div>
+    <nav class="drawer__nav" aria-label="Main">
+      <ul class="drawer__list">
+        <li><a href="./">Home</a></li>
+        <li><a href="shop.html">Shop</a></li>
+      </ul>
+      <div>
+        <p class="drawer__label" id="drawer-cats">Categories</p>
+        <!-- filled in from the categories in the database (js: app.js) -->
+        <ul class="drawer__cats" aria-labelledby="drawer-cats" data-category-links="drawer">
+          <li><a href="shop.html?category=dresses">Dresses</a></li>
+          <li><a href="shop.html?category=tops">Tops</a></li>
+          <li><a href="shop.html?category=co-ord-sets">Co-ord sets</a></li>
+          <li><a href="shop.html?category=pants">Pants</a></li>
+          <li><a href="shop.html?category=skirts">Skirts</a></li>
+        </ul>
+      </div>
+      <ul class="drawer__list drawer__list--small">
+        <li><a href="./#about">About</a></li>
+        <li><a href="./#contact">Contact</a></li>
+        <li><a href="size-guide.html">Size guide</a></li>
+      </ul>
+    </nav>
+    <a class="pill-btn pill-btn--ink drawer__cta wa-general" href="https://wa.me/94703699555" target="_blank" rel="noopener">
+      <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-wa"/></svg>Order on WhatsApp
+    </a>
+  </div>
+</dialog>
+
+<!-- The shop: every piece on the shop, filtered by category (shop.html?category=dresses),
+     new pieces (shop.html?new=1) or a search (shop.html?q=linen). Filled in by app.js. -->
+<main id="main" class="page shop-page">
+  <div class="home-wrap" id="shop">
+    <header class="shop-head">
+      <p class="eyebrow" id="shopEyebrow">The collection</p>
+      <h1 class="home-title" id="shopTitle" tabindex="-1">Shop the collection</h1>
+      <p class="page__lead" id="shopLead">Tap a piece to see every photo, the measurements and the sizes in stock.</p>
+    </header>
+    <form class="shop-search" role="search" action="shop.html" method="get" data-shop-search>
+      <label class="visually-hidden" for="shop-q">Search the shop</label>
+      <input class="search-input" id="shop-q" name="q" type="search" placeholder="Search dresses, tops, colours…" autocomplete="off" enterkeyhint="search">
+      <button class="pill-btn pill-btn--ink" type="submit">Search</button>
+    </form>
+    <nav class="shop-filters" aria-label="Categories">
+      <ul id="shopFilters"></ul>
+    </nav>
+    <p class="shop-count" id="shopCount" role="status"></p>
+    <ul class="product-grid" id="grid">
+      <noscript><li class="empty-note">Please turn on JavaScript to see our collection, or message us on WhatsApp: 070 369 9555.</li></noscript>
+    </ul>
+  </div>
+</main>
+
+<!-- ===================== Footer (the same on every page; the Shop links come from the categories) ===================== -->
+<footer class="site-footer">
+  <div class="site-footer__inner">
+    <div class="site-footer__brand">
+      <a class="site-footer__logo" href="./"><picture><source srcset="images/curvana-logo.svg" type="image/svg+xml"><img src="images/curvana-logo.png" width="1200" height="135" alt="Curvana &amp; Co" loading="lazy" decoding="async"></picture></a>
+      <p>Smart-casual fashion in sizes L – 4XL, made in Sri Lanka.</p>
+    </div>
+    <nav class="site-footer__col" aria-labelledby="footer-shop">
+      <h2 class="site-footer__label" id="footer-shop">Shop</h2>
+      <ul data-category-links="footer">
+        <li><a href="shop.html?new=1">New in</a></li>
+        <li><a href="shop.html?category=dresses">Dresses</a></li>
+        <li><a href="shop.html?category=tops">Tops</a></li>
+        <li><a href="shop.html?category=co-ord-sets">Co-ord sets</a></li>
+        <li><a href="shop.html?category=pants">Pants</a></li>
+        <li><a href="shop.html?category=skirts">Skirts</a></li>
+      </ul>
+    </nav>
+    <nav class="site-footer__col" aria-labelledby="footer-help">
+      <h2 class="site-footer__label" id="footer-help">Help</h2>
+      <ul>
+        <li><a href="size-guide.html">Size guide</a></li>
+        <li><a href="size-guide.html#delivery">Delivery</a></li>
+        <li><a href="privacy.html">Privacy</a></li>
+      </ul>
+    </nav>
+    <div class="site-footer__col">
+      <h2 class="site-footer__label">Contact</h2>
+      <ul>
+        <li><a class="wa-general" href="https://wa.me/94703699555" target="_blank" rel="noopener">WhatsApp<span class="visually-hidden">: <span class="wa-num">070 369 9555</span></span></a></li>
+        <li><a href="mailto:hello@curvanaco.lk" data-email><span data-email-text>hello@curvanaco.lk</span></a></li>
+        <li><a href="https://www.instagram.com/curvana.co" target="_blank" rel="noopener" data-instagram><span data-instagram-handle>@curvana.co</span></a></li>
+      </ul>
+    </div>
+  </div>
+  <p class="site-footer__base">&copy; <span data-year>2026</span> Curvana &amp; Co · curvanaco.lk</p>
+</footer>
+
+<!-- Data: products and site settings come from Supabase (js/supabase-config.js).
+     supabase-js is pinned to one version; "integrity" makes the browser refuse the file if the CDN ever changes it.
+     To upgrade: change the version in the address AND the integrity value (see README, "Supabase setup"). -->
+<script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js" integrity="sha384-FwcSWLQVADltHPNUvAcFYVAWQOxfo21+ooyn1d4/w2k41CctUzs4Fn9o3nO11RE7" crossorigin="anonymous"></script>
+<script src="js/supabase-config.js"></script>
+<script src="js/account.js"></script>
+<script src="js/cart.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

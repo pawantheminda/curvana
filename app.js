@@ -4,9 +4,15 @@
    the site text live in the Supabase database (tables "products" and
    "site_settings"). The connection details are in js/supabase-config.js.
 
-   index.html   → home page: categories, featured carousel, shop tabs,
-                  size guide, delivery, story and Instagram are filled in
-                  from the database.
+   every page   → the header (menu drawer, search), the footer, and the
+                  category links in both, from the "categories" table.
+   index.html   → home page: hero slides, "Just landed", the category
+                  photos and Our story are filled in from the database.
+   shop.html    → every piece, by category (shop.html?category=dresses),
+                  new (shop.html?new=1), on sale (shop.html?sale=1) or a
+                  search (shop.html?q=linen).
+   size-guide.html → the size table, delivery, payment and exchanges,
+                  from the settings.
    product.html → one page for every product (product.html?id=<slug>).
    wishlist.html → the pieces saved with the heart (see js/account.js).
    bag.html, checkout.html, order.html → the bag, checkout and order
@@ -24,7 +30,7 @@
   document.documentElement.classList.add("js");
 
   /* filled in by loadData() from the database */
-  var SITE = {}, SHOP = {}, PRODUCTS = [], SIZE_GUIDE = [], SETTINGS_ROW = {};
+  var SITE = {}, SHOP = {}, PRODUCTS = [], SIZE_GUIDE = [], SETTINGS_ROW = {}, CATEGORIES = [];
 
   /* wishlist and customer accounts (js/account.js); the shop still works without it */
   var ACC = window.CurvanaAccount || null;
@@ -37,11 +43,21 @@
   var LOAD_TIMEOUT_MS = 15000;
 
   var ALL_SIZES = ["L", "XL", "2XL", "3XL", "4XL"];
-  /* the order categories are listed in; a new category (added to the list
-     in the database, see README) still shows, after these */
-  var CATEGORY_ORDER = ["Dresses", "Shirts", "Tops", "Co-ords"];
+  /* Categories come from the "categories" table (dashboard → Categories).
+     Until supabase/06_homepage.sql has made it, they're worked out from the
+     products, in this order. */
+  var DEFAULT_CATEGORY_ORDER = ["Dresses", "Tops", "Co-ord sets", "Pants", "Skirts", "Shirts", "Co-ords"];
+  /* old links (index.html#shop-shirts, shop.html?category=co-ords) → where those pieces are now */
+  var OLD_CATEGORY_SLUGS = { shirts: "tops", "co-ords": "co-ord-sets", coords: "co-ord-sets" };
   var TONES = ["var(--surface-photo-1)", "var(--surface-photo-2)", "var(--surface-photo-3)", "var(--surface-photo-4)"];
   var reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  /* "" on normal pages, "/" on the 404 page (which can be shown at any address) */
+  var ROOT = (function () {
+    var l = document.querySelector('link[rel="stylesheet"][href*="tokens.css"]');
+    return l ? l.getAttribute("href").replace(/css\/tokens\.css.*$/, "") : "";
+  })();
+  function page(file) { return ROOT + file; }
+  var PAY_LABELS = { cod: "Cash on delivery", bank: "Bank transfer", whatsapp: "Agree on WhatsApp" };
 
   /* ---------- helpers ---------- */
   function $(sel, root) { return (root || document).querySelector(sel); }
@@ -56,7 +72,38 @@
   function fmtPrice(p) {
     if (!has(p)) return "Price on request";
     var n = Number(String(p).replace(/[^\d.]/g, ""));
-    return isNaN(n) || n === 0 ? String(p) : "Rs. " + n.toLocaleString("en-LK");
+    return isNaN(n) || n === 0 ? String(p) : "LKR " + n.toLocaleString("en-LK");
+  }
+  /* ---------- sale prices (07_discounts.sql) ----------
+     A sale is on from its first day to its last day (both included), by
+     the date in Sri Lanka. The database decides again when an order is
+     placed, so this is only what the page shows. */
+  function shopToday() {
+    try { return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Colombo" }).format(new Date()); }   // "2026-12-21"
+    catch (e) { return new Date(Date.now() + 5.5 * 3600000).toISOString().slice(0, 10); }
+  }
+  function saleOn(r) {
+    var price = Number(r.price), sale = Number(r.sale_price);
+    if (!has(r.price) || !has(r.sale_price) || !(sale >= 1) || !(sale < price)) return false;
+    var today = shopToday();
+    return (!has(r.sale_starts) || String(r.sale_starts).slice(0, 10) <= today) &&
+      (!has(r.sale_ends) || String(r.sale_ends).slice(0, 10) >= today);
+  }
+  /* "−20%": how much less the sale price is, rounded */
+  function pctOff(was, now) { return Math.max(1, Math.round((was - now) / was * 100)); }
+  /* the price of a piece: on sale, the old price crossed out, the sale price and "−20%".
+     Screen readers hear "Sale price LKR 5,512, was LKR 6,890 (20% off)". */
+  function priceHTML(p, cls) {
+    if (!p.wasPrice) return '<p class="' + cls + '">' + esc(fmtPrice(p.price)) + "</p>";
+    return '<p class="' + cls + ' price--sale">' +
+      '<span class="visually-hidden">Sale price ' + esc(fmtPrice(p.price)) + ", was " + esc(fmtPrice(p.wasPrice)) + " (" + p.salePct + "% off)</span>" +
+      '<span aria-hidden="true"><del class="price__was">' + esc(fmtPrice(p.wasPrice)) + '</del> <span class="price__now">' + esc(fmtPrice(p.price)) + "</span>" +
+      ' <span class="price__pct">−' + p.salePct + "%</span></span></p>";
+  }
+  /* the same, in words for WhatsApp messages */
+  function priceText(p) {
+    if (!has(p.price)) return "";
+    return fmtPrice(p.price) + (p.wasPrice ? " (sale, was " + fmtPrice(p.wasPrice) + ", −" + p.salePct + "%)" : "");
   }
   function waLink(text) { return "https://wa.me/" + SHOP.whatsapp + "?text=" + encodeURIComponent(text); }
   /* a product's link; with a colour when the product has more than one */
@@ -159,7 +206,21 @@
   }
   function photo(ph) {
     ph = ph || {};
-    return { src: photoUrl(ph.src), alt: ph.alt || "", stock: !!ph.stock };
+    return { src: photoUrl(ph.src), small: photoUrl(ph.small), w: ph.w, sw: ph.sw, alt: ph.alt || "", stock: !!ph.stock };
+  }
+  /* A home page photo, or null. Stock pictures are never shown: until your
+     own photo is uploaded, the page shows a soft tinted shape instead. */
+  function ownPhoto(ph) {
+    if (!ph || typeof ph !== "object" || !has(ph.src) || ph.stock || /^\/?images\/stock\//.test(String(ph.src))) return null;
+    return photo(ph);
+  }
+  /* a link typed in the dashboard: only web addresses and pages on this site */
+  function safeLink(v, fallback) {
+    v = String(v == null ? "" : v).trim();
+    if (!v) return fallback || "";
+    if (/^https?:\/\//i.test(v) || /^(mailto:|tel:)/i.test(v)) return v;
+    if (/^[a-z][a-z0-9+.-]*:/i.test(v) || /^\/\//.test(v)) return fallback || "";   // javascript:, data:, //other.site …
+    return /^[\/#?]/.test(v) ? v : ROOT + v;      // "shop.html?…" works on the 404 page too
   }
 
   /* Products are all public once published, so the whole row is read, like
@@ -177,20 +238,24 @@
     return {
       whatsapp: r.whatsapp, email: r.email, instagram: r.instagram,
       deliveryCharge: r.delivery_charge, deliveryTime: r.delivery_time, exchangePolicy: r.exchange_policy,
-      story: { heading: r.story_heading, text: r.story_text, vision: r.story_vision },
-      heroImage: photo(r.hero_image),
-      plusImage: photo(r.plus_image),
-      plusDetailImage: photo(r.plus_detail_image),
-      deliveryImage: photo(r.delivery_image),
-      storyImage: photo(r.story_image),
-      storyDetailImage: photo(r.story_detail_image),
-      instagramPhotos: (r.instagram_photos || []).map(photo),
+      story: { heading: r.story_heading, text: r.story_text },
+      storyImage: ownPhoto(r.story_image),
+      /* the hero slides; before 06 is run there are none, and the page shows one plain slide */
+      heroSlides: (Array.isArray(r.hero_slides) ? r.hero_slides : []).filter(function (s) { return s && typeof s === "object"; }).map(function (s) {
+        return { image: ownPhoto(s.image), cta: String(s.cta || "").trim(), link: safeLink(s.link, page("shop.html")), headline: String(s.headline || "").trim() };
+      }).filter(function (s) { return has(s.cta) || s.image; }),
+      /* "or 3 × LKR … with Koko" on the product cards: Site settings → Koko instalments (06) */
+      koko: r.koko_enabled === true,
+      deliveryOptions: Array.isArray(r.delivery_options) ? r.delivery_options : null,
+      paymentMethods: Array.isArray(r.payment_methods) ? r.payment_methods : null,
       sizeGuide: r.size_guide || []
     };
   }
 
   /* true once supabase/05_colour_variants.sql has been run (the products have a "colours" column) */
   var HAS_COLOURS = false;
+  /* true once supabase/07_discounts.sql has been run (sale prices and promo codes) */
+  var HAS_DISCOUNTS = false;
 
   /* database row (products) → the shape the page code uses */
   function productFromRow(r) {
@@ -199,7 +264,11 @@
       uuid: r.id,                       // permanent id: the wishlist uses this, so it survives a slug change
       name: String(r.name || ""),
       category: r.category || "",
-      price: r.price,                   // null = "Price on request"
+      createdAt: r.created_at || "",    // "Just landed" shows the newest first
+      position: r.position == null ? Infinity : r.position,
+      price: r.price,                   // null = "Price on request"; during a sale, the sale price
+      wasPrice: null,                   // during a sale: the normal price
+      salePct: 0,
       isNew: !!r.is_new,
       description: r.description || "",
       fabric: r.fabric || "",
@@ -208,6 +277,12 @@
       code: r.product_code || "",
       model: { height: r.model_height || "", wearing: r.model_size || "" }
     };
+    // on sale today: everything (cards, Koko, bag, checkout) uses the sale price
+    if (saleOn(r)) {
+      p.wasPrice = Number(r.price);
+      p.price = Number(r.sale_price);
+      p.salePct = pctOff(p.wasPrice, p.price);
+    }
     /* the colours, each with its own photos, sizes in stock and optional
        stock counts. Before 05 is run: one colour made from the old columns. */
     var raw = Array.isArray(r.colours) && r.colours.length ? r.colours
@@ -264,14 +339,23 @@
       .order("position", { ascending: true, nullsFirst: false })
       .order("name", { ascending: true });
     var settings = db.from("site_settings").select(SETTINGS_COLUMNS).limit(1).maybeSingle();
+    var cats = db.from("categories").select("name, slug, position, visible, image")
+      .order("position", { ascending: true }).order("name", { ascending: true });
     if (abortLoad) {
       products = products.abortSignal(abortLoad.signal);
       settings = settings.abortSignal(abortLoad.signal);
+      cats = cats.abortSignal(abortLoad.signal);
     }
+    // before 06_homepage.sql is run there's no categories table: that's fine
+    cats = cats.then(function (r) { return r; }, function (e) { return { error: e }; });
 
-    return Promise.all([settings, products]).then(function (res) {
+    return Promise.all([settings, products, cats]).then(function (res) {
       if (res[0].error) throw res[0].error;
       if (res[1].error) throw res[1].error;
+      var catRows = res[2].error ? null : res[2].data;
+      if (res[2].error && !/PGRST205|42P01|schema cache|does not exist/i.test(String(res[2].error.code || "") + " " + String(res[2].error.message || ""))) {
+        throw res[2].error;   // a real connection problem, not a missing table
+      }
 
       SETTINGS_ROW = res[0].data || {};
       SITE = settingsFromRow(res[0].data);
@@ -282,8 +366,41 @@
       };
       SIZE_GUIDE = SITE.sizeGuide;
       HAS_COLOURS = (res[1].data || []).some(function (r) { return r && Object.prototype.hasOwnProperty.call(r, "colours"); });
+      HAS_DISCOUNTS = (res[1].data || []).some(function (r) { return r && Object.prototype.hasOwnProperty.call(r, "sale_price"); });
       PRODUCTS = (res[1].data || []).filter(function (r) { return r && has(r.slug) && has(r.name); }).map(productFromRow);
+      CATEGORIES = categoriesFrom(catRows);
     });
+  }
+
+  /* the categories: from the table (in its order), or, before 06 is run,
+     the ones the products use */
+  function categoriesFrom(rows) {
+    if (Array.isArray(rows)) {
+      return rows.filter(function (r) { return r && has(r.name) && has(r.slug); }).map(function (r) {
+        return { name: String(r.name), slug: String(r.slug), visible: r.visible !== false, image: ownPhoto(r.image) };
+      });
+    }
+    var found = [];
+    PRODUCTS.forEach(function (p) { if (has(p.category) && found.indexOf(p.category) < 0) found.push(p.category); });
+    found.sort(function (a, b) {
+      var ia = DEFAULT_CATEGORY_ORDER.indexOf(a), ib = DEFAULT_CATEGORY_ORDER.indexOf(b);
+      return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || a.localeCompare(b);
+    });
+    return found.map(function (n) { return { name: n, slug: slug(n), visible: true, image: null }; });
+  }
+  function visibleCategories() { return CATEGORIES.filter(function (c) { return c.visible; }); }
+  function categoryByName(name) {
+    for (var i = 0; i < CATEGORIES.length; i++) if (CATEGORIES[i].name === name) return CATEGORIES[i];
+    return null;
+  }
+  function categoryBySlug(s) {
+    s = String(s || "").toLowerCase();
+    var find = function (x) { for (var i = 0; i < CATEGORIES.length; i++) if (CATEGORIES[i].slug === x) return CATEGORIES[i]; return null; };
+    return find(s) || (OLD_CATEGORY_SLUGS[s] ? find(OLD_CATEGORY_SLUGS[s]) : null);
+  }
+  function categoryUrl(name) {
+    var c = categoryByName(name);
+    return page("shop.html") + "?category=" + encodeURIComponent(c ? c.slug : slug(name));
   }
 
   /* ---------- loading state: grey shapes where the content will go ---------- */
@@ -291,27 +408,30 @@
 
   function skeletonCard() {
     return '<li class="product-card sk-card" aria-hidden="true">' +
-      '<div class="product-card__media"><div class="ph sk"></div></div>' +
+      '<div class="product-card__media sk"></div>' +
       '<div class="product-card__body"><span class="sk sk-line sk-line--name"></span><span class="sk sk-line sk-line--price"></span></div>' +
-      '<span class="sk sk-line sk-line--meta"></span>' +
       "</li>";
   }
   function repeat(s, n) { return new Array(n + 1).join(s); }
 
   function showLoading() {
-    var grid = $("#grid"), track = $("#featuredTrack"), list = $("#categoryList"), tabs = $("#shopTabs");
+    /* shop page */
+    var grid = $("#grid"), filters = $("#shopFilters");
     if (grid) {
       grid.innerHTML = repeat(skeletonCard(), 4);
       grid.insertAdjacentHTML("beforebegin", STATUS_LOADING);
       $("#shop").setAttribute("aria-busy", "true");
     }
-    if (track) track.innerHTML = repeat(skeletonCard(), 4);
-    if (tabs) tabs.innerHTML = '<span class="sk sk-line sk-line--tab"></span><span class="sk sk-line sk-line--tab"></span><span class="sk sk-line sk-line--tab"></span>';
-    if (list) list.innerHTML = repeat('<li aria-hidden="true"><span class="category-list__link"><span class="sk sk-line sk-line--cat"></span></span></li>', 4);
-    $$("[data-photo]").forEach(function (fig) {
-      fig.innerHTML = '<div class="ph sk' + (fig.hasAttribute("data-on-accent") ? " ph--on-accent" : "") + '"></div>';
-    });
-    $$("[data-site]").forEach(function (el) { el.innerHTML = '<span class="sk sk-line sk-line--inline"></span>'; });
+    if (filters) filters.innerHTML = repeat('<li aria-hidden="true"><span class="sk sk-line sk-line--tab"></span></li>', 4);
+
+    /* home page: the tinted shapes are already in the page; "Just landed" gets card shapes */
+    var landed = $("#landedTrack");
+    if (landed) {
+      document.body.classList.add("is-loading");
+      landed.innerHTML = repeat(skeletonCard(), 6);
+      landed.insertAdjacentHTML("beforebegin", STATUS_LOADING.replace("the collection", "the newest pieces"));
+      $("#new").setAttribute("aria-busy", "true");
+    }
 
     var wl = $("#wishlist");
     if (wl) {
@@ -373,31 +493,27 @@
         "</div>";
     }
 
-    /* home page */
+    var errorBox = '<li class="empty-note load-error" role="alert">' +
+      box("h3", "The collection didn't load.",
+        "Please check your internet connection and try again. You can still order: message us on WhatsApp and we'll help you choose.",
+        "Hi Curvana & Co! I'd like to see the collection and place an order.", "Order on WhatsApp") +
+      "</li>";
+
+    /* shop page */
     var grid = $("#grid");
     if (grid) {
-      $("#shopTabs").innerHTML = "";
-      grid.innerHTML = '<li class="empty-note load-error" role="alert">' +
-        box("h3", "The collection didn't load.",
-          "Please check your internet connection and try again. You can still order: message us on WhatsApp and we'll help you choose.",
-          "Hi Curvana & Co! I'd like to see the collection and place an order.", "Order on WhatsApp") +
-        "</li>";
-      // categories and the carousel have nothing to show without products
-      $("#categories").hidden = true;
-      $("#categoryList").innerHTML = "";
-      $("#featuredTrack").innerHTML = "";
-      var featured = $("[data-carousel='featured']");
-      if (featured) featured.closest("section").hidden = true;
-      $$("[data-photo]").forEach(function (fig) {
-        fig.innerHTML = photoBox(null, "", { onAccent: fig.hasAttribute("data-on-accent"), bg: "var(--surface-photo-2)" });
-      });
-      var ig = $("#instaGrid");
-      if (ig) ig.hidden = true;
-      var sizes = $("#sizeTable");
-      if (sizes) sizes.innerHTML = ALL_SIZES.map(function (s) { return "<tr><td>" + s + "</td><td>—</td><td>—</td><td>—</td></tr>"; }).join("");
-      initWhatsAppBar();
+      $("#shopFilters").innerHTML = "";
+      grid.innerHTML = errorBox;
     }
-    $$("[data-site]").forEach(function (el) { el.textContent = "Ask us on WhatsApp"; el.classList.remove("placeholder"); });
+
+    /* home page: the hero, categories and photos keep their tinted blocks and
+       links; "Just landed" says what happened */
+    var landed = $("#landedTrack");
+    if (landed) {
+      document.body.classList.remove("is-loading");
+      landed.innerHTML = errorBox;
+      $$("[data-landed-prev], [data-landed-next]").forEach(function (b) { b.hidden = true; });
+    }
 
     /* product page: the link still says which piece, so put it in the message */
     var root = $("#product");
@@ -425,54 +541,87 @@
     $$("[data-retry]").forEach(function (b) { b.addEventListener("click", function () { location.reload(); }); });
   }
 
-  /* categories that have at least one product, in the usual order */
-  function usedCategories() {
-    var found = [];
-    PRODUCTS.forEach(function (p) { if (has(p.category) && found.indexOf(p.category) < 0) found.push(p.category); });
-    return found.sort(function (a, b) {
-      var ia = CATEGORY_ORDER.indexOf(a), ib = CATEGORY_ORDER.indexOf(b);
-      return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
+  /* ================= EVERY PAGE: header, menu drawer, search, footer ================= */
+  function initCommon() {
+    /* --- the menu drawer (a <dialog>: the browser keeps the focus inside it, and Escape closes it) --- */
+    var drawer = $("[data-drawer]"), opener = $("[data-drawer-open]");
+    if (drawer && opener && typeof drawer.showModal === "function") {
+      var openDrawer = function () {
+        closeSearch(false);
+        drawer.showModal();
+        opener.setAttribute("aria-expanded", "true");
+        $("[data-drawer-close]", drawer).focus();
+      };
+      opener.addEventListener("click", openDrawer);
+      $("[data-drawer-close]", drawer).addEventListener("click", function () { drawer.close(); });
+      drawer.addEventListener("close", function () {
+        opener.setAttribute("aria-expanded", "false");
+        if (!drawer.dataset.leaving) opener.focus();
+        delete drawer.dataset.leaving;
+      });
+      drawer.addEventListener("click", function (e) {
+        // a click on the dimmed page beside the drawer closes it
+        if (e.target === drawer) { drawer.close(); return; }
+        // a link to a part of this page (#about): close first, so the page can scroll there
+        var a = e.target.closest("a[href]");
+        if (a && a.hash && a.pathname === location.pathname) { drawer.dataset.leaving = "1"; drawer.close(); }
+      });
+    } else if (opener) {
+      // a very old browser without <dialog>: the menu button opens the shop
+      opener.addEventListener("click", function () { location.href = page("shop.html"); });
+    }
+    markCurrentLinks();
+
+    /* --- search: a box under the header; it opens the shop with the results --- */
+    var toggle = $("[data-search-toggle]"), form = $("[data-search]");
+    function closeSearch(focusBack) {
+      if (!form || form.hidden) return;
+      form.hidden = true;
+      toggle.setAttribute("aria-expanded", "false");
+      if (focusBack) toggle.focus();
+    }
+    if (toggle && form) {
+      toggle.addEventListener("click", function () {
+        if (!form.hidden) { closeSearch(true); return; }
+        form.hidden = false;
+        toggle.setAttribute("aria-expanded", "true");
+        var q = new URLSearchParams(location.search).get("q");
+        var input = $("input", form);
+        if (q && !input.value) input.value = q;
+        input.focus();
+      });
+      form.addEventListener("keydown", function (e) { if (e.key === "Escape") closeSearch(true); });
+      form.addEventListener("submit", function (e) {
+        var input = $("input", form);
+        if (!input.value.trim()) { e.preventDefault(); input.focus(); }
+      });
+    }
+
+    $$("[data-year]").forEach(function (el) { el.textContent = new Date().getFullYear(); });
+  }
+
+  /* aria-current="page" on the menu and footer links to the page that's open */
+  function markCurrentLinks() {
+    function norm(a) { return a.pathname.replace(/\/index(\.html)?$/, "/").replace(/\.html$/, "") + a.search; }
+    var here = norm(location);
+    $$("[data-drawer] a[href], .site-footer a[href]").forEach(function (a) {
+      if (a.hash || a.target) return;
+      if (norm(a) === here) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
     });
   }
 
-  /* ================= SHARED (both pages) ================= */
-  function initCommon() {
-    /* header hairline once the page scrolls */
-    var header = $("[data-header]");
-    function onScroll() { if (header) header.classList.toggle("is-scrolled", window.scrollY > 8); }
-    window.addEventListener("scroll", onScroll, { passive: true });
-    onScroll();
-
-    /* mobile menu */
-    var toggle = $("[data-menu-toggle]"), nav = $("[data-nav]");
-    if (toggle && nav) {
-      var setMenu = function (open) {
-        toggle.setAttribute("aria-expanded", String(open));
-        nav.classList.toggle("is-open", open);
-        document.body.classList.toggle("menu-open", open);
-      };
-      toggle.addEventListener("click", function () { setMenu(toggle.getAttribute("aria-expanded") !== "true"); });
-      nav.addEventListener("click", function (e) { if (e.target.closest("a")) setMenu(false); });
-      document.addEventListener("keydown", function (e) {
-        if (e.key === "Escape" && nav.classList.contains("is-open")) { setMenu(false); toggle.focus(); }
-      });
-      if (window.matchMedia) {
-        var mq = window.matchMedia("(min-width: 64em)");
-        var close = function (m) { if (m.matches) setMenu(false); };
-        if (mq.addEventListener) mq.addEventListener("change", close); else if (mq.addListener) mq.addListener(close);
-      }
-    }
-
-    /* accordion (FAQ) */
-    $$("[data-accordion] .accordion__trigger").forEach(function (btn) {
-      btn.addEventListener("click", function () {
-        var open = btn.getAttribute("aria-expanded") === "true";
-        btn.setAttribute("aria-expanded", String(!open));
-        document.getElementById(btn.getAttribute("aria-controls")).hidden = open;
-      });
+  /* the category links in the menu drawer and the footer's Shop column */
+  function renderCategoryLinks() {
+    var cats = visibleCategories();
+    if (!cats.length) return;
+    $$("[data-category-links]").forEach(function (ul) {
+      var footer = ul.getAttribute("data-category-links") === "footer";
+      ul.innerHTML = (footer ? '<li><a href="' + page("shop.html") + '?new=1">New in</a></li>' : "") +
+        cats.map(function (c) {
+          return '<li><a href="' + page("shop.html") + "?category=" + encodeURIComponent(c.slug) + '">' + esc(c.name) + "</a></li>";
+        }).join("");
     });
-
-    $$("[data-year]").forEach(function (el) { el.textContent = new Date().getFullYear(); });
+    markCurrentLinks();
   }
 
   /* WhatsApp, email and Instagram from the site_settings table */
@@ -492,274 +641,441 @@
       });
     }
     if (SHOP.instagram) {
-      $$("[data-instagram]").forEach(function (a) { a.href = "https://www.instagram.com/" + encodeURIComponent(SHOP.instagram); });
+      $$("[data-instagram]").forEach(function (a) { a.href = instagramUrl(); });
       $$("[data-instagram-handle]").forEach(function (el) { el.textContent = "@" + SHOP.instagram; });
     }
-    /* delivery time / charge / exchange policy: a clear placeholder when empty */
-    $$("[data-site]").forEach(function (el) {
-      var v = SITE[el.getAttribute("data-site")];
-      if (has(v)) { el.textContent = v; el.classList.remove("placeholder"); }
-      else { el.textContent = el.getAttribute("data-placeholder") || "To be confirmed"; el.classList.add("placeholder"); }
-    });
+    renderCategoryLinks();
   }
+  function instagramUrl() { return "https://www.instagram.com/" + encodeURIComponent(SHOP.instagram || "curvana.co") + "/"; }
 
-  /* ---------- product card (carousel, shop tabs, "you may also like") ---------- */
-  function cardHTML(p) {
-    var i = PRODUCTS.indexOf(p);
-    var out = !inStock(p).length;
-    var tags = (p.isNew && !out ? '<span class="tag">New</span>' : "") +
-               (out ? '<span class="tag tag--out">Sold out</span>' : "");
-    var url = productUrl(p);
-    var cs = p.colours || [], multi = cs.length > 1, SHOWN = 6;
-    var dots = multi
-      ? '<p class="product-card__colours"><span class="visually-hidden">' + cs.length + " colours: " + esc(listJoin(cs.map(function (c) { return c.name; }))) + "</span>" +
-          cs.slice(0, SHOWN).map(function (c) { return swatchDot(c); }).join("") +
+  /* ---------- product card (home page, shop, "you may also like") ----------
+     Photo, the name in capitals, "LKR" price, the optional Koko line (Site
+     settings → Koko instalments) and the colours as small squares. The
+     name's link covers the whole card; the heart sits above it. */
+  function swatchSq(c) {
+    return '<span class="swatch-sq' + (has(c.hex) ? "" : " swatch-sq--none") + '"' +
+      (has(c.hex) ? ' style="--sw:' + c.hex + '"' : "") + (has(c.name) ? ' title="' + esc(c.name) + '"' : "") + ' aria-hidden="true"></span>';
+  }
+  /* "or 3 × LKR 1,650.00 with Koko": the price split in three, to the cent */
+  function kokoHTML(price) {
+    if (!SITE.koko || !has(price)) return "";
+    var n = Number(String(price).replace(/[^\d.]/g, ""));
+    if (!n || isNaN(n)) return "";
+    var part = (Math.round(n / 3 * 100) / 100).toLocaleString("en-LK", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return '<p class="product-card__koko">or 3 × <b>LKR ' + part + "</b> with Koko</p>";
+  }
+  function cardHTML(p, o) {
+    o = o && typeof o === "object" && !Array.isArray(o) ? o : {};     // also used as list.map(cardHTML)
+    var out = !inStock(p).length, isNew = p.isNew && !out, sale = !!p.wasPrice && !out;
+    var url = productUrl(p), cs = (p.colours || []).filter(function (c) { return has(c.name) || has(c.hex); }), SHOWN = 6;
+    var ph = (p.photos || [])[0];
+    var names = cs.map(function (c) { return c.name; }).filter(has);
+    var colours = cs.length
+      ? '<p class="product-card__colours">' +
+          (names.length ? '<span class="visually-hidden">' + (cs.length > 1 ? cs.length + " colours: " : "Colour: ") + esc(listJoin(names)) + "</span>" : "") +
+          cs.slice(0, SHOWN).map(swatchSq).join("") +
           (cs.length > SHOWN ? '<span class="product-card__more" aria-hidden="true">+' + (cs.length - SHOWN) + "</span>" : "") + "</p>"
       : "";
-    var colourText = multi ? cs.length + " colours" : p.colour;
     return '<li class="product-card">' +
-      '<a class="product-card__media" href="' + url + '" tabindex="-1" aria-hidden="true">' +
-        photoBox((p.photos || [])[0], "Photo coming soon", { bg: tone(i), extra: tags }) +
-      "</a>" +
+      '<div class="product-card__media">' +
+        (ph && has(ph.src) ? '<img src="' + esc(ph.src) + '" alt="" loading="lazy" decoding="async"' +
+          (o.sizes ? ' sizes="' + esc(o.sizes) + '"' : "") + ' onerror="this.remove()">' : "") +
+        (sale || isNew || out ? '<span class="product-card__tags" aria-hidden="true">' +
+          (sale ? '<span class="product-card__tag product-card__tag--sale">Sale</span>' : "") +
+          (isNew ? '<span class="product-card__tag">New</span>' : "") +
+          (out ? '<span class="product-card__tag product-card__tag--out">Sold out</span>' : "") +
+        "</span>" : "") +
+      "</div>" +
       heart(p) +
       '<div class="product-card__body">' +
-        '<h3 class="product-card__name"><a href="' + url + '">' + esc(p.name) + "</a></h3>" +
-        '<p class="product-card__price">' + esc(fmtPrice(p.price)) + "</p>" +
+        '<h3 class="product-card__name"><a href="' + url + '">' + (sale ? '<span class="visually-hidden">Sale: </span>' : "") +
+          (isNew ? '<span class="visually-hidden">New: </span>' : "") + esc(p.name) +
+          (out ? '<span class="visually-hidden"> (sold out)</span>' : "") + "</a></h3>" +
+        priceHTML(p, "product-card__price") +
+        kokoHTML(p.price) +
+        colours +
       "</div>" +
-      dots +
-      '<p class="product-card__meta">' + esc(colourText) + (colourText ? " · " : "") + esc(sizeRange(p)) + "</p>" +
-      '<a class="product-card__order" href="' + url + '">' + (out ? "Ask about restock" : "Choose size &amp; order") +
-        '<span class="visually-hidden">: ' + esc(p.name) + "</span></a>" +
-      "</li>";
+    "</li>";
+  }
+
+  /* ---------- a photo uploaded in the dashboard: a small and a large size, lazy unless it's at the top ---------- */
+  function imgTag(ph, o) {
+    o = o || {};
+    if (!ph || !has(ph.src)) return "";
+    var both = has(ph.small) && ph.small !== ph.src;
+    return '<img src="' + esc(ph.src) + '"' +
+      (both ? ' srcset="' + esc(ph.small) + " " + (ph.sw || 800) + "w, " + esc(ph.src) + " " + (ph.w || 1600) + 'w" sizes="' + esc(o.sizes || "100vw") + '"' : "") +
+      ' alt="' + esc(o.alt != null ? o.alt : ph.alt || "") + '"' +
+      (o.eager ? ' fetchpriority="high"' : ' loading="lazy"') + ' decoding="async" onerror="this.remove()">';
+  }
+  function newestFirst(a, b) {
+    var t = String(b.createdAt).localeCompare(String(a.createdAt));     // the database's dates sort as text
+    return t || (a.position === b.position ? 0 : a.position < b.position ? -1 : 1);
   }
 
   /* ================= HOME PAGE ================= */
-  function initHome() {
-    var grid = $("#grid");
-    if (!grid) return;
 
-    /* --- photos from Site settings (hero, plus-size, delivery, story) --- */
-    $$("[data-photo]").forEach(function (fig) {
-      fig.innerHTML = photoBox(SITE[fig.getAttribute("data-photo")], fig.getAttribute("data-label"), {
-        eager: fig.hasAttribute("data-eager"),
-        onAccent: fig.hasAttribute("data-on-accent"),
-        bg: "var(--surface-photo-2)"
-      });
-    });
-
-    var cats = usedCategories();
-
-    /* --- 2. shop by category --- */
-    var list = $("#categoryList"), preview = $("#categoryPreview");
-    function firstPhoto(cat) {
-      var p = PRODUCTS.filter(function (x) { return x.category === cat; })[0];
-      return { photo: p && p.photos[0], i: PRODUCTS.indexOf(p) };
+  /* links to the old home page sections still work: index.html#shop-dresses → the shop,
+     #size-guide → the size guide, #delivery → delivery on the size guide page */
+  function redirectOldHomeLinks() {
+    if (!$("#hero")) return false;
+    var h = "";
+    try { h = decodeURIComponent(location.hash.slice(1)); } catch (e) { return false; }
+    if (h === "shop" || h.indexOf("shop-") === 0) {
+      location.replace(page("shop.html") + (h.length > 5 ? "?category=" + encodeURIComponent(OLD_CATEGORY_SLUGS[h.slice(5)] || h.slice(5)) : ""));
+      return true;
     }
-    function showPreview(cat) {
-      var f = firstPhoto(cat);
-      var html = photoBox(f.photo, cat, { bg: tone(f.i) });
-      if (reduceMotion || !preview.innerHTML) { preview.innerHTML = html; return; }
-      preview.classList.add("is-fading");
-      setTimeout(function () { preview.innerHTML = html; preview.classList.remove("is-fading"); }, 180);
-    }
-    if (list) {
-      if (!cats.length) {
-        $("#categories").hidden = true;
-      } else {
-        list.innerHTML = cats.map(function (c, i) {
-          var n = PRODUCTS.filter(function (p) { return p.category === c; }).length;
-          return '<li><a class="category-list__link" href="#shop-' + slug(c) + '" data-cat="' + esc(c) + '">' +
-            '<span class="category-list__num">' + (i < 9 ? "0" : "") + (i + 1) + "</span>" +
-            '<span class="category-list__name">' + esc(c) + "</span>" +
-            '<span class="category-list__count">' + plural(n, "style", "styles") + "</span>" +
-            icon("arrow-r") + "</a></li>";
-        }).join("");
-        var links = $$(".category-list__link", list);
-        var current = "";
-        links.forEach(function (a) {
-          var activate = function () {
-            if (current === a.dataset.cat) return;
-            current = a.dataset.cat;
-            links.forEach(function (l) { l.classList.toggle("is-active", l === a); });
-            showPreview(current);
-          };
-          a.addEventListener("mouseenter", activate);
-          a.addEventListener("focus", activate);
-          a.addEventListener("click", function (e) {
-            e.preventDefault();
-            history.replaceState(null, "", a.getAttribute("href"));
-            selectTab(slug(a.dataset.cat), true);
-          });
-        });
-        links[0].classList.add("is-active");
-        current = cats[0];
-        showPreview(cats[0]);
-      }
-    }
-
-    /* --- 3. featured carousel: NEW first, then shop order, up to 8 --- */
-    var track = $("#featuredTrack");
-    if (track) {
-      var featured = PRODUCTS.filter(function (p) { return p.isNew; })
-        .concat(PRODUCTS.filter(function (p) { return !p.isNew; })).slice(0, 8);
-      track.innerHTML = featured.length ? featured.map(cardHTML).join("")
-        : '<li class="empty-note">New pieces are coming soon. Message us on WhatsApp to hear first.</li>';
-      initCarousel($("[data-carousel='featured']"));
-    }
-
-    /* --- 4. plus-size facts --- */
-    var styles = $("#plusStyles");
-    if (styles && cats.length) {
-      styles.textContent = listJoin(cats.map(function (c, i) { return i ? c.toLowerCase() : c; }));
-    }
-
-    /* --- 5. shop tabs: All, New in, then each category --- */
-    var tabsBox = $("#shopTabs");
-    var tabs = [{ key: "all", label: "All", list: PRODUCTS }];
-    var fresh = PRODUCTS.filter(function (p) { return p.isNew; });
-    if (fresh.length) tabs.push({ key: "new", label: "New in", list: fresh });
-    cats.forEach(function (c) {
-      tabs.push({ key: slug(c), label: c, list: PRODUCTS.filter(function (p) { return p.category === c; }) });
-    });
-    tabsBox.innerHTML = tabs.map(function (t, i) {
-      return '<button class="tabs__tab" role="tab" type="button" id="tab-' + t.key + '" aria-controls="shopPanel"' +
-        ' aria-selected="' + (i === 0) + '"' + (i ? ' tabindex="-1"' : "") + ' data-key="' + t.key + '">' +
-        esc(t.label) + "</button>";
-    }).join("");
-    var tabBtns = $$(".tabs__tab", tabsBox);
-    var panel = $("#shopPanel");
-
-    function selectTab(key, scroll, focus) {
-      var t = tabs.filter(function (x) { return x.key === key; })[0] || tabs[0];
-      tabBtns.forEach(function (b) {
-        var on = b.dataset.key === t.key;
-        b.setAttribute("aria-selected", String(on));
-        b.tabIndex = on ? 0 : -1;
-        if (on && focus) b.focus();
-        if (on) { // keep the chosen tab in view when the tab row scrolls sideways (phones)
-          var br = b.getBoundingClientRect(), lr = tabsBox.getBoundingClientRect();
-          if (br.left < lr.left || br.right > lr.right) tabsBox.scrollLeft += br.left - lr.left - 24;
-        }
-      });
-      panel.setAttribute("aria-labelledby", "tab-" + t.key);
-      grid.innerHTML = t.list.length
-        ? t.list.map(cardHTML).join("")
-        : '<li class="empty-note">New pieces coming soon. Message us on WhatsApp to hear first.</li>';
-      if (!reduceMotion) { panel.style.animation = "none"; void panel.offsetWidth; panel.style.animation = ""; }
-      if (scroll) $("#shop").scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth" });
-    }
-    tabBtns.forEach(function (b, i) {
-      b.addEventListener("click", function () { selectTab(b.dataset.key); });
-      b.addEventListener("keydown", function (e) {
-        var to = null;
-        if (e.key === "ArrowRight") to = tabBtns[(i + 1) % tabBtns.length];
-        if (e.key === "ArrowLeft") to = tabBtns[(i - 1 + tabBtns.length) % tabBtns.length];
-        if (e.key === "Home") to = tabBtns[0];
-        if (e.key === "End") to = tabBtns[tabBtns.length - 1];
-        if (to) { e.preventDefault(); selectTab(to.dataset.key, false, true); }
-      });
-    });
-    selectTab("all");
-
-    /* --- size guide (inside the first FAQ answer) --- */
-    var t = $("#sizeTable");
-    if (t) {
-      var cell = function (v) { return has(v) ? esc(v) : "—"; };
-      t.innerHTML = SIZE_GUIDE.map(function (r) {
-        return "<tr><td>" + esc(r.size) + "</td><td>" + cell(r.bust) + "</td><td>" + cell(r.waist) + "</td><td>" + cell(r.hip) + "</td></tr>";
-      }).join("");
-    }
-
-    /* --- 10. our story --- */
-    var st = SITE.story || {};
-    if (has(st.heading)) $("#story-title").textContent = st.heading;
-    if (has(st.text)) $("#storyText").textContent = st.text;
-    var vision = $("#storyVision");
-    if (vision && has(st.vision)) { $("p", vision).textContent = st.vision; vision.hidden = false; }
-
-    /* --- 11. Instagram grid: items 1 and 4 are tall, like the design --- */
-    var ig = $("#instaGrid");
-    var igPhotos = (SITE.instagramPhotos || []).filter(function (p) { return p && has(p.src); }).slice(0, 6);
-    if (ig) {
-      if (!igPhotos.length) igPhotos = [{}, {}, {}, {}, {}, {}];
-      ig.innerHTML = igPhotos.map(function (p, i) {
-        return '<li class="insta-grid__item' + (i % 3 === 0 ? " insta-grid__item--tall" : "") + '">' +
-          photoBox(p, has(p.src) ? "" : "Instagram photo", { bg: tone(i) }) + "</li>";
-      }).join("");
-    }
-
-    initWhatsAppBar();
-    initReveal();
-
-    /* --- links from other pages: index.html#shop-dresses, #size-guide, … --- */
-    function goToHash(smooth) {
-      var h = decodeURIComponent(location.hash.slice(1));
-      if (!h) return;
-      if (h.indexOf("shop-") === 0) { selectTab(h.slice(5)); h = "shop"; }
-      if (h === "size-guide") {
-        var b = $("#faq-1-btn");
-        b.setAttribute("aria-expanded", "true");
-        $("#faq-1").hidden = false;
-      }
-      var target = document.getElementById(h);
-      if (target) target.scrollIntoView({ behavior: smooth && !reduceMotion ? "smooth" : "auto" });
-    }
-    goToHash(false); // the page was taller after the data loaded, so land on the right spot again
-    window.addEventListener("hashchange", function () { goToHash(true); });
+    if (h === "size-guide") { location.replace(page("size-guide.html")); return true; }
+    if (h === "delivery" || h === "faq") { location.replace(page("size-guide.html") + "#delivery"); return true; }
+    return false;
   }
 
-  /* carousel prev / next buttons */
-  function initCarousel(carousel) {
-    if (!carousel) return;
-    var controls = $('[data-carousel-controls="' + carousel.getAttribute("data-carousel") + '"]');
-    if (!controls) return;
-    var prev = $("[data-carousel-prev]", controls), next = $("[data-carousel-next]", controls);
+  function initHome() {
+    if (!$("#hero")) return;
+    document.body.classList.remove("is-loading");
+    initHero();
+    initLanded();
+    initHomeCategories();
+    homePhoto("story", SITE.storyImage, "100vw");
+    initStory();
+    // the page grew while the data loaded: land on #about, #contact … again
+    var target = location.hash.length > 1 && document.getElementById(location.hash.slice(1));
+    if (target) target.scrollIntoView({ behavior: "auto" });
+  }
+
+  /* --- 1. hero slider: arrows, dots, swipe; slow auto-play that stops on hover, focus or "pause" --- */
+  function initHero() {
+    var sec = $("#hero"), track = $("#heroTrack"), frame = $(".hero__frame", sec);
+    var slides = SITE.heroSlides && SITE.heroSlides.length ? SITE.heroSlides
+      : [{ image: null, cta: "Shop now", link: page("shop.html"), headline: "" }];
+    var n = slides.length;
+    track.innerHTML = slides.map(function (s, i) {
+      var alt = s.image ? s.image.alt : "";
+      return '<div class="hero__slide" id="hero-slide-' + i + '" role="group" aria-roledescription="slide" aria-label="' + (i + 1) + " of " + n + '">' +
+        '<div class="shape"' + (has(alt) ? "" : ' aria-hidden="true"') + ">" +
+          imgTag(s.image, { eager: i === 0, sizes: "100vw" }) + "</div>" +
+        (has(s.cta) || has(s.headline)
+          ? '<div class="hero__content">' +
+              (has(s.headline) ? '<p class="hero__headline">' + esc(s.headline) + "</p>" : "") +
+              (has(s.cta) ? '<a class="pill-btn pill-btn--light hero__cta" href="' + esc(s.link) + '">' + esc(s.cta) + "</a>" : "") +
+            "</div>"
+          : "") +
+      "</div>";
+    }).join("");
+    if (n < 2) return;
+
+    var auto = !reduceMotion;          // no auto-play for visitors who asked for less motion
+    var DELAY = 7000;
+    frame.insertAdjacentHTML("beforeend",
+      '<button class="hero__arrow hero__arrow--prev" type="button" aria-controls="heroTrack" data-hero="prev">' + icon("chev-l") + '<span class="visually-hidden">Previous slide</span></button>' +
+      '<button class="hero__arrow hero__arrow--next" type="button" aria-controls="heroTrack" data-hero="next">' + icon("chev-r") + '<span class="visually-hidden">Next slide</span></button>' +
+      '<div class="hero__controls">' +
+        '<div class="hero__dots" role="group" aria-label="Choose a slide">' +
+          slides.map(function (s, i) {
+            return '<button class="hero__dot" type="button" aria-controls="hero-slide-' + i + '" data-hero-dot="' + i + '">' +
+              '<span class="visually-hidden">Slide ' + (i + 1) + (has(s.cta) ? ": " + esc(s.cta) : "") + "</span></button>";
+          }).join("") +
+        "</div>" +
+        (auto ? '<button class="hero__pause" type="button" aria-pressed="false" data-hero="pause">' +
+          '<svg class="icon icon--pause" aria-hidden="true" focusable="false"><use href="#i-pause"/></svg>' +
+          '<svg class="icon icon--play" aria-hidden="true" focusable="false"><use href="#i-play"/></svg>' +
+          '<span class="visually-hidden">Pause the slideshow</span></button>' : "") +
+      "</div>");
+
+    var slideEls = $$(".hero__slide", track), dots = $$("[data-hero-dot]", sec), pauseBtn = $("[data-hero=pause]", sec);
+    var cur = 0, timer = 0, hover = false, focused = false, paused = false;
+
+    function setCurrent(i) {
+      cur = i;
+      slideEls.forEach(function (el, k) {
+        // only the slide on screen can be reached with Tab or read out
+        if (k === i) { el.removeAttribute("inert"); el.removeAttribute("aria-hidden"); }
+        else { el.setAttribute("inert", ""); el.setAttribute("aria-hidden", "true"); }
+      });
+      dots.forEach(function (d, k) { if (k === i) d.setAttribute("aria-current", "true"); else d.removeAttribute("aria-current"); });
+    }
+    function goTo(i, byVisitor) {
+      i = (i + n) % n;
+      track.scrollTo({ left: i * track.clientWidth, behavior: reduceMotion ? "auto" : "smooth" });
+      setCurrent(i);
+      if (byVisitor) restart();
+    }
+    function restart() {
+      clearInterval(timer);
+      timer = 0;
+      var rotating = auto && !paused;
+      track.setAttribute("aria-live", rotating ? "off" : "polite");
+      if (rotating) timer = setInterval(function () {
+        if (!hover && !focused && !document.hidden) goTo(cur + 1);
+      }, DELAY);
+    }
+
+    sec.addEventListener("click", function (e) {
+      var b = e.target.closest("[data-hero], [data-hero-dot]");
+      if (!b) return;
+      var act = b.getAttribute("data-hero");
+      if (act === "prev") goTo(cur - 1, true);
+      else if (act === "next") goTo(cur + 1, true);
+      else if (act === "pause") {
+        paused = !paused;
+        b.setAttribute("aria-pressed", String(paused));
+        restart();
+      } else goTo(Number(b.getAttribute("data-hero-dot")), true);
+    });
+    // the arrow keys move between slides while the focus is on a dot or an arrow
+    sec.addEventListener("keydown", function (e) {
+      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+      if (!e.target.closest(".hero__controls, .hero__arrow")) return;
+      e.preventDefault();
+      goTo(cur + (e.key === "ArrowRight" ? 1 : -1), true);
+      if (e.target.hasAttribute("data-hero-dot")) dots[cur].focus();
+    });
+    // swiping (or scrolling sideways with a trackpad): find the slide it settled on
+    var settle = 0;
+    track.addEventListener("scroll", function () {
+      clearTimeout(settle);
+      settle = setTimeout(function () {
+        var i = Math.round(track.scrollLeft / Math.max(1, track.clientWidth));
+        if (i !== cur && i >= 0 && i < n) { setCurrent(i); restart(); }
+      }, 90);
+    }, { passive: true });
+    window.addEventListener("resize", function () { track.scrollLeft = cur * track.clientWidth; });
+    sec.addEventListener("mouseenter", function () { hover = true; });
+    sec.addEventListener("mouseleave", function () { hover = false; });
+    sec.addEventListener("focusin", function () { focused = true; });
+    sec.addEventListener("focusout", function (e) { if (!sec.contains(e.relatedTarget)) focused = false; });
+
+    setCurrent(0);
+    restart();
+    if (pauseBtn && !auto) pauseBtn.hidden = true;
+  }
+
+  /* --- 2. just landed: the newest pieces that are in stock --- */
+  function initLanded() {
+    var track = $("#landedTrack"), vp = $("#landedViewport");
+    if (!track || !vp) return;
+    var list = PRODUCTS.filter(function (p) { return inStock(p).length > 0; }).sort(newestFirst).slice(0, 12);
+    track.innerHTML = list.length ? list.map(function (p) { return cardHTML(p, { sizes: "(max-width: 47.99em) 46vw, 232px" }); }).join("")
+      : '<li class="landed__empty">New pieces are coming soon. <a class="wa-general" href="' + esc(waLink("Hi Curvana & Co! Please tell me when new pieces arrive.")) + '" target="_blank" rel="noopener">Message us on WhatsApp</a> to hear first.</li>';
+    var prev = $("[data-landed-prev]"), next = $("[data-landed-next]");
     function step() {
-      var card = $("li", carousel);
-      var gap = parseFloat(getComputedStyle(carousel.firstElementChild).columnGap) || 0;
-      return card ? card.getBoundingClientRect().width + gap : carousel.clientWidth * 0.8;
+      var card = $(".product-card", track);
+      if (!card) return vp.clientWidth;
+      var w = card.getBoundingClientRect().width + (parseFloat(getComputedStyle(track).columnGap) || 0);
+      return w * Math.max(1, Math.floor((vp.clientWidth + 1) / w));     // a whole screen of cards
     }
     function update() {
-      var max = carousel.scrollWidth - carousel.clientWidth - 2;
-      prev.disabled = carousel.scrollLeft <= 2;
-      next.disabled = carousel.scrollLeft >= max;
+      prev.disabled = vp.scrollLeft <= 2;
+      next.disabled = vp.scrollLeft >= vp.scrollWidth - vp.clientWidth - 2;
     }
-    prev.addEventListener("click", function () { carousel.scrollBy({ left: -step(), behavior: reduceMotion ? "auto" : "smooth" }); });
-    next.addEventListener("click", function () { carousel.scrollBy({ left: step(), behavior: reduceMotion ? "auto" : "smooth" }); });
-    carousel.addEventListener("scroll", update, { passive: true });
+    prev.addEventListener("click", function () { vp.scrollBy({ left: -step(), behavior: reduceMotion ? "auto" : "smooth" }); });
+    next.addEventListener("click", function () { vp.scrollBy({ left: step(), behavior: reduceMotion ? "auto" : "smooth" }); });
+    vp.addEventListener("scroll", update, { passive: true });
     window.addEventListener("resize", update);
     update();
   }
 
-  /* phones: sticky WhatsApp bar after the hero, hidden again at the final call to action */
-  function initWhatsAppBar() {
-    var bar = $("[data-whatsapp-bar]"), hero = $(".hero"), finalCta = $(".final-cta");
-    if (!bar || !hero) return;
-    function onScroll() {
-      var pastHero = window.scrollY > hero.offsetTop + hero.offsetHeight - window.innerHeight / 2;
-      var atEnd = finalCta && finalCta.getBoundingClientRect().top < window.innerHeight;
-      var show = pastHero && !atEnd;
-      bar.classList.toggle("is-visible", show);
-      bar.tabIndex = show ? 0 : -1;
-    }
-    window.addEventListener("scroll", onScroll, { passive: true });
-    onScroll();
+  /* --- 3. shop by category: the first four categories shown on the website, as a 2 × 2 grid --- */
+  function initHomeCategories() {
+    var grid = $("#catGrid");
+    if (!grid) return;
+    var cats = visibleCategories().slice(0, 4);
+    if (!cats.length) { grid.closest("section").hidden = true; return; }
+    grid.innerHTML = cats.map(function (c, i) {
+      return '<li><a class="cat-tile" href="' + page("shop.html") + "?category=" + encodeURIComponent(c.slug) + '">' +
+        // the name is written on the photo, so the photo itself needs no description
+        '<span class="cat-tile__img shape shape--' + (i % 3 === 0 ? 2 : 3) + '" aria-hidden="true">' +
+          imgTag(c.image, { alt: "", sizes: "(min-width: 48em) 50vw, 100vw" }) + "</span>" +
+        '<span class="cat-tile__name"><span class="square-mark" aria-hidden="true"></span>' + esc(c.name) + "</span>" +
+      "</a></li>";
+    }).join("");
   }
 
-  /* gentle fade-up as sections scroll into view */
-  function initReveal() {
-    if (reduceMotion || !("IntersectionObserver" in window)) return;
-    var io = new IntersectionObserver(function (entries) {
-      entries.forEach(function (entry) {
-        if (entry.isIntersecting) { entry.target.classList.add("is-revealed"); io.unobserve(entry.target); }
+  /* --- 4. our story: the photo (a dark tint until one is uploaded), heading and text --- */
+  function homePhoto(key, ph, sizes) {
+    var box = $('[data-home-photo="' + key + '"]');
+    if (!box) return;
+    box.innerHTML = imgTag(ph, { sizes: sizes });
+    if (ph && has(ph.alt)) { box.setAttribute("role", "img"); box.setAttribute("aria-label", ph.alt); $("img", box) && $("img", box).setAttribute("alt", ""); }
+    else box.setAttribute("aria-hidden", "true");
+  }
+  function initStory() {
+    var st = SITE.story || {};
+    // older headings marked italic words with *stars*: the design has none
+    if (has(st.heading)) $("#story-title").textContent = String(st.heading).replace(/\*/g, "").trim();
+    if (has(st.text)) $("#storyText").textContent = st.text;
+  }
+  /* As Our story comes into view, its text rises in (CSS, one line after
+     another) and the photo moves a little slower than the page. Only
+     IntersectionObserver and transforms; nothing at all with reduced motion. */
+  function initStoryMotion() {
+    var sec = $("[data-story]");
+    if (!sec || reduceMotion || !("IntersectionObserver" in window)) return;
+    document.documentElement.classList.add("motion-ok");
+    var media = $(".story__media", sec), ticking = false, visible = false;
+    function place() {
+      ticking = false;
+      var r = sec.getBoundingClientRect(), vh = window.innerHeight || 1;
+      // -1 as it enters at the bottom → 1 as it leaves at the top
+      var t = Math.max(-1, Math.min(1, ((r.top + r.height / 2) - vh / 2) / ((vh + r.height) / 2)));
+      media.style.transform = "translate3d(0," + (t * -10).toFixed(2) + "%,0)";
+    }
+    function onScroll() { if (!ticking) { ticking = true; requestAnimationFrame(place); } }
+    new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) {
+        if (e.isIntersecting && e.intersectionRatio >= 0.2) sec.classList.add("is-in");     // the text stays once it's in
+        var now = e.isIntersecting;
+        if (now === visible) return;
+        visible = now;
+        if (visible) { window.addEventListener("scroll", onScroll, { passive: true }); window.addEventListener("resize", onScroll); place(); }
+        else { window.removeEventListener("scroll", onScroll); window.removeEventListener("resize", onScroll); }
       });
-    }, { rootMargin: "0px 0px -8% 0px" });
-    $$(".section-title, .categories__preview, .plus__grid > *, .why__item, .step, .delivery__card, .story__img, .insta-grid__item, .final-cta__title").forEach(function (el) {
-      // anything already on screen stays visible (no flash on load or when coming back to a section)
-      if (el.getBoundingClientRect().top < window.innerHeight) return;
-      el.setAttribute("data-reveal", "");
-      io.observe(el);
+    }, { threshold: [0, 0.2] }).observe(sec);
+  }
+
+  /* ---------- delivery, payment and exchanges (size guide page): from Site settings ---------- */
+  function money(n) { return "LKR " + Number(n).toLocaleString("en-LK"); }
+  function deliveryChargeText() {
+    if (has(SITE.deliveryCharge)) return SITE.deliveryCharge;
+    var opts = (SITE.deliveryOptions || []).filter(function (o) { return o && typeof o === "object"; });
+    var fees = opts.map(function (o) { return o.fee; }).filter(function (f) { return typeof f === "number"; });
+    if (!fees.length) return "We confirm it on WhatsApp";
+    var min = Math.min.apply(null, fees);
+    var same = fees.length === opts.length && fees.every(function (f) { return f === min; });
+    var text = same ? (min === 0 ? "Free" : money(min)) : (min === 0 ? "Free in some areas" : "From " + money(min));
+    var free = opts.map(function (o) { return o.free_over; }).filter(function (f) { return typeof f === "number"; });
+    if (min !== 0 && free.length === opts.length && free.every(function (f) { return f === free[0]; })) text += " · free over " + money(free[0]);
+    return text;
+  }
+  function initDelivery() {
+    if (!$("[data-delivery]")) return;
+    var set = function (k, v) { var el = $('[data-delivery="' + k + '"]'); if (el) el.textContent = v; };
+    set("time", has(SITE.deliveryTime) ? SITE.deliveryTime : "We confirm it on WhatsApp");
+    set("charge", deliveryChargeText());
+    var pay = (SITE.paymentMethods || ["cod", "bank"]).map(function (k) { return PAY_LABELS[k]; }).filter(Boolean);
+    set("payment", pay.length ? pay.join(" · ") : "We agree it on WhatsApp");
+    if (has(SITE.exchangePolicy)) set("exchange", SITE.exchangePolicy);
+  }
+
+  /* ================= SHOP PAGE (shop.html) ================= */
+  function initShop() {
+    var grid = $("#grid"), root = $("#shop");
+    if (!grid || !root || !$("#shopFilters")) return;
+    var filtersBox = $("#shopFilters"), countEl = $("#shopCount"), title = $("#shopTitle"), lead = $("#shopLead"), eyebrow = $("#shopEyebrow");
+    var form = $("[data-shop-search]"), input = $("#shop-q");
+    var fresh = PRODUCTS.filter(function (p) { return p.isNew; });
+    var onSale = PRODUCTS.filter(function (p) { return p.wasPrice; });
+    var LEAD = lead.textContent;
+
+    function readState() {
+      var q = new URLSearchParams(location.search);
+      var asked = q.get("category");
+      return { cat: asked ? categoryBySlug(asked) : null, asked: asked, isNew: /^(1|true|yes)$/i.test(q.get("new") || ""),
+        sale: /^(1|true|yes)$/i.test(q.get("sale") || ""), q: (q.get("q") || "").trim().slice(0, 80) };
+    }
+    function href(st) {
+      var u = page("shop.html");
+      if (st.q) return u + "?q=" + encodeURIComponent(st.q);
+      if (st.sale) return u + "?sale=1";
+      if (st.isNew) return u + "?new=1";
+      if (st.cat) return u + "?category=" + encodeURIComponent(st.cat.slug);
+      return u;
+    }
+    function norm(s) { return String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, ""); }
+    function matches(p, words) {
+      var text = norm([p.name, p.category, p.colour, p.code, p.description, p.fabric, p.fit].join(" "));
+      return words.every(function (w) { return text.indexOf(w) >= 0; });
+    }
+    function ask(text) { return '<a class="wa-general" href="' + esc(waLink(text)) + '" target="_blank" rel="noopener">message us on WhatsApp</a>'; }
+
+    function render(st, focusSel) {
+      var list, heading, empty, note = "";
+      if (st.q) {
+        var words = norm(st.q).split(/\s+/).filter(Boolean);
+        list = PRODUCTS.filter(function (p) { return matches(p, words); });
+        heading = "Results for “" + esc(st.q) + "”";
+        empty = "Nothing matches “" + esc(st.q) + "”. Try another word, or " + ask("Hi Curvana & Co! I'm looking for: " + st.q) + " and we'll help you find it.";
+      } else if (st.sale) {
+        list = onSale;
+        heading = "Sale";
+        empty = "Nothing is on sale right now: " + ask("Hi Curvana & Co! Please tell me when you have a sale.") + " to hear about the next one.";
+      } else if (st.isNew) {
+        list = fresh.length ? fresh : PRODUCTS.slice().sort(newestFirst);
+        heading = "New in";
+        empty = "New pieces are coming soon: " + ask("Hi Curvana & Co! Please tell me when new pieces arrive.") + " to hear first.";
+      } else if (st.cat) {
+        list = PRODUCTS.filter(function (p) { return p.category === st.cat.name; });
+        heading = "Shop " + esc(st.cat.name);
+        empty = "No " + esc(st.cat.name.toLowerCase()) + " on the shop yet. New pieces are coming soon: " + ask("Hi Curvana & Co! Please tell me when new " + st.cat.name.toLowerCase() + " arrive.") + " to hear first.";
+      } else {
+        list = PRODUCTS;
+        heading = "Shop the collection";
+        empty = "New pieces are coming soon: " + ask("Hi Curvana & Co! Please tell me when new pieces arrive.") + " to hear first.";
+        if (st.asked) note = "That category isn't on the shop any more, so here's everything. ";
+      }
+      title.innerHTML = heading;
+      eyebrow.textContent = st.q ? "Search" : "The collection";
+      lead.textContent = LEAD;
+      document.title = (st.q ? "Search: " + st.q : st.sale ? "Sale" : st.isNew ? "New in" : st.cat ? st.cat.name : "Shop") + " — Curvana & Co";
+
+      var items = [{ label: "All", st: {} }];
+      if (onSale.length || st.sale) items.push({ label: "Sale", st: { sale: true } });
+      if (fresh.length) items.push({ label: "New in", st: { isNew: true } });
+      visibleCategories().forEach(function (c) { items.push({ label: c.name, st: { cat: c } }); });
+      if (st.cat && !st.cat.visible) items.push({ label: st.cat.name, st: { cat: st.cat } });   // a hidden one, opened from an old link
+      filtersBox.innerHTML = items.map(function (it) {
+        var on = !st.q && (it.st.sale ? st.sale : it.st.isNew ? st.isNew && !st.sale : it.st.cat ? st.cat === it.st.cat && !st.isNew && !st.sale : !st.isNew && !st.cat && !st.sale);
+        return '<li><a href="' + href(it.st) + '"' + (on ? ' aria-current="page"' : "") + ">" + esc(it.label) + "</a></li>";
+      }).join("");
+
+      countEl.innerHTML = note + (list.length ? plural(list.length, "piece", "pieces") : "") +
+        (st.q ? ' · <a href="' + page("shop.html") + '">Show everything</a>' : "");
+      grid.innerHTML = list.length ? list.map(cardHTML).join("") : '<li class="empty-note">' + empty + "</li>";
+      if (input) input.value = st.q;
+      var headerInput = $("#site-search-q");
+      if (headerInput) headerInput.value = st.q;
+      if (focusSel) { var el = $(focusSel); if (el) el.focus(); }
+    }
+
+    function go(st, focusSel) {
+      history.pushState(null, "", href(st));
+      render(readState(), focusSel);
+      markCurrentLinks();
+    }
+    filtersBox.addEventListener("click", function (e) {
+      var a = e.target.closest("a[href]");
+      if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
+      e.preventDefault();
+      history.pushState(null, "", a.getAttribute("href"));
+      render(readState(), '#shopFilters a[href="' + a.getAttribute("href") + '"]');
+      markCurrentLinks();
     });
+    function searchFrom(f) {
+      f.addEventListener("submit", function (e) {
+        e.preventDefault();
+        var q = $("input", f).value.trim();
+        if (!q) { $("input", f).focus(); return; }
+        go({ q: q }, "#shopCount");
+        if (f.matches("[data-search]")) { f.hidden = true; $("[data-search-toggle]").setAttribute("aria-expanded", "false"); }
+        title.focus();
+      });
+    }
+    if (form) searchFrom(form);
+    var headerForm = $("[data-search]");
+    if (headerForm) searchFrom(headerForm);
+    window.addEventListener("popstate", function () { render(readState()); markCurrentLinks(); });
+    render(readState());
+  }
+
+  /* ================= SIZE GUIDE (size-guide.html) ================= */
+  function initSizeGuide() {
+    initDelivery();
+    var t = $("#sizeTable");
+    if (!t || !SIZE_GUIDE.length) return;
+    var cell = function (v) { return has(v) ? esc(v) : "—"; };
+    t.innerHTML = SIZE_GUIDE.map(function (r) {
+      return '<tr><th scope="row">' + esc(r.size) + "</th><td>" + cell(r.bust) + "</td><td>" + cell(r.waist) + "</td><td>" + cell(r.hip) + "</td></tr>";
+    }).join("");
   }
 
   /* ================= PRODUCT PAGE ================= */
@@ -776,7 +1092,7 @@
       root.innerHTML = '<div class="container pdp-empty">' +
         '<p class="eyebrow">Not found</p><h1>This piece isn\'t available.</h1>' +
         "<p>It may have sold out or moved. Browse the full collection instead.</p>" +
-        '<a class="btn btn--solid" href="index.html#shop">Back to the collection</a></div>';
+        '<a class="btn btn--solid" href="' + page("shop.html") + '">Back to the collection</a></div>';
       return;
     }
 
@@ -890,17 +1206,17 @@
 
     root.innerHTML =
       '<div class="container pdp-wrap">' +
-        '<nav class="crumbs" aria-label="Breadcrumb"><a href="index.html#shop">Shop</a><span aria-hidden="true">/</span>' +
-          (has(p.category) ? '<a href="index.html#shop-' + slug(p.category) + '">' + esc(p.category) + '</a><span aria-hidden="true">/</span>' : "") +
+        '<nav class="crumbs" aria-label="Breadcrumb"><a href="' + page("shop.html") + '">Shop</a><span aria-hidden="true">/</span>' +
+          (has(p.category) ? '<a href="' + esc(categoryUrl(p.category)) + '">' + esc(p.category) + '</a><span aria-hidden="true">/</span>' : "") +
           '<span aria-current="page">' + esc(p.name) + "</span></nav>" +
         '<div class="pdp">' +
           '<div class="gallery" id="gallery">' + galleryHTML() + "</div>" +
           '<div class="info">' +
-            '<p class="eyebrow">' + esc(p.category) + (p.isNew ? " · New" : "") + "</p>" +
+            '<p class="eyebrow">' + esc(p.category) + (p.wasPrice ? " · Sale" : "") + (p.isNew ? " · New" : "") + "</p>" +
             '<h1 class="info__title">' + esc(p.name) + "</h1>" +
-            '<p class="info__price">' + esc(fmtPrice(p.price)) + "</p>" +
+            priceHTML(p, "info__price") +
             '<div class="colour-pick">' + colourHTML() + "</div>" +
-            '<div class="pick"><span id="sizeLabel">' + sizeLabel() + '</span><a href="index.html#size-guide">Size guide</a></div>' +
+            '<div class="pick"><span id="sizeLabel">' + sizeLabel() + '</span><a href="' + page("size-guide.html") + '">Size guide</a></div>' +
             '<div class="sizes" id="sizes" role="group" aria-label="Choose your size">' + sizeBtnsHTML() + "</div>" +
             '<p class="stock-note" id="stockNote"></p>' +
             (canBuy
@@ -970,7 +1286,7 @@
         (has(cur.name) ? "Colour: " + cur.name + "\n" : "") +
         "Size: " + selected + "\n" +
         (qty > 1 ? "Quantity: " + qty + "\n" : "") +
-        "Price: " + (has(p.price) ? fmtPrice(p.price) + (qty > 1 ? " each" : "") : "please let me know") + "\n\n" +
+        "Price: " + (has(p.price) ? priceText(p) + (qty > 1 ? " each" : "") : "please let me know") + "\n\n" +
         pageLink();
     }
     function setHint(html, kind) {
@@ -1001,7 +1317,7 @@
       stockNote.textContent = left !== null && left > 0 && left <= 3
         ? "Only " + left + " left in size " + selected + (multi && has(cur.name) ? " in " + cur.name : "") + "." : "";
       var bb = $("#bbPrice");
-      if (bb) bb.textContent = fmtPrice(p.price) + (multi && has(cur.name) ? " · " + cur.name : "");
+      if (bb) bb.textContent = fmtPrice(p.price) + (p.wasPrice ? " (−" + p.salePct + "%)" : "") + (multi && has(cur.name) ? " · " + cur.name : "");
       renderQty();
     }
     function needSize() {
@@ -1146,14 +1462,14 @@
         "Product: " + p.name + "\n" +
         (has(p.code) ? "Product code: " + p.code + "\n" : "") +
         (has(c.name) ? "Colour: " + c.name + "\n" : "") +
-        "Price: " + (has(p.price) ? fmtPrice(p.price) : "please let me know") + "\n" +
+        "Price: " + (has(p.price) ? priceText(p) : "please let me know") + "\n" +
         "My size is: \n\n" + absUrl(p, c);
     }
     function wholeMessage(items) {
       return "Hi Curvana & Co! Here's my wishlist. I'd like to order:\n\n" +
         items.map(function (p, i) {
           var c = savedColour(p);
-          return (i + 1) + ". " + nameWithColour(p, c) + ", " + (has(p.price) ? fmtPrice(p.price) : "price on request") +
+          return (i + 1) + ". " + nameWithColour(p, c) + ", " + (has(p.price) ? priceText(p) : "price on request") +
             (colourSizes(c).length ? "" : ", sold out") + "\n" + absUrl(p, c);
         }).join("\n\n") +
         "\n\nMy size is: ";
@@ -1178,7 +1494,7 @@
           '<p class="wish-item__meta">' + (has(c.name) ? (others ? swatchDot(c) : "") + esc(c.name) : "") +
             (has(c.name) && has(p.category) ? " · " : "") + esc(p.category) +
             (others ? " · " + plural(others, "more colour", "more colours") : "") + "</p>" +
-          '<p class="wish-item__price">' + esc(fmtPrice(p.price)) + "</p>" +
+          priceHTML(p, "wish-item__price") +
           '<p class="wish-item__meta">' + esc(range) + "</p>" +
           sizesHTML(c) +
           '<div class="wish-item__actions">' +
@@ -1221,7 +1537,7 @@
       } else if (!items.length) {
         html += '<div class="wish-empty">' +
           "<p>Your wishlist is empty. Tap the heart on any piece to save it here, then order it on WhatsApp when you're ready.</p>" +
-          '<a class="btn btn--solid" href="index.html#shop">Explore the collection</a></div>';
+          '<a class="btn btn--solid" href="' + page("shop.html") + '">Explore the collection</a></div>';
       } else {
         html += '<ul class="wish-list" aria-label="Saved pieces">' + items.map(itemHTML).join("") + "</ul>";
       }
@@ -1264,7 +1580,9 @@
   }
 
   /* ---------- start ---------- */
+  if (redirectOldHomeLinks()) return;
   initCommon();
+  initStoryMotion();
   showLoading();
 
   var finished = false;
@@ -1287,11 +1605,13 @@
       // before the pages are drawn, so the hearts show what's already saved
       if (ACC) ACC.start({ settings: SETTINGS_ROW, products: PRODUCTS, colours: HAS_COLOURS });
       if (CART) CART.start({
-        settings: SETTINGS_ROW, products: PRODUCTS, whatsapp: SHOP.whatsapp, colours: HAS_COLOURS,
+        settings: SETTINGS_ROW, products: PRODUCTS, whatsapp: SHOP.whatsapp, colours: HAS_COLOURS, discounts: HAS_DISCOUNTS,
         helpers: { photoBox: photoBox, photoUrl: photoUrl, tone: tone, colourOf: colourOf, colourSizes: colourSizes, swatchDot: swatchDot, productUrl: productUrl }
       });
       initContact();
       initHome();
+      initShop();
+      initSizeGuide();
       initProduct();
       initWishlist();
       finished = true;

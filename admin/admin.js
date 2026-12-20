@@ -22,13 +22,11 @@
   var CFG = window.CURVANA_SUPABASE || {};
   var BUCKET = CFG.photoBucket || "product-photos";
   var SIZES = ["L", "XL", "2XL", "3XL", "4XL"];
-  /* must match the list in the database (products.category check) */
-  var CATEGORIES = ["Dresses", "Shirts", "Tops", "Co-ords"];
+  /* the categories come from the database (Categories tab, 06_homepage.sql) */
   /* photos are made smaller in the browser before uploading */
   var PHOTO_MAX_WIDTH = 1600;
   var PHOTO_QUALITY = 0.8;
   var PHOTO_MAX_BYTES = 5 * 1024 * 1024;   // the storage bucket's limit
-  var MAX_INSTAGRAM = 6;
   /* Sri Lanka's 25 districts (the same list as js/cart.js and the database) */
   var DISTRICTS = ["Ampara", "Anuradhapura", "Badulla", "Batticaloa", "Colombo", "Galle", "Gampaha", "Hambantota",
     "Jaffna", "Kalutara", "Kandy", "Kegalle", "Kilinochchi", "Kurunegala", "Mannar", "Matale", "Matara",
@@ -37,15 +35,6 @@
   var REQUEST_TIMEOUT_MS = 30000;
   var UPLOAD_TIMEOUT_MS = 90000;
 
-  /* the home page photos in site_settings, in page order */
-  var HOME_PHOTOS = [
-    { key: "hero_image", title: "Big photo at the top", hint: "The first thing people see. Tall photos work best (about 1200 × 1600). Phones show the middle, so keep the model near the centre." },
-    { key: "plus_image", title: "Plus-size section: main photo", hint: "Tall photo. Shown on the wine-coloured section." },
-    { key: "plus_detail_image", title: "Plus-size section: small photo", hint: "A close-up that overlaps the main photo." },
-    { key: "delivery_image", title: "Delivery section", hint: "A wide photo works best, for example a parcel being packed." },
-    { key: "story_image", title: "Our story: main photo", hint: "Tall photo next to the “Our story” text." },
-    { key: "story_detail_image", title: "Our story: small photo", hint: "A close-up that overlaps the main photo." }
-  ];
 
   /* ------------------------------------------------------------------
      Small helpers
@@ -74,6 +63,24 @@
     return p == null ? "Price on request" : "Rs. " + Number(p).toLocaleString("en-LK");
   }
   function plural(n, one, many) { return n + " " + (n === 1 ? one : (many || one + "s")); }
+  /* today in Sri Lanka, "2026-12-24": sales and promo codes go by Sri Lanka dates (07) */
+  function lkToday() {
+    try { return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Colombo", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date()); }
+    catch (e) { return today(); }
+  }
+  /* "2026-12-24" → "24 Dec 2026" */
+  function dayText(d) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(d || ""));
+    if (!m) return String(d || "");
+    return Number(m[3]) + " " + ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][Number(m[2]) - 1] + " " + m[1];
+  }
+  /* a product's sale: null (none), or {state: "on" | "soon" | "ended", pct} (both days count) */
+  function saleState(p) {
+    if (!p || p.sale_price == null || typeof p.price !== "number" || typeof p.sale_price !== "number" || p.sale_price >= p.price) return null;
+    var t = lkToday();
+    var state = p.sale_starts && t < p.sale_starts ? "soon" : p.sale_ends && t > p.sale_ends ? "ended" : "on";
+    return { state: state, pct: Math.max(1, Math.round((p.price - p.sale_price) * 100 / p.price)) };
+  }
   function today() {
     var d = new Date();
     return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
@@ -388,11 +395,14 @@
     entered = false;
     signingOut = false;
     discardEditors();
-    data.products = []; data.settings = null; data.loaded = false;
+    data.products = []; data.settings = null; data.categories = null; data.promos = null; data.promoUsage = null; data.loaded = false;
     orders.list = []; orders.loaded = false; orders.error = null;
     updateNewCount();
     $("[data-panel=products]").innerHTML = "";
     $("[data-panel=settings]").innerHTML = "";
+    $("[data-panel=home]").innerHTML = "";
+    $("[data-panel=categories]").innerHTML = "";
+    $("[data-panel=discounts]").innerHTML = "";
     $("[data-panel=orders]").innerHTML = "";
     $$("[data-form]").forEach(function (f) { f.reset(); formMsg(f, ""); });
     clearToasts();
@@ -467,8 +477,8 @@
   /* ------------------------------------------------------------------
      Dashboard tabs
      ------------------------------------------------------------------ */
-  /* /admin/?order=CUR-0007 (the link at the end of a WhatsApp order message):
-     after signing in, the dashboard opens that order */
+  /* /admin/?order=CUR-0007: after signing in, the dashboard opens that order
+     (a shortcut for you; customers never see this link) */
   var linkedOrder = (function () {
     var m = /^CUR-\d{4,9}$/.exec(String(new URLSearchParams(location.search).get("order") || "").trim().toUpperCase());
     return m ? m[0] : null;
@@ -489,6 +499,7 @@
     t.addEventListener("click", function () {
       selectTab(t.getAttribute("data-tab"), false);
       if (t.getAttribute("data-tab") === "orders" && data.loaded && !orderEd) loadOrders(orders.loaded);
+      if (t.getAttribute("data-tab") === "discounts" && data.loaded && !promoEd) loadPromoUsage(true);    // the counts change as orders come in
     });
     t.addEventListener("keydown", function (e) {
       var d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
@@ -502,7 +513,7 @@
   /* ------------------------------------------------------------------
      Data
      ------------------------------------------------------------------ */
-  var data = { products: [], settings: null, loaded: false };
+  var data = { products: [], settings: null, categories: null, promos: null, promoUsage: null, loaded: false };   // categories: null before 06; promos: null before 07
 
   function sortProducts() {
     data.products.sort(function (a, b) {
@@ -521,24 +532,37 @@
 
   async function loadDashboard() {
     var pp = $("[data-panel=products]"), sp = $("[data-panel=settings]");
+    var extra = [catPanel, homePanel, promoPanel];
     if (!data.loaded) {
       pp.innerHTML = '<p class="loading-block" role="status">Loading products…</p>';
       sp.innerHTML = '<p class="loading-block" role="status">Loading settings…</p>';
+      extra.forEach(function (p) { p.innerHTML = '<p class="loading-block" role="status">Loading…</p>'; });
     }
     var res;
-    try { res = await Promise.all([fetchProducts(), fetchSettings()]); }
-    catch (e) { res = [{ error: e }, { error: e }]; }
+    try {
+      res = await Promise.all([fetchProducts(), fetchSettings(),
+        fetchCategories().then(function (r) { return r; }, function (e) { return { error: e }; }),
+        fetchPromos().then(function (r) { return r; }, function (e) { return { error: e }; })]);
+    }
+    catch (e) { res = [{ error: e }, { error: e }, { error: e }, { error: e }]; }
     if (!currentUser) return;
-    var err = res[0].error || res[1].error;
+    // before 06 there's no categories table: the old fixed list is used
+    if (res[2].error && noCategoryTable(res[2].error)) res[2] = { data: null };
+    // before 07 there's no promo_codes table: no sales or codes yet
+    if (res[3].error && noPromoTable(res[3].error)) res[3] = { data: null };
+    var err = res[0].error || res[1].error || res[2].error || res[3].error;
     if (err) {
       var t = capital(friendly(err, "the shop data didn't load"));
       var retry = '<div class="notice"><p>' + esc(t) + '</p><p><button class="text-btn" type="button" data-reload>Try again</button></p></div>';
       pp.innerHTML = retry; sp.innerHTML = retry;
+      extra.forEach(function (p) { p.innerHTML = retry; });
       $$("[data-reload]").forEach(function (b) { b.addEventListener("click", loadDashboard); });
       return;
     }
     data.products = res[0].data || [];
     data.settings = res[1].data || null;
+    data.categories = res[2].data ? res[2].data : null;
+    data.promos = res[3].data ? res[3].data : null;
     if (data.colourDb === undefined) {
       if (data.products.length) data.colourDb = data.products.some(function (p) { return Object.prototype.hasOwnProperty.call(p, "colours"); });
       else {
@@ -553,6 +577,10 @@
     sortProducts();
     if (!productEd) renderProductList();
     if (!settingsEd || !settingsEd.dirty()) openSettings();
+    if (!homeEd || !homeDirty()) openHome();
+    if (!catEd) renderCategories();
+    if (!promoEd) renderPromos();
+    loadPromoUsage(true);
     loadOrders(orders.loaded);
   }
 
@@ -622,10 +650,9 @@
     data.products.forEach(function (p) {
       if (p.id !== skip.productId) productPhotos(p).forEach(add);
     });
-    if (!skip.settings && data.settings) {
-      HOME_PHOTOS.forEach(function (h) { add(data.settings[h.key]); });
-      (data.settings.instagram_photos || []).forEach(add);
-    }
+    function addBoth(ph) { photoFiles(ph).forEach(function (p) { used.add(p); }); }
+    if (!skip.settings && data.settings) homePhotoList(data.settings).forEach(addBoth);
+    (data.categories || []).forEach(function (cat) { addBoth(cat.image); });
     return used;
   }
   async function removeFiles(paths, quiet) {
@@ -660,9 +687,8 @@
     }
     return viaImg();
   }
-  async function shrinkPhoto(file) {
-    var im;
-    try { im = await decodeImage(file); }
+  async function openPhoto(file) {
+    try { return await decodeImage(file); }
     catch (e) {
       var heic = /hei[cf]/i.test(file.type) || /\.hei[cf]$/i.test(file.name);
       var err = new Error(heic
@@ -671,7 +697,10 @@
       err.plain = true;
       throw err;
     }
-    var scale = Math.min(1, PHOTO_MAX_WIDTH / im.w);
+  }
+  /* the photo as a JPEG at most maxW pixels wide */
+  async function jpegFrom(im, maxW) {
+    var scale = Math.min(1, maxW / im.w);
     var w = Math.max(1, Math.round(im.w * scale)), h = Math.max(1, Math.round(im.h * scale));
     var c = document.createElement("canvas");
     c.width = w; c.height = h;
@@ -681,11 +710,23 @@
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = "high";
     ctx.drawImage(im.src, 0, 0, w, h);
-    im.done();
     var blob = await new Promise(function (resolve) { c.toBlob(resolve, "image/jpeg", PHOTO_QUALITY); });
     if (!blob) { var e2 = new Error("the photo couldn't be made smaller (it may be too large for this device)"); e2.plain = true; throw e2; }
     if (blob.size > PHOTO_MAX_BYTES) { var e3 = new Error("even after shrinking, the photo is over 5 MB"); e3.plain = true; throw e3; }
     return { blob: blob, width: w, height: h };
+  }
+  async function shrinkPhoto(file, maxW) {
+    var im = await openPhoto(file);
+    try { return await jpegFrom(im, maxW || PHOTO_MAX_WIDTH); } finally { im.done(); }
+  }
+  /* a large size and, for phones, an 800-pixel one (none if the photo is small already) */
+  async function shrinkTwo(file, maxW) {
+    var im = await openPhoto(file);
+    try {
+      var big = await jpegFrom(im, maxW);
+      var small = big.width > SMALL_WIDTH * 1.25 ? await jpegFrom(im, SMALL_WIDTH) : null;
+      return { big: big, small: small };
+    } finally { im.done(); }
   }
   async function uploadPhoto(blob, folder) {
     var path = folder + "/" + randomName();
@@ -703,7 +744,7 @@
   }
 
   /* A list of photos with "move", "delete", alt text and (optionally) a
-     stock-photo switch. Used for product photos and Instagram photos. */
+     stock-photo switch. Used for product photos. */
   function PhotoList(o) {
     // o: { root, items, folder(), owner (editor: uploads Set, closed flag), max, stock, main, altPlaceholder, onChange }
     var self = this;
@@ -862,77 +903,6 @@
     }
   };
 
-  /* one photo with upload / replace / remove (home page photos) */
-  function SinglePhoto(o) {
-    // o: { root, value {src,alt,stock}, folder, owner, title, hint, onChange }
-    var self = this;
-    this.o = o;
-    this.v = { src: (o.value && o.value.src) || "", alt: (o.value && o.value.alt) || "", stock: !!(o.value && o.value.stock) };
-    this.busy = 0;
-    o.root.addEventListener("click", function (e) {
-      if (e.target.closest("[data-sp=remove]")) {
-        var p = storagePath(self.v.src);
-        if (p && o.owner.uploads.has(p)) { o.owner.uploads.delete(p); removeFiles([p], true); }
-        self.v.src = ""; self.v.stock = false; self.preview = null;
-        self.render("[data-sp-file]");
-      }
-    });
-    o.root.addEventListener("input", function (e) {
-      if (e.target.matches("[data-sp-alt]")) { self.v.alt = e.target.value; o.onChange && o.onChange(); }
-    });
-    o.root.addEventListener("change", function (e) {
-      if (e.target.matches("[data-sp-stock]")) { self.v.stock = e.target.checked; self.render("[data-sp-stock]"); }
-      if (e.target.matches("[data-sp-file]") && e.target.files[0]) self.upload(e.target.files[0]);
-    });
-    this.render();
-  }
-  SinglePhoto.prototype.value = function () { return { src: this.v.src, alt: this.v.alt.trim(), stock: !!this.v.stock }; };
-  SinglePhoto.prototype.render = function (focusSel) {
-    var o = this.o, v = this.v, url = this.preview || photoUrl(v.src), id = "sp-" + o.key;
-    o.root.innerHTML =
-      '<div class="photo-card__img"' + (this.busy ? ' data-busy="' + esc(this.busyText) + '"' : "") + ">" +
-        (url ? '<img src="' + esc(url) + '" alt="" loading="lazy" decoding="async">' : '<span class="photo-card__missing">No photo. The site shows a plain box.</span>') +
-        (v.stock && url ? '<span class="badge badge--stock">Stock</span>' : "") +
-      "</div>" +
-      '<div class="single-photo__body">' +
-        '<h3 class="single-photo__title">' + esc(o.title) + "</h3>" +
-        '<p class="field__hint">' + esc(o.hint) + "</p>" +
-        '<div class="single-photo__tools">' +
-          '<label class="mini-btn">' + (v.src ? "Replace photo" : "Upload photo") +
-            '<input class="file-input" type="file" accept="image/*" data-sp-file' + (this.busy ? " disabled" : "") + "></label>" +
-          (v.src ? '<button class="mini-btn mini-btn--danger" type="button" data-sp="remove"' + (this.busy ? " disabled" : "") + ">Remove</button>" : "") +
-        "</div>" +
-        '<div class="field"><label for="' + id + '-alt">What’s in the photo?</label>' +
-          '<input id="' + id + '-alt" type="text" maxlength="200" data-sp-alt value="' + esc(v.alt) + '" placeholder="e.g. Woman in a wine dress against a beige wall"></div>' +
-        '<label class="switch"><input type="checkbox" data-sp-stock' + (v.stock ? " checked" : "") + '><span class="switch__text">Stock photo (a temporary picture, not ours)</span></label>' +
-      "</div>";
-    if (focusSel) { var el = $(focusSel, o.root); if (el) el.focus(); }
-    o.onChange && o.onChange();
-  };
-  SinglePhoto.prototype.upload = async function (file) {
-    var o = this.o;
-    if (!looksLikePhoto(file)) { toast("“" + file.name + "” isn't a photo.", "error"); return; }
-    this.busy = 1; this.busyText = "Shrinking…"; this.render();
-    try {
-      var small = await shrinkPhoto(file);
-      this.busyText = "Uploading…"; this.render();
-      var path = await uploadPhoto(small.blob, o.folder);
-      if (o.owner.closed) { removeFiles([path], true); return; }
-      var old = storagePath(this.v.src);
-      if (old && o.owner.uploads.has(old)) { o.owner.uploads.delete(old); removeFiles([old], true); }
-      o.owner.uploads.add(path);
-      this.v.src = path;
-      this.v.stock = false;          // your own photo
-      this.preview = URL.createObjectURL(small.blob);
-      toast("Photo uploaded. Remember to save.");
-    } catch (err) {
-      toast("“" + file.name + "” wasn't added: " + (err.plain ? err.message : friendly(err)) + ".", "error");
-    } finally {
-      this.busy = 0;
-      if (!o.owner.closed) this.render("[data-sp-file]");
-    }
-  };
-
   /* ------------------------------------------------------------------
      PRODUCTS: list
      ------------------------------------------------------------------ */
@@ -953,7 +923,7 @@
         '<div class="field"><label for="p-search">Search</label><input id="p-search" type="search" placeholder="Name, colour, code…" data-list-q value="' + esc(listFilter.q) + '" autocomplete="off"></div>' +
         '<div class="field"><label for="p-cat">Category</label><select id="p-cat" data-list-cat>' +
           '<option value="">All categories</option>' +
-          CATEGORIES.map(function (c) { return '<option' + (listFilter.cat === c ? " selected" : "") + ">" + esc(c) + "</option>"; }).join("") +
+          categoryNames().map(function (c) { return '<option value="' + esc(c) + '"' + (listFilter.cat === c ? " selected" : "") + ">" + esc(c) + "</option>"; }).join("") +
         "</select></div>" +
       "</div>" +
       '<p class="list-count" data-list-count aria-live="polite"></p>' +
@@ -986,6 +956,11 @@
         (n !== null && on ? '<span class="size-chip__n" title="' + n + ' left">' + n + '<span class="visually-hidden"> left</span></span>' : "") + "</span>";
     }).join("") + (inStock.length ? "" : '<span class="size-chip size-chip--soldout">Sold out</span>');
     var name = esc(p.name);
+    var sale = saleState(p);
+    var priceText = sale && sale.state === "on" ? esc(formatPrice(p.sale_price)) + ' <s class="prow__was">' + esc(formatPrice(p.price)) + "</s>" : esc(formatPrice(p.price));
+    var saleBadge = !sale ? "" : sale.state === "on" ? ' <span class="badge badge--sale">Sale −' + sale.pct + "%</span>"
+      : sale.state === "soon" ? ' <span class="badge badge--hidden">Sale from ' + esc(dayText(p.sale_starts)) + "</span>"
+      : ' <span class="badge badge--hidden">Sale ended</span>';
     return '<li class="prow' + (p.published ? "" : " is-hidden-product") + '" data-id="' + esc(p.id) + '">' +
       '<div class="prow__order">' + (canMove ?
         '<button class="mini-btn mini-btn--icon" type="button" data-act="up" aria-label="Move ' + name + ' up"' + (i === 0 || listBusy ? " disabled" : "") + ">" + icon("i-up") + "</button>" +
@@ -994,9 +969,9 @@
       '<div class="prow__thumb">' + (first ? '<img src="' + esc(first) + '" alt="" loading="lazy" decoding="async">' : "") + "</div>" +
       '<div class="prow__main">' +
         '<button class="prow__name" type="button" data-act="edit">' + name + "</button>" +
-        '<p class="prow__meta">' + esc(p.category) + (colourText ? " · " + colourText : "") + " · " + esc(formatPrice(p.price)) +
+        '<p class="prow__meta">' + esc(p.category) + (colourText ? " · " + colourText : "") + " · " + priceText +
           (has(p.product_code) ? " · " + esc(p.product_code) : "") +
-          (p.is_new ? ' <span class="badge badge--new">New</span>' : "") +
+          (p.is_new ? ' <span class="badge badge--new">New</span>' : "") + saleBadge +
           (p.published ? "" : ' <span class="badge badge--hidden">Hidden</span>') + "</p>" +
         '<p class="prow__sizes"><span class="visually-hidden">Sizes in stock: </span>' + chips + "</p>" +
       "</div>" +
@@ -1163,6 +1138,7 @@
         position: nextPosition(),
         published: false
       };
+      if (discountsDb()) { row.sale_price = p.sale_price; row.sale_starts = p.sale_starts; row.sale_ends = p.sale_ends; }
       if (colourDb()) {
         // every colour, with its photos and sizes; stock counts start empty (they belong to the original)
         var cols = productColours(p);
@@ -1225,7 +1201,7 @@
      ------------------------------------------------------------------ */
   function blankProduct() {
     return {
-      id: uuid(), slug: "", name: "", category: "Dresses", colour: "", price: null,
+      id: uuid(), slug: "", name: "", category: categoryNames()[0] || "Dresses", colour: "", price: null,
       sizes: SIZES.slice(), description: "", fabric: "", care: "",
       model_height: "", model_size: "",
       measurements: ["Bust", "Waist", "Hip", "Length"].map(function (n) {
@@ -1287,10 +1263,20 @@
             input("pe-name", "name", "Product name", src.name, { required: true, max: 120, placeholder: "e.g. The Wrap Midi" }) +
             '<div class="grid-2">' +
               '<div class="field"><label for="pe-category">Category <span class="field__req" aria-hidden="true">*</span></label><select id="pe-category" name="category">' +
-                CATEGORIES.map(function (c) { return "<option" + (src.category === c ? " selected" : "") + ">" + esc(c) + "</option>"; }).join("") +
+                categoryOptions(src.category) +
               "</select></div>" +
               input("pe-price", "price", "Price (Rs.)", src.price == null ? "" : String(src.price), { inputmode: "numeric", max: 9, placeholder: "e.g. 4950", hint: "Numbers only. Leave empty to show “Price on request”." }) +
             "</div>" +
+            (discountsDb()
+              ? '<div class="field sale-fields"><span class="field__label">Sale (optional)</span>' +
+                  '<div class="grid-3">' +
+                    input("pe-sale", "sale_price", "Sale price (Rs.)", src.sale_price == null ? "" : String(src.sale_price), { inputmode: "numeric", max: 9, placeholder: "e.g. 3950", hint: "Lower than the price. Leave empty for no sale." }) +
+                    input("pe-sale-starts", "sale_starts", "First day", src.sale_starts || "", { type: "date", hint: "Empty: starts straight away." }) +
+                    input("pe-sale-ends", "sale_ends", "Last day", src.sale_ends || "", { type: "date", hint: "Empty: until you remove it." }) +
+                  "</div>" +
+                  '<p class="sale-note" data-sale-note aria-live="polite"></p>' +
+                "</div>"
+              : "") +
             textarea("pe-description", "description", "Description", src.description, "1–3 sentences about the piece.", 4) +
             '<div class="field"><span class="field__label">On the website</span>' +
               '<label class="switch"><input type="checkbox" name="published"' + (src.published ? " checked" : "") + '><span class="switch__text">On the shop (customers can see it)</span></label>' +
@@ -1567,6 +1553,12 @@
       model_height: f.model_height.value.trim(),
       model_size: f.model_size.value
     };
+    if (discountsDb() && f.sale_price) {
+      var sale = f.sale_price.value.replace(/[\s,]/g, "").replace(/^rs\.?/i, "");
+      d.sale_price = sale === "" ? null : (/^\d+$/.test(sale) ? Number(sale) : f.sale_price.value.trim());
+      d.sale_starts = f.sale_starts.value || null;
+      d.sale_ends = f.sale_ends.value || null;
+    }
     if (colourDb()) {
       // the database fills in the old colour, photos, sizes and stock columns from these
       d.colours = cols.map(function (c) { if (!c.stock) c.stock = {}; return c; });
@@ -1598,7 +1590,7 @@
     return photosBusy(productEd) > 0 || JSON.stringify(collectProduct()) !== productEd.snapshot;
   }
   function isDirty() {
-    return productDirty() || !!(settingsEd && settingsEd.dirty()) || orderDirty();
+    return productDirty() || !!(settingsEd && settingsEd.dirty()) || homeDirty() || categoryDirty() || promoDirty() || orderDirty();
   }
 
   function refreshEditorHead() {
@@ -1617,6 +1609,22 @@
       warn.textContent = changed ? "Careful: links people already shared to this product will stop working." : "";
     }
   }
+  /* under the sale boxes: what customers will see */
+  function refreshSaleNote() {
+    var ed = productEd, el = ed && ed.form && $("[data-sale-note]", ed.form);
+    if (!el) return;
+    var f = ed.form, num = function (v) { v = v.replace(/[\s,]/g, "").replace(/^rs\.?/i, ""); return /^\d+$/.test(v) ? Number(v) : v === "" ? null : NaN; };
+    var p = { price: num(f.price.value), sale_price: num(f.sale_price.value), sale_starts: f.sale_starts.value || null, sale_ends: f.sale_ends.value || null };
+    var s = saleState(p), text = "";
+    if (s) {
+      var what = formatPrice(p.sale_price) + " instead of " + formatPrice(p.price) + " (−" + s.pct + "%)";
+      text = s.state === "on" ? "On sale now: " + what + (p.sale_ends ? ", until the end of " + dayText(p.sale_ends) + "." : ".")
+        : s.state === "soon" ? "Starts on " + dayText(p.sale_starts) + ": " + what + ". Until then the normal price shows."
+        : "This sale ended on " + dayText(p.sale_ends) + ". The normal price shows. Clear the sale price to remove it.";
+    }
+    el.textContent = text;
+    el.hidden = !text;
+  }
   var stateTimer = 0;
   function refreshEditorState() {
     if (stateTimer) return;
@@ -1633,6 +1641,7 @@
         ed.isNew ? "Not saved yet." :
         ed.original.published ? "All changes saved. This product is on the shop." : "All changes saved. Hidden from the shop.";
       refreshEditorHead();
+      refreshSaleNote();
     });
   }
 
@@ -1830,6 +1839,17 @@
       });
     });
     if (d.price !== null && typeof d.price !== "number") bad.push([f.price, "Numbers only, e.g. 4950. Leave it empty for “Price on request”."]);
+    if ("sale_price" in d) {
+      var sp = d.sale_price;
+      if (sp === null) {
+        if (d.sale_starts || d.sale_ends) bad.push([f.sale_price, "Type the sale price, or clear the dates."]);
+      }
+      else if (typeof sp !== "number") bad.push([f.sale_price, "Numbers only, e.g. 3950. Leave it empty for no sale."]);
+      else if (typeof d.price !== "number") bad.push([f.sale_price, "A sale needs the normal price too. Type the price above first."]);
+      else if (sp < 1) bad.push([f.sale_price, "At least Rs. 1. Leave it empty for no sale."]);
+      else if (sp >= d.price) bad.push([f.sale_price, "The sale price must be lower than the price (" + formatPrice(d.price) + ")."]);
+      if (d.sale_starts && d.sale_ends && d.sale_ends < d.sale_starts) bad.push([f.sale_ends, "The last day can’t be before the first day."]);
+    }
     if (!d.slug) bad.push([f.slug, "Type a web address, e.g. wrap-midi."]);
     else if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(d.slug)) bad.push([f.slug, "Use only lowercase letters, numbers and single dashes, e.g. wrap-midi-olive."]);
     else if (data.products.some(function (p) { return p.slug === d.slug && p.id !== ed.id; })) bad.push([f.slug, "Another product already uses this web address. Change it a little, e.g. add the colour."]);
@@ -1918,11 +1938,11 @@
 
   function openSettings() {
     var s = data.settings || {};
-    if (settingsEd) { settingsEd.closed = true; discardUploads(settingsEd); }
+    if (settingsEd) settingsEd.closed = true;
     var ed = settingsEd = { original: data.settings ? clone(data.settings) : null, uploads: new Set(), closed: false, saving: false, snapshot: "" };
     ed.dirty = function () {
       if (settingsEd !== ed) return false;
-      return busyPhotos() > 0 || JSON.stringify(collectSettings()) !== ed.snapshot;
+      return JSON.stringify(collectSettings()) !== ed.snapshot;
     };
     var guide = SIZES.map(function (size) {
       var row = (s.size_guide || []).filter(function (g) { return g && g.size === size; })[0] || {};
@@ -1946,7 +1966,7 @@
             input("st-email", "email", "Email address", s.email || "", { type: "email", max: 120, inputmode: "email", placeholder: "hello@curvanaco.lk" }) +
             input("st-instagram", "instagram", "Instagram username", s.instagram || "", { max: 60, placeholder: "curvana.co", hint: "Without the @." }) +
           "</div>") +
-        section("s2", "Delivery &amp; exchanges", "Shown on the home page and on every product page. While a box is empty, the home page shows a reminder in [square brackets].",
+        section("s2", "Delivery &amp; exchanges", "Shown under “Delivery &amp; exchanges” on the size guide page and on every product page. While the delivery time is empty, the size guide says “We confirm it on WhatsApp”; while the charge is empty, it uses the delivery options below.",
           '<div class="grid-2">' +
             input("st-dtime", "delivery_time", "Delivery time", s.delivery_time || "", { max: 120, placeholder: "e.g. 2–4 working days" }) +
             input("st-dcharge", "delivery_charge", "Delivery charge", s.delivery_charge || "", { max: 120, placeholder: "e.g. Rs. 400" }) +
@@ -1967,14 +1987,11 @@
               textarea("st-bank", "bank_details", "Bank details", s.bank_details || "",
                 "Shown only to customers who choose bank transfer, on their order page after ordering. E.g. bank, account name, account number, branch. Empty: the page says you’ll send them on WhatsApp.", 4)
             : '<div class="notice"><p>To let customers order on the website, first run <strong>supabase/04_cart_checkout_orders.sql</strong> in Supabase → SQL Editor (see README → Cart, checkout and orders), then reload this page. Until then the checkout page sends customers to WhatsApp.</p></div>')) +
-        section("s3", "Our story", "The “Our story” section near the end of the home page.",
-          input("st-sheading", "story_heading", "Heading", s.story_heading || "", { max: 120, placeholder: "Designed for every curve." }) +
-          textarea("st-stext", "story_text", "Text", s.story_text || "", "", 6) +
-          input("st-svision", "story_vision", "Short quote (optional)", s.story_vision || "", { max: 300 })) +
-        section("s4", "Home page photos", "Upload your own photos to replace the stock ones. They’re made smaller before uploading.",
-          HOME_PHOTOS.map(function (h) { return '<div class="single-photo" data-home-photo="' + h.key + '"></div>'; }).join("")) +
-        section("s5", "Instagram photos", "Up to " + MAX_INSTAGRAM + " square photos in the Instagram section. The first one shows first.",
-          '<div data-insta></div>') +
+        '<div class="notice"><p>The hero slides, category photos and “Our story” are in <strong>Site photos &amp; home page</strong>.</p></div>' +
+        section("s5", "Koko instalments", "Adds “or 3 × LKR … with Koko” under the price on every product card (the price divided by 3). Only switch it on once Koko is set up for the shop.",
+          (Object.prototype.hasOwnProperty.call(s, "koko_enabled")
+            ? '<label class="switch"><input type="checkbox" name="koko_enabled"' + (s.koko_enabled ? " checked" : "") + '><span class="switch__text">Show Koko instalments on product cards</span></label>'
+            : '<div class="notice"><p>To use this switch, first run <strong>supabase/06_homepage.sql</strong> in Supabase → SQL Editor, then reload this page.</p></div>')) +
         section("s6", "Size guide", "Body measurements in inches for each size, e.g. Bust: 42–44. Empty boxes show “—”. Every product page’s “Size guide” link goes here.",
           '<div class="mtable-box"><table class="mtable"><thead><tr><th scope="col">Size</th><th scope="col">Bust</th><th scope="col">Waist</th><th scope="col">Hip</th></tr></thead><tbody>' +
             guide.map(function (g) {
@@ -1994,19 +2011,6 @@
       "</form>";
 
     ed.form = $("[data-set-form]", settingsPanel);
-    ed.home = {};
-    HOME_PHOTOS.forEach(function (h) {
-      ed.home[h.key] = new SinglePhoto({
-        root: $('[data-home-photo="' + h.key + '"]', settingsPanel), key: h.key,
-        value: s[h.key], folder: "site/" + h.key.replace(/_/g, "-"), owner: ed,
-        title: h.title, hint: h.hint, onChange: refreshSettingsState
-      });
-    });
-    ed.insta = new PhotoList({
-      root: $("[data-insta]", settingsPanel), items: s.instagram_photos || [],
-      folder: function () { return "site/instagram"; }, owner: ed, max: MAX_INSTAGRAM, stock: true,
-      altPlaceholder: "e.g. Woman in a wine velvet dress", onChange: refreshSettingsState
-    });
     if (checkoutSettings()) {
       ed.delivery = (Array.isArray(s.delivery_options) ? s.delivery_options : []).map(function (o) {
         return { key: uuid(), id: o.id, label: o.label || "", fee: o.fee == null ? "" : String(o.fee),
@@ -2136,17 +2140,9 @@
     return !data.settings || Object.prototype.hasOwnProperty.call(data.settings, "customer_accounts");
   }
 
-  function busyPhotos() {
-    var ed = settingsEd;
-    if (!ed || !ed.home) return 0;
-    var n = ed.insta ? ed.insta.busy : 0;
-    Object.keys(ed.home).forEach(function (k) { n += ed.home[k].busy; });
-    return n;
-  }
-
   function collectSettings() {
     var ed = settingsEd, f = ed.form;
-    if (!f || !ed.home || !ed.insta) return {};
+    if (!f) return {};
     var out = {
       whatsapp: f.whatsapp.value.trim(),
       email: f.email.value.trim(),
@@ -2154,18 +2150,14 @@
       delivery_time: f.delivery_time.value.trim(),
       delivery_charge: f.delivery_charge.value.trim(),
       exchange_policy: f.exchange_policy.value.trim(),
-      story_heading: f.story_heading.value.trim(),
-      story_text: f.story_text.value.trim(),
-      story_vision: f.story_vision.value.trim(),
-      instagram_photos: ed.insta.value(),
       size_guide: $$("[data-guide]", f).map(function (tr) {
         var g = { size: tr.getAttribute("data-guide") };
         $$("[data-g]", tr).forEach(function (i) { g[i.getAttribute("data-g")] = i.value.trim(); });
         return g;
       })
     };
-    HOME_PHOTOS.forEach(function (h) { out[h.key] = ed.home[h.key].value(); });
     if (f.customer_accounts) out.customer_accounts = f.customer_accounts.checked;
+    if (f.koko_enabled) out.koko_enabled = f.koko_enabled.checked;
     if (ed.delivery) {
       out.delivery_options = deliveryValue();
       out.payment_methods = ["whatsapp", "cod", "bank"].filter(function (k) { return f["pay_" + k] && f["pay_" + k].checked; });
@@ -2180,10 +2172,10 @@
     setTimer = requestAnimationFrame(function () {
       setTimer = 0;
       var ed = settingsEd, el = $("[data-set-state]");
-      if (!ed || !el || !ed.insta) return;
+      if (!ed || !el || !ed.form) return;
       var dirty = ed.dirty();
       el.classList.toggle("is-dirty", dirty);
-      el.textContent = busyPhotos() ? "Photos are still uploading…" : dirty ? "You have unsaved changes." : ed.original ? "All changes saved." : "Not saved yet.";
+      el.textContent = dirty ? "You have unsaved changes." : ed.original ? "All changes saved." : "Not saved yet.";
     });
   }
 
@@ -2198,7 +2190,7 @@
     if (!settingsEd.dirty()) { toast("There are no changes to undo."); return; }
     var ok = await confirmBox({
       title: "Undo your changes?",
-      html: "<p>The settings go back to how they were last saved. Photos you uploaded since then are removed.</p>",
+      html: "<p>The settings go back to how they were last saved.</p>",
       plain: "The settings go back to how they were last saved.",
       ok: "Undo changes", cancel: "Keep editing", danger: true
     });
@@ -2213,7 +2205,6 @@
   async function saveSettings() {
     var ed = settingsEd;
     if (!ed || ed.saving) return;
-    if (busyPhotos()) { toast("Wait for the photos to finish uploading, then save.", "error"); return; }
     var f = ed.form, d = collectSettings(), bad = [];
     $$("[aria-invalid]", f).forEach(clearFieldError);
     var digits = d.whatsapp.replace(/\D/g, "");
@@ -2272,23 +2263,1117 @@
       toast(r.error.code === "none" ? "Not saved: " + r.error.message + "." : friendly(r.error, "not saved"), "error");
       return;
     }
-    var before = ed.original;
+    var first = !ed.original;
     data.settings = r.data[0];
-    // replaced or removed photos: delete their files (unless used elsewhere)
-    var used = pathsInUse(), gone = [];
-    if (before) {
-      HOME_PHOTOS.forEach(function (h) { var p = storagePath(before[h.key] && before[h.key].src); if (p && !used.has(p)) gone.push(p); });
-      (before.instagram_photos || []).forEach(function (ph) { var p = storagePath(ph.src); if (p && !used.has(p)) gone.push(p); });
-    }
-    ed.uploads.forEach(function (p) { if (!used.has(p)) gone.push(p); });
-    ed.uploads.clear();
-    removeFiles(gone);
+    syncSettingsVersion();
     ed.original = clone(data.settings);
+    if (first || !homeEd) openHome();          // the home page tab can be used now
     ed.snapshot = JSON.stringify(collectSettings());
     // show the tidied values (e.g. Instagram without the @)
     f.instagram.value = d.instagram;
     refreshSettingsState();
     toast("Settings saved. Customers see them the next time they open the shop.");
+  }
+
+  /* ------------------------------------------------------------------
+     Home page photos (supabase/06_homepage.sql): each one is saved in two
+     sizes, a large one and an 800-pixel one for phones, so the website
+     can load the right one ({"src", "small", "w", "sw", "alt"}).
+     ------------------------------------------------------------------ */
+  var SMALL_WIDTH = 800;
+  /* the storage files of a photo (both sizes) */
+  function photoFiles(ph) {
+    var out = [];
+    if (ph && typeof ph === "object") {
+      [ph.src, ph.small].forEach(function (s) { var p = storagePath(s); if (p && out.indexOf(p) < 0) out.push(p); });
+    }
+    return out;
+  }
+  function isStockPhoto(ph) { return !!(ph && (ph.stock || /^\/?images\/stock\//.test(String(ph.src || "")))); }
+
+  /* one home page photo: upload / replace / remove, and its description */
+  function HomePhoto(o) {
+    // o: { root, key, value, folder, owner, title, hint, maxW, shape: "tall" | "wide" | "portrait" | "square", onChange }
+    var self = this, v = o.value && typeof o.value === "object" && !isStockPhoto(o.value) ? o.value : {};
+    this.o = o;
+    this.v = { src: v.src || "", small: v.small || "", w: v.w || null, sw: v.sw || null, alt: v.alt || "" };
+    this.busy = 0;
+    o.root.classList.add("single-photo");
+    o.root.addEventListener("click", function (e) {
+      if (!e.target.closest("[data-hp=remove]")) return;
+      self.forget();
+      self.v.src = ""; self.v.small = ""; self.v.w = null; self.v.sw = null; self.preview = null;
+      self.render("[data-hp-file]");
+      toast("Photo removed. Save to make it final, or Undo changes to get it back.");
+    });
+    o.root.addEventListener("input", function (e) {
+      if (e.target.matches("[data-hp-alt]")) { self.v.alt = e.target.value; o.onChange && o.onChange(); }
+    });
+    o.root.addEventListener("change", function (e) {
+      if (e.target.matches("[data-hp-file]") && e.target.files[0]) self.upload(e.target.files[0]);
+    });
+    this.render();
+  }
+  /* a file uploaded in this editor and not saved yet: delete it straight away */
+  HomePhoto.prototype.forget = function () {
+    var up = this.o.owner.uploads, gone = photoFiles(this.v).filter(function (p) { return up.has(p); });
+    gone.forEach(function (p) { up.delete(p); });
+    if (gone.length) removeFiles(gone, true);
+  };
+  HomePhoto.prototype.value = function () {
+    var v = this.v;
+    if (!v.src) return {};
+    var out = { src: v.src };
+    if (v.small) out.small = v.small;
+    if (v.w) out.w = v.w;
+    if (v.sw) out.sw = v.sw;
+    out.alt = v.alt.trim();
+    return out;
+  };
+  HomePhoto.prototype.render = function (focusSel) {
+    var o = this.o, v = this.v, url = this.preview || photoUrl(v.small || v.src), id = "hp-" + o.key;
+    o.root.innerHTML =
+      '<div class="photo-card__img photo-card__img--' + (o.shape || "tall") + '"' + (this.busy ? ' data-busy="' + esc(this.busyText) + '"' : "") + ">" +
+        (url ? '<img src="' + esc(url) + '" alt="" loading="lazy" decoding="async">' : '<span class="photo-card__missing">No photo yet. The website shows a soft tinted shape.</span>') +
+      "</div>" +
+      '<div class="single-photo__body">' +
+        (o.title ? '<h3 class="single-photo__title">' + esc(o.title) + "</h3>" : "") +
+        (o.hint ? '<p class="field__hint">' + esc(o.hint) + "</p>" : "") +
+        '<div class="single-photo__tools">' +
+          '<label class="mini-btn">' + (v.src ? "Replace photo" : "Upload photo") +
+            '<input class="file-input" type="file" accept="image/*" data-hp-file' + (this.busy ? " disabled" : "") +
+            ' aria-label="' + esc((v.src ? "Replace photo: " : "Upload photo: ") + (o.title || o.label || "photo")) + '"></label>' +
+          (v.src ? '<button class="mini-btn mini-btn--danger" type="button" data-hp="remove"' + (this.busy ? " disabled" : "") +
+            ' aria-label="' + esc("Remove photo: " + (o.title || o.label || "photo")) + '">Remove</button>' : "") +
+        "</div>" +
+        '<div class="field"><label for="' + id + '-alt">What’s in the photo?</label>' +
+          '<input id="' + id + '-alt" type="text" maxlength="200" data-hp-alt value="' + esc(v.alt) + '" placeholder="e.g. Woman in a wine wrap dress" aria-describedby="' + id + '-alt-hint">' +
+          '<p class="field__hint" id="' + id + '-alt-hint">Read out to people who can’t see the photo. Leave it empty if the photo is only decoration.</p></div>' +
+      "</div>";
+    if (focusSel) { var el = $(focusSel, o.root); if (el) el.focus(); }
+    o.onChange && o.onChange();
+  };
+  HomePhoto.prototype.upload = async function (file) {
+    var o = this.o;
+    if (!looksLikePhoto(file)) { toast("“" + file.name + "” isn't a photo.", "error"); return; }
+    this.busy = 1; this.busyText = "Shrinking…"; this.render();
+    var made = [];
+    try {
+      var two = await shrinkTwo(file, o.maxW || PHOTO_MAX_WIDTH);
+      this.busyText = "Uploading…"; this.render();
+      var big = await uploadPhoto(two.big.blob, o.folder);
+      made.push(big);
+      var small = two.small ? await uploadPhoto(two.small.blob, o.folder) : "";
+      if (small) made.push(small);
+      if (o.owner.closed) { removeFiles(made, true); return; }
+      this.forget();                                  // the photo it replaces, if it was never saved
+      made.forEach(function (p) { o.owner.uploads.add(p); });
+      this.v.src = big; this.v.small = small;
+      this.v.w = two.big.width; this.v.sw = two.small ? two.small.width : null;
+      this.preview = URL.createObjectURL((two.small || two.big).blob);
+      toast("Photo uploaded. Remember to save.");
+    } catch (err) {
+      if (made.length) removeFiles(made, true);
+      toast("“" + file.name + "” wasn't added: " + (err.plain ? err.message : friendly(err)) + ".", "error");
+    } finally {
+      this.busy = 0;
+      if (!o.owner.closed) this.render("[data-hp-file]");
+    }
+  };
+
+  /* a link typed in the dashboard: a page of the shop, or a full web address */
+  function badLink(v) {
+    v = String(v || "").trim();
+    if (!v) return "";
+    if (/^\/\//.test(v)) return "Start it with https:// or type a page of the shop, e.g. shop.html?category=dresses.";
+    if (/^[a-z][a-z0-9+.-]*:/i.test(v) && !/^https?:\/\//i.test(v)) return "Use a page of the shop (e.g. shop.html) or a web address starting with https://.";
+    if (/\s/.test(v)) return "A link can’t have spaces.";
+    return "";
+  }
+
+  /* ------------------------------------------------------------------
+     CATEGORIES (06): the shop's categories, in the order customers see
+     them in the menu, on the home page, in the shop filters and footer.
+     A category that still has products can't be deleted (the database
+     refuses too).
+     ------------------------------------------------------------------ */
+  /* before 06 is run: the database's old fixed list */
+  var OLD_CATEGORIES = ["Dresses", "Shirts", "Tops", "Co-ords"];
+  var catPanel = $("[data-panel=categories]");
+  var catEd = null;          // the open category editor, if any
+  var catBusy = false;       // saving the order or a switch
+
+  function catDb() { return Array.isArray(data.categories); }
+  function fetchCategories() {
+    return withSignal(sb.from("categories").select("*").order("position", { ascending: true }).order("name", { ascending: true }));
+  }
+  function noCategoryTable(err) {
+    if (!err) return false;
+    return /PGRST205|42P01/.test(String(err.code || "")) || /categories.*(schema cache|does not exist)/i.test(errText(err));
+  }
+  /* the names for the product form and the list filter */
+  function categoryNames() {
+    return catDb() ? data.categories.map(function (c) { return c.name; }) : OLD_CATEGORIES.slice();
+  }
+  function categoryOptions(current) {
+    var names = categoryNames();
+    if (has(current) && names.indexOf(current) < 0) names.push(current);
+    return names.map(function (n) {
+      var c = catDb() ? data.categories.filter(function (x) { return x.name === n; })[0] : null;
+      return '<option value="' + esc(n) + '"' + (current === n ? " selected" : "") + ">" + esc(n) + (c && !c.visible ? " (hidden)" : "") + "</option>";
+    }).join("");
+  }
+  function productsIn(name) { return data.products.filter(function (p) { return p.category === name; }).length; }
+  function catSlug(name) {
+    var base = String(name || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase()
+      .replace(/&/g, " and ").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 50).replace(/-+$/, "") || "category";
+    var taken = {}, s = base, n = 2;
+    (data.categories || []).forEach(function (c) { taken[c.slug] = true; });
+    while (taken[s]) s = base + "-" + n++;
+    return s;
+  }
+  function findCategory(id) { return (data.categories || []).filter(function (c) { return c.id === id; })[0] || null; }
+
+  function renderCategories(focusSel) {
+    if (!catPanel) return;
+    if (!data.loaded) return;
+    if (!catDb()) {
+      catPanel.innerHTML = '<div class="panel-head"><div><p class="eyebrow">Shop</p><h1 class="panel-title" tabindex="-1">Categories</h1></div></div>' +
+        '<div class="notice"><p>To manage the categories here, first run <strong>supabase/06_homepage.sql</strong> in Supabase → SQL Editor (see README → Categories and home page), then reload this page. Until then the shop uses the old fixed list: ' + esc(OLD_CATEGORIES.join(", ")) + ".</p></div>";
+      return;
+    }
+    var list = data.categories, n = list.length;
+    catPanel.innerHTML =
+      '<div class="panel-head">' +
+        '<div><p class="eyebrow">Shop</p><h1 class="panel-title" tabindex="-1" data-cat-title>Categories</h1></div>' +
+        '<div class="panel-actions"><button class="btn btn--solid" type="button" data-cat="new">' + icon("i-plus") + "Add category</button></div>" +
+      "</div>" +
+      '<p class="list-count">' + plural(n, "category", "categories") + ". The order here is the order on the website (menu, home page, shop filters and footer). A hidden category stays out of all of those, but its products are still on the shop.</p>" +
+      '<ul class="plist">' + (n ? list.map(function (c, i) {
+        var name = esc(c.name), count = productsIn(c.name), img = c.image && c.image.src ? photoUrl(c.image.small || c.image.src) : "";
+        return '<li class="prow' + (c.visible ? "" : " is-hidden-product") + '" data-cat-id="' + esc(c.id) + '">' +
+          '<div class="prow__order">' +
+            '<button class="mini-btn mini-btn--icon" type="button" data-cat="up" aria-label="Move ' + name + ' up"' + (i === 0 || catBusy ? " disabled" : "") + ">" + icon("i-up") + "</button>" +
+            '<button class="mini-btn mini-btn--icon" type="button" data-cat="down" aria-label="Move ' + name + ' down"' + (i === n - 1 || catBusy ? " disabled" : "") + ">" + icon("i-down") + "</button>" +
+          "</div>" +
+          '<div class="prow__thumb">' + (img ? '<img src="' + esc(img) + '" alt="" loading="lazy" decoding="async">' : "") + "</div>" +
+          '<div class="prow__main">' +
+            '<button class="prow__name" type="button" data-cat="edit">' + name + "</button>" +
+            '<p class="prow__meta">' + plural(count, "product") + " · shop.html?category=" + esc(c.slug) +
+              (img ? "" : " · no photo yet") + (c.visible ? "" : ' <span class="badge badge--hidden">Hidden</span>') + "</p>" +
+          "</div>" +
+          '<div class="prow__shop"><label class="switch"><input type="checkbox" data-cat="visible"' + (c.visible ? " checked" : "") + (catBusy ? " disabled" : "") +
+            ' aria-label="' + name + ' is shown on the website"><span class="switch__text">On the website</span></label></div>' +
+          '<div class="prow__actions">' +
+            '<button class="mini-btn" type="button" data-cat="edit" aria-label="Edit ' + name + '">Edit</button>' +
+            '<button class="mini-btn mini-btn--danger" type="button" data-cat="delete" aria-label="Delete ' + name + '">Delete</button>' +
+          "</div>" +
+        "</li>";
+      }).join("") : '<li class="empty-list">No categories yet. Click “Add category” to add the first one.</li>') + "</ul>";
+    if (focusSel) { var el = $(focusSel, catPanel); if (el && !el.disabled) el.focus(); }
+  }
+
+  /* save the order 1, 2, 3 … (only the rows that changed) */
+  async function saveCategoryOrder(focusSel) {
+    catBusy = true;
+    renderCategories(focusSel);
+    var err = null;
+    for (var i = 0; i < data.categories.length && !err; i++) {
+      var c = data.categories[i];
+      if (c.position === i + 1) continue;
+      var r;
+      try { r = await withSignal(sb.from("categories").update({ position: i + 1 }).eq("id", c.id).select("*")); } catch (e) { r = { error: e }; }
+      if (r.error || !r.data || !r.data.length) err = r.error || { message: "the category wasn't found" };
+      else data.categories[i] = r.data[0];
+    }
+    catBusy = false;
+    if (err) {
+      toast(friendly(err, "the new order wasn't saved"), "error");
+      await reloadCategories();
+    }
+    renderCategories(focusSel);
+    refreshHomeIfClean();
+    if (!err) toast("Order saved.");
+  }
+  async function reloadCategories() {
+    var r;
+    try { r = await fetchCategories(); } catch (e) { r = { error: e }; }
+    if (!r.error) data.categories = r.data || [];
+  }
+  /* after a rename the database renames the products' category too: fetch them again */
+  async function reloadProducts() {
+    var r;
+    try { r = await fetchProducts(); } catch (e) { r = { error: e }; }
+    if (r.error) return;
+    data.products = r.data || [];
+    sortProducts();
+    if (!productEd) renderProductList();
+  }
+
+  if (catPanel) {
+    catPanel.addEventListener("click", async function (e) {
+      var b = e.target.closest("[data-cat]");
+      if (!b || catBusy) return;
+      var act = b.getAttribute("data-cat");
+      if (act === "new") { openCategory(null); return; }
+      if (act === "visible") return;          // the "change" event handles it
+      var row = b.closest("[data-cat-id]"), c = row && findCategory(row.getAttribute("data-cat-id"));
+      if (!c) return;
+      if (act === "edit") { openCategory(c); return; }
+      if (act === "up" || act === "down") {
+        var i = data.categories.indexOf(c), j = act === "up" ? i - 1 : i + 1;
+        if (j < 0 || j >= data.categories.length) return;
+        data.categories.splice(j, 0, data.categories.splice(i, 1)[0]);
+        saveCategoryOrder('[data-cat-id="' + c.id + '"] [data-cat=' + act + "]");
+        return;
+      }
+      if (act === "delete") deleteCategory(c);
+    });
+    catPanel.addEventListener("change", async function (e) {
+      if (!e.target.matches("[data-cat=visible]")) return;
+      var box = e.target, row = box.closest("[data-cat-id]"), c = row && findCategory(row.getAttribute("data-cat-id"));
+      if (!c || catBusy) return;
+      var on = box.checked;
+      catBusy = true;
+      box.disabled = true;
+      var r;
+      try { r = await withSignal(sb.from("categories").update({ visible: on }).eq("id", c.id).select("*")); } catch (err) { r = { error: err }; }
+      catBusy = false;
+      if (r.error || !r.data || !r.data.length) {
+        toast(friendly(r.error || { message: "the category wasn't found" }, "not changed"), "error");
+        renderCategories('[data-cat-id="' + c.id + '"] [data-cat=visible]');
+        return;
+      }
+      data.categories[data.categories.indexOf(c)] = r.data[0];
+      renderCategories('[data-cat-id="' + c.id + '"] [data-cat=visible]');
+      refreshHomeIfClean();
+      toast(on ? "“" + c.name + "” is shown on the website again." : "“" + c.name + "” is hidden: it’s no longer in the menu, on the home page or in the shop filters. Its products are still on the shop.");
+    });
+    catPanel.addEventListener("input", function (e) {
+      if (e.target.getAttribute("aria-invalid") === "true") clearFieldError(e.target);
+      refreshCategoryState();
+    });
+    catPanel.addEventListener("submit", function (e) {
+      if (!catEd || e.target !== catEd.form) return;
+      e.preventDefault();
+      saveCategory();
+    });
+  }
+
+  async function deleteCategory(c) {
+    var count = productsIn(c.name);
+    if (count) {
+      await confirmBox({
+        title: "“" + c.name + "” still has products",
+        html: "<p>" + esc(plural(count, "product")) + " (shown or hidden) " + (count === 1 ? "is" : "are") + " in this category. Move " + (count === 1 ? "it" : "them") +
+          " to another category first (Products → Edit → Category), then delete it. Or switch it off to hide it from the website.</p>",
+        plain: "Move its products to another category first, or hide it.",
+        ok: "OK", cancel: "Close"
+      });
+      return;
+    }
+    var ok = await confirmBox({
+      title: "Delete “" + c.name + "”?",
+      html: "<p>It disappears from the website. Old links to it show the whole shop. This can’t be undone.</p>",
+      plain: "It disappears from the website. This can’t be undone.",
+      ok: "Delete category", cancel: "Keep it", danger: true
+    });
+    if (!ok) return;
+    catBusy = true;
+    var r;
+    try { r = await withSignal(sb.from("categories").delete().eq("id", c.id).select("id")); } catch (e) { r = { error: e }; }
+    catBusy = false;
+    if (r.error) {
+      toast(String(r.error.code) === "23503"
+        ? "Not deleted: “" + c.name + "” still has products. Reload the page to see them."
+        : friendly(r.error, "not deleted"), "error");
+      renderCategories();
+      return;
+    }
+    var i = data.categories.indexOf(c);
+    data.categories.splice(i, 1);
+    var used = pathsInUse();
+    removeFiles(photoFiles(c.image).filter(function (p) { return !used.has(p); }), true);
+    var next = data.categories[i] || data.categories[i - 1];
+    renderCategories(next ? '[data-cat-id="' + next.id + '"] [data-cat=delete]' : "[data-cat=new]");
+    refreshHomeIfClean();
+    toast("“" + c.name + "” deleted.");
+  }
+
+  /* ---------- the category editor ---------- */
+  function openCategory(c) {
+    if (catEd) { catEd.closed = true; discardUploads(catEd); }
+    var isNew = !c;
+    var ed = catEd = { isNew: isNew, id: c ? c.id : null, original: c ? clone(c) : null, uploads: new Set(), closed: false, saving: false, snapshot: "" };
+    catPanel.innerHTML =
+      '<div class="editor">' +
+        '<div class="editor-head">' +
+          '<button class="back-btn" type="button" data-cat-ed="back">' + icon("i-arrow-l") + "All categories</button>" +
+          '<h1 class="editor-title" tabindex="-1">' + (isNew ? "New category" : esc(c.name)) + "</h1>" +
+        "</div>" +
+        '<form class="eform" data-cat-form novalidate autocomplete="off">' +
+          section("c1", "Name", isNew ? "Customers see it in the menu, on the home page and in the shop filters."
+              : "Renaming also renames it on every product in it. Its web address stays shop.html?category=" + esc(c.slug) + ", so shared links keep working.",
+            input("cat-name", "name", "Category name", c ? c.name : "", { required: true, max: 40, placeholder: "e.g. Jumpsuits" }) +
+            '<label class="switch"><input type="checkbox" name="visible"' + (!c || c.visible ? " checked" : "") + '><span class="switch__text">On the website</span></label>') +
+          section("c2", "Photo", "The big photo under “Shop by category” on the home page (the first four categories on the website are shown). A tall photo works best (about 4 × 5), with the piece in the middle; the name is written in its top-left corner.",
+            '<div data-cat-photo></div>') +
+          '<div class="savebar">' +
+            '<p class="savebar__state" data-cat-state></p>' +
+            '<div class="savebar__actions">' +
+              '<button class="btn btn--outline" type="button" data-cat-ed="cancel">Cancel</button>' +
+              '<button class="btn btn--solid" type="submit" data-cat-ed="save">' + (isNew ? "Add category" : "Save category") + "</button>" +
+            "</div>" +
+          "</div>" +
+        "</form>" +
+      "</div>";
+    ed.form = $("[data-cat-form]", catPanel);
+    ed.photo = new HomePhoto({
+      root: $("[data-cat-photo]", catPanel), key: "cat", value: c && c.image, folder: "site/categories", owner: ed,
+      label: "category photo", maxW: 1600, shape: "portrait", onChange: refreshCategoryState
+    });
+    ed.snapshot = JSON.stringify(collectCategory());
+    refreshCategoryState();
+    $(isNew ? "#cat-name" : ".editor-title", catPanel).focus();
+    catPanel.querySelector("[data-cat-ed=back]").addEventListener("click", function () { closeCategory(false); });
+    catPanel.querySelector("[data-cat-ed=cancel]").addEventListener("click", function () { closeCategory(false); });
+  }
+  function collectCategory() {
+    var ed = catEd;
+    if (!ed || !ed.form || !ed.photo) return {};
+    return { name: ed.form.name.value.trim().replace(/\s+/g, " "), visible: ed.form.visible.checked, image: ed.photo.value() };
+  }
+  function categoryDirty() {
+    return !!catEd && !!catEd.photo && (catEd.photo.busy > 0 || JSON.stringify(collectCategory()) !== catEd.snapshot);
+  }
+  var catTimer = 0;
+  function refreshCategoryState() {
+    if (catTimer) return;
+    catTimer = requestAnimationFrame(function () {
+      catTimer = 0;
+      var el = $("[data-cat-state]", catPanel);
+      if (!catEd || !el) return;
+      var dirty = categoryDirty();
+      el.classList.toggle("is-dirty", dirty);
+      el.textContent = catEd.photo.busy ? "The photo is still uploading…" : dirty ? "You have unsaved changes." : catEd.isNew ? "Not saved yet." : "All changes saved.";
+    });
+  }
+  async function closeCategory(force) {
+    var ed = catEd;
+    if (!ed) return;
+    if (!force && categoryDirty() && !(await confirmDiscard())) return;
+    ed.closed = true;
+    catEd = null;
+    discardUploads(ed);
+    renderCategories(ed.isNew ? "[data-cat=new]" : '[data-cat-id="' + ed.id + '"] .prow__name');
+  }
+  async function saveCategory() {
+    var ed = catEd;
+    if (!ed || ed.saving) return;
+    if (ed.photo.busy) { toast("Wait for the photo to finish uploading, then save.", "error"); return; }
+    var f = ed.form, d = collectCategory();
+    clearFieldError(f.name);
+    var low = d.name.toLowerCase();
+    var twin = data.categories.filter(function (c) { return c.id !== ed.id && c.name.toLowerCase() === low; })[0];
+    var problem = !d.name ? "Type a name, e.g. Jumpsuits." : twin ? "There’s already a category called “" + twin.name + "”." : "";
+    if (problem) { setFieldError(f.name, problem); f.name.focus(); toast("Not saved yet: " + problem, "error"); return; }
+    ed.saving = true;
+    var done = busyButton($("[data-cat-ed=save]", catPanel), "Saving…");
+    var r, before = ed.original;
+    try {
+      if (ed.isNew) {
+        var last = data.categories.reduce(function (m, c) { return Math.max(m, c.position || 0); }, 0);
+        r = await withSignal(sb.from("categories").insert({ name: d.name, slug: catSlug(d.name), position: last + 1, visible: d.visible, image: d.image }).select("*"));
+      } else {
+        r = await withSignal(sb.from("categories").update(d).eq("id", ed.id).eq("updated_at", before.updated_at).select("*"));
+        if (!r.error && (!r.data || !r.data.length)) r = { error: { code: "none", message: "someone else changed this category while you were editing. Go back to the list and open it again" } };
+      }
+    } catch (err) { r = { error: err }; }
+    ed.saving = false;
+    done();
+    if (catEd !== ed) return;
+    if (r.error) {
+      var msg = String(r.error.code) === "23505" ? "Not saved: there’s already a category with this name or web address."
+        : r.error.code === "none" ? "Not saved: " + r.error.message + "." : friendly(r.error, "not saved");
+      toast(msg, "error");
+      return;
+    }
+    var row = r.data[0];
+    if (ed.isNew) data.categories.push(row);
+    else data.categories[data.categories.indexOf(findCategory(ed.id))] = row;
+    var renamed = before && before.name !== row.name;
+    // the old photo, if it was replaced or removed, and uploads that weren't kept
+    var used = pathsInUse(), gone = [];
+    if (before) photoFiles(before.image).forEach(function (p) { if (!used.has(p)) gone.push(p); });
+    ed.uploads.forEach(function (p) { if (!used.has(p)) gone.push(p); });
+    ed.uploads.clear();
+    removeFiles(gone);
+    ed.closed = true;
+    catEd = null;
+    if (renamed) {
+      // the database renamed it on the products too
+      if (productEd && productEd.form && productEd.form.category.value === before.name) {
+        var opt = $('option[value="' + CSS.escape(before.name) + '"]', productEd.form.category);
+        if (opt) { opt.value = row.name; opt.textContent = row.name; }
+      }
+      await reloadProducts();
+    }
+    renderCategories('[data-cat-id="' + row.id + '"] .prow__name');
+    refreshHomeIfClean();
+    toast(ed.isNew ? "“" + row.name + "” added. It’s at the end of the list: use the arrows to move it."
+      : renamed ? "Saved. “" + before.name + "” is now “" + row.name + "”, on its products too." : "“" + row.name + "” saved.");
+  }
+
+  /* ------------------------------------------------------------------
+     DISCOUNTS (07_discounts.sql): promo codes. Customers type one at
+     checkout; the database checks it and works out the discount itself
+     (place_order), so a code can't be faked from the browser. Visitors
+     can't read this list: only admins can.
+     ------------------------------------------------------------------ */
+  var promoPanel = $("[data-panel=discounts]");
+  var promoEd = null;        // the open code editor, if any
+  var promoBusy = false;     // saving a switch or deleting
+  var PROMO_KIND = { percent: "Percent off", amount: "Amount off (Rs.)", free_delivery: "Free delivery" };
+
+  /* true once 07 has been run (there's a promo_codes table) */
+  function discountsDb() { return Array.isArray(data.promos); }
+  function fetchPromos() {
+    return withSignal(sb.from("promo_codes").select("*").order("created_at", { ascending: false }));
+  }
+  function noPromoTable(err) {
+    if (!err) return false;
+    return /PGRST205|42P01/.test(String(err.code || "")) || /promo_codes.*(schema cache|does not exist)/i.test(errText(err));
+  }
+  /* how many orders used each code (cancelled orders don't count) */
+  async function loadPromoUsage(render) {
+    if (!discountsDb()) return;
+    var r;
+    try { r = await withSignal(sb.rpc("promo_code_usage")); } catch (e) { r = { error: e }; }
+    if (r.error) { data.promoUsage = null; data.promoUsageError = r.error; }
+    else {
+      var map = {};
+      (r.data || []).forEach(function (u) { map[u.promo_code_id] = { used: Number(u.used) || 0, cancelled: Number(u.cancelled) || 0 }; });
+      data.promoUsage = map; data.promoUsageError = null;
+    }
+    if (render && !promoEd) renderPromos();
+  }
+  function promoUses(c) { return (data.promoUsage && data.promoUsage[c.id]) || { used: 0, cancelled: 0 }; }
+  function findPromo(id) { return (data.promos || []).filter(function (c) { return c.id === id; })[0] || null; }
+  function promoWhat(c) {
+    return c.kind === "percent" ? c.value + "% off" : c.kind === "amount" ? formatPrice(c.value) + " off" : "Free delivery";
+  }
+  /* {key, text}: off, soon, ended, full or live */
+  function promoState(c) {
+    var t = lkToday(), u = promoUses(c);
+    if (!c.active) return { key: "off", text: "Switched off" };
+    if (c.starts_on && t < c.starts_on) return { key: "soon", text: "Starts " + dayText(c.starts_on) };
+    if (c.ends_on && t > c.ends_on) return { key: "ended", text: "Expired " + dayText(c.ends_on) };
+    if (c.max_uses && data.promoUsage && u.used >= c.max_uses) return { key: "full", text: "Fully used" };
+    return { key: "live", text: "Working now" };
+  }
+  function promoRules(c) {
+    var out = [];
+    if (c.min_total) out.push("orders of " + formatPrice(c.min_total) + " or more");
+    if (c.starts_on && c.ends_on) out.push(dayText(c.starts_on) + " to " + dayText(c.ends_on));
+    else if (c.starts_on) out.push("from " + dayText(c.starts_on));
+    else if (c.ends_on) out.push("until " + dayText(c.ends_on));
+    if (c.once_per_phone) out.push("once per mobile number");
+    return out;
+  }
+  function usedText(c) {
+    if (!data.promoUsage) return "Uses not loaded";
+    var u = promoUses(c);
+    return (u.used ? "Used " + (u.used === 1 ? "once" : u.used + " times") + (c.max_uses ? " of " + c.max_uses : "") : "Not used yet" + (c.max_uses ? " (limit " + c.max_uses + ")" : "")) +
+      (u.cancelled ? " (+" + u.cancelled + " cancelled)" : "");
+  }
+
+  function renderPromos(focusSel) {
+    if (!promoPanel || !data.loaded) return;
+    var head = '<div class="panel-head"><div><p class="eyebrow">Shop</p><h1 class="panel-title" tabindex="-1" data-promo-title>Discounts</h1></div>' +
+      (discountsDb() ? '<div class="panel-actions"><button class="btn btn--solid" type="button" data-promo="new">' + icon("i-plus") + "Add promo code</button></div>" : "") + "</div>";
+    if (!discountsDb()) {
+      promoPanel.innerHTML = head +
+        '<div class="notice"><p>To use sale prices and promo codes, first run <strong>supabase/07_discounts.sql</strong> in Supabase → SQL Editor (see README → Discounts), then reload this page.</p></div>';
+      return;
+    }
+    var list = data.promos, n = list.length;
+    var onSale = data.products.filter(function (p) { var s = saleState(p); return s && s.state === "on"; }).length;
+    promoPanel.innerHTML = head +
+      '<p class="list-count">' + plural(n, "promo code") + ". Customers type a code at checkout (small or capital letters both work); the discount shows before they place the order. " +
+        "Sale prices are set on each product (Products → Edit → Sale)" + (onSale ? ": " + plural(onSale, "product is", "products are") + " on sale now." : ".") + "</p>" +
+      (data.promoUsageError ? '<div class="notice"><p>' + esc(capital(friendly(data.promoUsageError, "the number of uses didn't load"))) + "</p></div>" : "") +
+      '<ul class="plist">' + (n ? list.map(function (c) {
+        var code = esc(c.code), st = promoState(c), rules = promoRules(c);
+        return '<li class="prow prow--promo' + (st.key === "live" ? "" : " is-hidden-product") + '" data-promo-id="' + esc(c.id) + '">' +
+          '<div class="prow__main">' +
+            '<button class="prow__name promo-code" type="button" data-promo="edit">' + code + "</button>" +
+            '<p class="prow__meta"><strong>' + esc(promoWhat(c)) + "</strong>" + (rules.length ? " · " + esc(rules.join(" · ")) : "") + "</p>" +
+            '<p class="prow__meta">' + esc(usedText(c)) +
+              ' <span class="badge ' + (st.key === "live" ? "badge--new" : "badge--hidden") + '">' + esc(st.text) + "</span>" +
+              (has(c.note) ? " · " + esc(c.note) : "") + "</p>" +
+          "</div>" +
+          '<div class="prow__shop"><label class="switch"><input type="checkbox" data-promo="active"' + (c.active ? " checked" : "") + (promoBusy ? " disabled" : "") +
+            ' aria-label="' + code + ' is switched on"><span class="switch__text">On</span></label></div>' +
+          '<div class="prow__actions">' +
+            '<button class="mini-btn" type="button" data-promo="edit" aria-label="Edit ' + code + '">Edit</button>' +
+            '<button class="mini-btn mini-btn--danger" type="button" data-promo="delete" aria-label="Delete ' + code + '">Delete</button>' +
+          "</div>" +
+        "</li>";
+      }).join("") : '<li class="empty-list">No promo codes yet. Click “Add promo code” to make the first one.</li>') + "</ul>";
+    if (focusSel) { var el = $(focusSel, promoPanel); if (el && !el.disabled) el.focus(); }
+  }
+
+  if (promoPanel) {
+    promoPanel.addEventListener("click", function (e) {
+      var b = e.target.closest("[data-promo]");
+      if (!b || promoBusy || promoEd) return;
+      var act = b.getAttribute("data-promo");
+      if (act === "new") { openPromo(null); return; }
+      if (act === "active") return;          // the "change" event handles it
+      var row = b.closest("[data-promo-id]"), c = row && findPromo(row.getAttribute("data-promo-id"));
+      if (!c) return;
+      if (act === "edit") openPromo(c);
+      else if (act === "delete") deletePromo(c);
+    });
+    promoPanel.addEventListener("change", async function (e) {
+      if (!e.target.matches("[data-promo=active]")) { if (promoEd) refreshPromoState(); return; }
+      var box = e.target, row = box.closest("[data-promo-id]"), c = row && findPromo(row.getAttribute("data-promo-id"));
+      if (!c || promoBusy) return;
+      var on = box.checked, focus = '[data-promo-id="' + c.id + '"] [data-promo=active]';
+      promoBusy = true;
+      box.disabled = true;
+      var r;
+      try { r = await withSignal(sb.from("promo_codes").update({ active: on }).eq("id", c.id).select("*")); } catch (err) { r = { error: err }; }
+      promoBusy = false;
+      if (r.error || !r.data || !r.data.length) {
+        toast(friendly(r.error || { message: "the code wasn't found" }, "not changed"), "error");
+        renderPromos(focus);
+        return;
+      }
+      data.promos[data.promos.indexOf(c)] = r.data[0];
+      renderPromos(focus);
+      toast(on ? "“" + c.code + "” is switched on." : "“" + c.code + "” is switched off: customers can’t use it until you switch it on again.");
+    });
+    promoPanel.addEventListener("input", function (e) {
+      if (!promoEd) return;
+      if (e.target.getAttribute("aria-invalid") === "true") clearFieldError(e.target);
+      refreshPromoState();
+    });
+    promoPanel.addEventListener("submit", function (e) {
+      if (!promoEd || e.target !== promoEd.form) return;
+      e.preventDefault();
+      savePromo();
+    });
+  }
+
+  async function deletePromo(c) {
+    var u = promoUses(c);
+    var ok = await confirmBox({
+      title: "Delete “" + c.code + "”?",
+      html: "<p>Customers can’t use it any more." + (u.used + u.cancelled ? " The " + plural(u.used + u.cancelled, "order") + " that used it keep the code and discount." : "") +
+        " This can’t be undone. To stop it for now, switch it off instead.</p>",
+      plain: "Customers can’t use it any more. This can’t be undone.",
+      ok: "Delete code", cancel: "Keep it", danger: true
+    });
+    if (!ok) return;
+    promoBusy = true;
+    var r;
+    try { r = await withSignal(sb.from("promo_codes").delete().eq("id", c.id).select("id")); } catch (e) { r = { error: e }; }
+    promoBusy = false;
+    if (r.error) { toast(friendly(r.error, "not deleted"), "error"); renderPromos(); return; }
+    var i = data.promos.indexOf(c);
+    data.promos.splice(i, 1);
+    var next = data.promos[i] || data.promos[i - 1];
+    renderPromos(next ? '[data-promo-id="' + next.id + '"] [data-promo=delete]' : "[data-promo=new]");
+    toast("“" + c.code + "” deleted.");
+  }
+
+  /* ---------- the code editor ---------- */
+  function openPromo(c) {
+    var isNew = !c, src = c || { code: "", kind: "percent", value: null, min_total: null, starts_on: null, ends_on: null, max_uses: null, once_per_phone: false, active: true, note: "" };
+    var ed = promoEd = { isNew: isNew, id: c ? c.id : null, original: c ? clone(c) : null, saving: false, snapshot: "" };
+    var num = function (v) { return v == null ? "" : String(v); };
+    promoPanel.innerHTML =
+      '<div class="editor">' +
+        '<div class="editor-head">' +
+          '<button class="back-btn" type="button" data-promo-ed="back">' + icon("i-arrow-l") + "All promo codes</button>" +
+          '<h1 class="editor-title" tabindex="-1">' + (isNew ? "New promo code" : esc(c.code)) + "</h1>" +
+          (c ? '<p class="order-sub">' + esc(usedText(c)) + ". Made " + esc(when(c.created_at)) + ".</p>" : "") +
+        "</div>" +
+        '<form class="eform" data-promo-form novalidate autocomplete="off">' +
+          section("p1", "Code &amp; discount", "What customers type at checkout, and what it takes off. Percent and amount codes come off the pieces’ total (after sale prices, before delivery).",
+            input("pr-code", "code", "Code", src.code, { required: true, max: 30, placeholder: "e.g. WELCOME10",
+              hint: "3–30 letters or numbers (a dash or _ is fine, no spaces). Customers can type it in small or capital letters." }) +
+            '<div class="grid-2">' +
+              '<div class="field"><label for="pr-kind">Discount</label><select id="pr-kind" name="kind">' +
+                Object.keys(PROMO_KIND).map(function (k) { return '<option value="' + k + '"' + (src.kind === k ? " selected" : "") + ">" + PROMO_KIND[k] + "</option>"; }).join("") +
+              "</select></div>" +
+              '<div data-promo-value>' + input("pr-value", "value", "Percent off", num(src.value), { inputmode: "numeric", max: 7, placeholder: "e.g. 10" }) + "</div>" +
+            "</div>") +
+          section("p2", "Rules", "All optional. Dates go by Sri Lanka time, and both days count.",
+            input("pr-min", "min_total", "Minimum order (Rs.)", num(src.min_total), { inputmode: "numeric", max: 9, placeholder: "e.g. 10000", hint: "The pieces’ total before delivery. Empty: any order." }) +
+            '<div class="grid-2">' +
+              input("pr-starts", "starts_on", "First day", src.starts_on || "", { type: "date", hint: "Empty: works straight away." }) +
+              input("pr-ends", "ends_on", "Last day", src.ends_on || "", { type: "date", hint: "Empty: no end date." }) +
+            "</div>" +
+            input("pr-max", "max_uses", "Usage limit (orders)", num(src.max_uses), { inputmode: "numeric", max: 6, placeholder: "e.g. 50",
+              hint: "How many orders can use it in total. Cancelled orders don’t count. Empty: no limit." }) +
+            '<div class="field"><span class="field__label">Who can use it</span>' +
+              '<label class="switch"><input type="checkbox" name="once_per_phone"' + (src.once_per_phone ? " checked" : "") + '><span class="switch__text">Once per mobile number</span></label>' +
+              '<label class="switch"><input type="checkbox" name="active"' + (src.active ? " checked" : "") + '><span class="switch__text">Switched on (customers can use it)</span></label>' +
+            "</div>" +
+            '<div class="field"><label for="pr-note">Private note</label>' +
+              '<input id="pr-note" name="note" type="text" maxlength="200" value="' + esc(src.note || "") + '" placeholder="e.g. Instagram giveaway, December" aria-describedby="pr-note-hint" autocomplete="off">' +
+              '<p class="field__hint" id="pr-note-hint">Only admins see this.</p></div>') +
+          '<div class="savebar">' +
+            '<p class="savebar__state" data-promo-state></p>' +
+            '<div class="savebar__actions">' +
+              '<button class="btn btn--outline" type="button" data-promo-ed="cancel">Cancel</button>' +
+              '<button class="btn btn--solid" type="submit" data-promo-ed="save">' + (isNew ? "Add code" : "Save code") + "</button>" +
+            "</div>" +
+          "</div>" +
+        "</form>" +
+      "</div>";
+    ed.form = $("[data-promo-form]", promoPanel);
+    ed.form.kind.addEventListener("change", promoKindChanged);
+    promoKindChanged();
+    ed.snapshot = JSON.stringify(collectPromo());
+    refreshPromoState();
+    $(isNew ? "#pr-code" : ".editor-title", promoPanel).focus();
+    $("[data-promo-ed=back]", promoPanel).addEventListener("click", function () { closePromo(false); });
+    $("[data-promo-ed=cancel]", promoPanel).addEventListener("click", function () { closePromo(false); });
+  }
+  /* the value box follows the kind: "Percent off", "Amount off (Rs.)", or none for free delivery */
+  function promoKindChanged() {
+    var f = promoEd && promoEd.form;
+    if (!f) return;
+    var k = f.kind.value, box = $("[data-promo-value]", f), lab = $('label[for="pr-value"]', f);
+    box.hidden = k === "free_delivery";
+    lab.textContent = k === "amount" ? "Amount off (Rs.)" : "Percent off";
+    f.value.placeholder = k === "amount" ? "e.g. 1000" : "e.g. 10";
+    clearFieldError(f.value);
+  }
+  function promoNum(v) {
+    v = String(v || "").replace(/[\s,]/g, "").replace(/^rs\.?/i, "").replace(/%$/, "");
+    return v === "" ? null : /^\d+$/.test(v) ? Number(v) : NaN;
+  }
+  function collectPromo() {
+    var f = promoEd && promoEd.form;
+    if (!f) return {};
+    var kind = f.kind.value;
+    return {
+      code: f.code.value.replace(/\s+/g, "").toUpperCase(),
+      kind: kind,
+      value: kind === "free_delivery" ? null : promoNum(f.value.value),
+      min_total: promoNum(f.min_total.value),
+      starts_on: f.starts_on.value || null,
+      ends_on: f.ends_on.value || null,
+      max_uses: promoNum(f.max_uses.value),
+      once_per_phone: f.once_per_phone.checked,
+      active: f.active.checked,
+      note: f.note.value.trim()
+    };
+  }
+  function promoDirty() { return !!promoEd && !!promoEd.form && JSON.stringify(collectPromo()) !== promoEd.snapshot; }
+  var promoTimer = 0;
+  function refreshPromoState() {
+    if (promoTimer) return;
+    promoTimer = requestAnimationFrame(function () {
+      promoTimer = 0;
+      var el = $("[data-promo-state]", promoPanel);
+      if (!promoEd || !el) return;
+      var dirty = promoDirty();
+      el.classList.toggle("is-dirty", dirty);
+      el.textContent = dirty ? "You have unsaved changes." : promoEd.isNew ? "Not saved yet." : "All changes saved.";
+    });
+  }
+  async function closePromo(force) {
+    var ed = promoEd;
+    if (!ed) return;
+    if (!force && promoDirty() && !(await confirmDiscard())) return;
+    promoEd = null;
+    renderPromos(ed.isNew ? "[data-promo=new]" : '[data-promo-id="' + ed.id + '"] .prow__name');
+  }
+  function validatePromo(d) {
+    var ed = promoEd, f = ed.form, bad = [];
+    $$("[aria-invalid]", f).forEach(clearFieldError);
+    var twin = data.promos.filter(function (c) { return c.id !== ed.id && c.code.toUpperCase() === d.code; })[0];
+    if (!d.code) bad.push([f.code, "Type a code, e.g. WELCOME10."]);
+    else if (!/^[A-Z0-9][A-Z0-9_-]{2,29}$/.test(d.code)) bad.push([f.code, "3–30 letters or numbers; a dash or _ is fine, but not at the start. No spaces or other signs."]);
+    else if (twin) bad.push([f.code, "There’s already a code “" + twin.code + "”. Codes aren’t case-sensitive, so each must be different."]);
+    if (d.kind === "percent") {
+      if (d.value === null) bad.push([f.value, "Type how many percent off, e.g. 10."]);
+      else if (!(d.value >= 1 && d.value <= 100)) bad.push([f.value, "A whole number from 1 to 100."]);
+    } else if (d.kind === "amount") {
+      if (d.value === null) bad.push([f.value, "Type how much comes off in rupees, e.g. 1000."]);
+      else if (!(d.value >= 1)) bad.push([f.value, "A whole number of rupees, e.g. 1000."]);
+    }
+    if (d.min_total !== null && !(d.min_total >= 1)) bad.push([f.min_total, "A whole number of rupees, e.g. 10000. Leave it empty for any order."]);
+    if (d.starts_on && d.ends_on && d.ends_on < d.starts_on) bad.push([f.ends_on, "The last day can’t be before the first day."]);
+    if (d.max_uses !== null && !(d.max_uses >= 1)) bad.push([f.max_uses, "A whole number, e.g. 50. Leave it empty for no limit."]);
+    bad.forEach(function (x) { setFieldError(x[0], x[1]); });
+    if (bad.length) {
+      bad[0][0].focus();
+      toast(bad.length === 1 ? "Not saved yet: " + bad[0][1].charAt(0).toLowerCase() + bad[0][1].slice(1) : "Not saved yet: please fix the " + bad.length + " boxes marked in red.", "error");
+      return false;
+    }
+    return true;
+  }
+  async function savePromo() {
+    var ed = promoEd;
+    if (!ed || ed.saving) return;
+    var d = collectPromo();
+    if (!validatePromo(d)) return;
+    ed.saving = true;
+    var done = busyButton($("[data-promo-ed=save]", promoPanel), "Saving…");
+    var r;
+    try {
+      if (ed.isNew) r = await withSignal(sb.from("promo_codes").insert(d).select("*"));
+      else {
+        r = await withSignal(sb.from("promo_codes").update(d).eq("id", ed.id).eq("updated_at", ed.original.updated_at).select("*"));
+        if (!r.error && (!r.data || !r.data.length)) r = { error: { code: "none", message: "someone else changed this code while you were editing (or deleted it). Go back to the list and open it again" } };
+      }
+    } catch (err) { r = { error: err }; }
+    ed.saving = false;
+    done();
+    if (promoEd !== ed) return;
+    if (r.error) {
+      if (String(r.error.code) === "23505") {
+        setFieldError(ed.form.code, "There’s already a code like this (codes aren’t case-sensitive).");
+        ed.form.code.focus();
+        toast("Not saved: there’s already a code “" + d.code + "”.", "error");
+      } else toast(r.error.code === "none" ? "Not saved: " + r.error.message + "." : friendly(r.error, "not saved"), "error");
+      return;
+    }
+    var row = r.data[0];
+    if (ed.isNew) data.promos.unshift(row);
+    else data.promos[data.promos.indexOf(findPromo(ed.id))] = row;
+    promoEd = null;
+    renderPromos('[data-promo-id="' + row.id + '"] .prow__name');
+    var st = promoState(row);
+    toast("“" + row.code + "” " + (ed.isNew ? "added" : "saved") + ". " +
+      (st.key === "live" ? "Customers can use it now." : st.key === "off" ? "It’s switched off, so customers can’t use it yet." : st.text + "."));
+  }
+
+  /* ------------------------------------------------------------------
+     SITE PHOTOS & HOME PAGE (06): hero slides, the category photos and
+     Our story. The slides and Our story are saved in site_settings (only
+     these columns, so this and Site settings never overwrite each other);
+     the category photos are saved on the categories themselves.
+     ------------------------------------------------------------------ */
+  var homePanel = $("[data-panel=home]");
+  var homeEd = null;
+  var MAX_SLIDES = 6;
+  /* the photo columns the old home page used: emptied on the first save, so
+     their files can be deleted once nothing else uses them */
+  var LEGACY_HOME_PHOTOS = ["hero_image", "plus_image", "plus_detail_image", "delivery_image", "story_detail_image", "banner_image"];
+
+  function homeDb() { return !!data.settings && Object.prototype.hasOwnProperty.call(data.settings, "hero_slides"); }
+  /* every home page photo saved in the settings */
+  function homePhotoList(s) {
+    if (!s) return [];
+    var out = [];
+    (Array.isArray(s.hero_slides) ? s.hero_slides : []).forEach(function (sl) { if (sl && sl.image) out.push(sl.image); });
+    ["story_image"].concat(LEGACY_HOME_PHOTOS).forEach(function (k) { if (s[k]) out.push(s[k]); });
+    (Array.isArray(s.instagram_photos) ? s.instagram_photos : []).forEach(function (ph) { if (ph) out.push(ph); });
+    return out;
+  }
+  function linkSuggestions() {
+    var out = [["shop.html", "The whole shop"], ["shop.html?new=1", "New in"]];
+    (data.categories || []).forEach(function (c) { out.push(["shop.html?category=" + c.slug, c.name]); });
+    out.push(["size-guide.html", "Size guide"], ["#about", "Our story (on the home page)"], ["#contact", "Contact (on the home page)"]);
+    return out;
+  }
+
+  function openHome() {
+    if (!homePanel) return;
+    if (homeEd) { homeEd.closed = true; discardUploads(homeEd); homeEd = null; }
+    var head = '<div class="panel-head"><div><p class="eyebrow">Website</p><h1 class="panel-title" tabindex="-1">Site photos &amp; home page</h1></div>' +
+      '<div class="panel-actions"><a class="mini-btn" href="/" target="_blank" rel="noopener">View the home page</a></div></div>';
+    if (!data.settings) {
+      homePanel.innerHTML = head + '<div class="notice"><p>Save the <strong>Site settings</strong> once first (WhatsApp number and so on), then come back here.</p></div>';
+      return;
+    }
+    if (!homeDb() || !catDb()) {
+      homePanel.innerHTML = head + '<div class="notice"><p>To edit the home page here, first run <strong>supabase/06_homepage.sql</strong> in Supabase → SQL Editor (see README → Categories and home page), then reload this page.</p></div>';
+      return;
+    }
+    var s = data.settings;
+    var ed = homeEd = { original: clone(s), catOriginal: clone(data.categories), uploads: new Set(), closed: false, saving: false, snapshot: "", slides: [], cats: [] };
+    homePanel.innerHTML = head +
+      '<form class="eform" data-home-form novalidate autocomplete="off">' +
+        '<datalist id="home-links">' + linkSuggestions().map(function (l) { return '<option value="' + esc(l[0]) + '">' + esc(l[1]) + "</option>"; }).join("") + "</datalist>" +
+        section("h1", "Hero slides", "The big rounded photos at the top of the home page. They change every 7 seconds (never for visitors who turned animations off). Wide photos work best (about 2000 × 1200), with the model near the middle: phones show the centre. Up to " + MAX_SLIDES + " slides.",
+          '<ol class="ed-list" data-slides></ol>' +
+          '<div><button class="btn btn--outline btn--sm" type="button" data-home-act="add-slide">' + icon("i-plus") + "Add a slide</button></div>") +
+        section("h2", "Category photos", "The big photos under “Shop by category”. The home page shows the first four categories that are on the website, in the order set in Categories. A tall photo works best (about 4 × 5), with the piece in the middle; the name is written in the top-left corner.",
+          '<ol class="ed-list ed-list--grid" data-home-cats></ol>' +
+          '<p class="field__hint">To add, rename, reorder or hide a category, use the <strong>Categories</strong> tab.</p>') +
+        section("h3", "Our story", "The full-width photo with white writing over it, near the end of the home page. A wide photo works best (about 2400 × 1400); a soft dark layer keeps the writing readable.",
+          '<div data-home-photo="story"></div>' +
+          input("hm-sheading", "story_heading", "Heading", String(s.story_heading || "").replace(/\*/g, ""), { max: 120, placeholder: "Designed for every curve.",
+            hint: "Shown in capitals." }) +
+          textarea("hm-stext", "story_text", "Text", s.story_text || "", "Keep it short: two or three sentences read best over a photo. Empty lines start a new paragraph.", 6)) +
+        '<div class="savebar">' +
+          '<p class="savebar__state" data-home-state></p>' +
+          '<div class="savebar__actions">' +
+            '<button class="btn btn--outline" type="button" data-home-act="cancel">Undo changes</button>' +
+            '<button class="btn btn--solid" type="submit" data-home-act="save">Save home page</button>' +
+          "</div>" +
+        "</div>" +
+      "</form>";
+    ed.form = $("[data-home-form]", homePanel);
+    (Array.isArray(s.hero_slides) ? s.hero_slides : []).slice(0, MAX_SLIDES).forEach(function (sl) { addSlide(sl); });
+    var shown = data.categories.filter(function (c) { return c.visible; }).slice(0, 4).map(function (c) { return c.id; });
+    var catList = $("[data-home-cats]", homePanel);
+    data.categories.forEach(function (c) {
+      var li = document.createElement("li");
+      li.className = "dlv";
+      var note = !c.visible ? "Hidden from the website" : shown.indexOf(c.id) >= 0 ? "On the home page" : "Not on the home page (only the first four are)";
+      li.innerHTML = '<div data-cat-photo></div>';
+      catList.appendChild(li);
+      ed.cats.push({ id: c.id, photo: new HomePhoto({ root: $("[data-cat-photo]", li), key: "hc-" + c.id.slice(0, 8), value: c.image, folder: "site/categories", owner: ed,
+        title: c.name, hint: note, maxW: 1600, shape: "portrait", onChange: refreshHomeState }) });
+    });
+    ed.story = new HomePhoto({ root: $('[data-home-photo="story"]', homePanel), key: "story", value: s.story_image, folder: "site/story", owner: ed,
+      title: "Our story photo", maxW: 2400, shape: "wide", onChange: refreshHomeState });
+    renumberHome();
+    ed.snapshot = JSON.stringify(collectHome());
+    refreshHomeState();
+  }
+
+  function addSlide(sl, focus) {
+    var ed = homeEd, key = uuid().slice(0, 8), ol = $("[data-slides]", homePanel);
+    sl = sl || {};
+    var li = document.createElement("li");
+    li.className = "dlv";
+    li.setAttribute("data-row", key);
+    li.innerHTML =
+      '<div class="dlv__head"><h3 class="dlv__title" data-row-title></h3>' +
+        '<div class="dlv__tools">' +
+          '<button class="mini-btn mini-btn--icon" type="button" data-row-act="up">' + icon("i-up") + "</button>" +
+          '<button class="mini-btn mini-btn--icon" type="button" data-row-act="down">' + icon("i-down") + "</button>" +
+          '<button class="mini-btn mini-btn--danger" type="button" data-row-act="remove">Remove</button>' +
+        "</div></div>" +
+      '<div data-slide-photo></div>' +
+      '<div class="grid-2">' +
+        input("sl-" + key + "-cta", "cta", "Button text", sl.cta || "", { required: true, max: 40, placeholder: "e.g. Shop now" }) +
+        input("sl-" + key + "-link", "link", "Button link", sl.link || "", { max: 300, list: "home-links", placeholder: "shop.html",
+          hint: "Pick one from the list, or paste a web address. Empty: the whole shop." }) +
+      "</div>" +
+      input("sl-" + key + "-headline", "headline", "Small headline (optional)", sl.headline || "", { max: 80, placeholder: "e.g. The linen edit",
+        hint: "Shown above the button in a small light label." });
+    ol.appendChild(li);
+    var row = { key: key, li: li };
+    row.photo = new HomePhoto({ root: $("[data-slide-photo]", li), key: "sl-" + key, value: sl.image, folder: "site/hero", owner: ed,
+      label: "slide photo", maxW: 2000, shape: "wide", onChange: refreshHomeState });
+    ed.slides.push(row);
+    if (focus) { renumberHome(); $("#sl-" + key + "-cta").focus(); }
+  }
+  /* numbers, button labels and arrows after adding, moving or removing a slide */
+  function renumberHome() {
+    var ed = homeEd;
+    if (!ed) return;
+    var n = ed.slides.length;
+    ed.slides.forEach(function (r, i) {
+      var title = "Slide " + (i + 1);
+      $("[data-row-title]", r.li).textContent = title;
+      var up = $("[data-row-act=up]", r.li), down = $("[data-row-act=down]", r.li), rm = $("[data-row-act=remove]", r.li);
+      up.setAttribute("aria-label", "Move " + title.toLowerCase() + " up"); up.disabled = i === 0;
+      down.setAttribute("aria-label", "Move " + title.toLowerCase() + " down"); down.disabled = i === n - 1;
+      rm.setAttribute("aria-label", "Remove " + title.toLowerCase());
+    });
+    var as = $("[data-home-act=add-slide]", homePanel);
+    if (as) as.disabled = n >= MAX_SLIDES;
+    var list = $("[data-slides]", homePanel);
+    if (!n) list.setAttribute("data-empty", "No slides: the home page shows one plain slide with “Shop now”.");
+    else list.removeAttribute("data-empty");
+  }
+
+  function collectHome() {
+    var ed = homeEd;
+    if (!ed || !ed.form || !ed.story) return {};
+    var val = function (li, name) { var el = $('[name="' + name + '"]', li); return el ? el.value.trim() : ""; };
+    var cats = {};
+    ed.cats.forEach(function (r) { cats[r.id] = r.photo.value(); });
+    return {
+      hero_slides: ed.slides.map(function (r) {
+        return { image: r.photo.value(), cta: val(r.li, "cta"), link: val(r.li, "link"), headline: val(r.li, "headline") };
+      }),
+      story_image: ed.story.value(),
+      story_heading: ed.form.story_heading.value.trim(),
+      story_text: ed.form.story_text.value.trim(),
+      cats: cats
+    };
+  }
+  function homeBusy() {
+    var ed = homeEd;
+    if (!ed || !ed.story) return 0;
+    var n = ed.story.busy;
+    ed.slides.forEach(function (r) { n += r.photo.busy; });
+    ed.cats.forEach(function (r) { n += r.photo.busy; });
+    return n;
+  }
+  function homeDirty() {
+    return !!homeEd && !!homeEd.story && (homeBusy() > 0 || JSON.stringify(collectHome()) !== homeEd.snapshot);
+  }
+  var homeTimer = 0;
+  function refreshHomeState() {
+    if (homeTimer) return;
+    homeTimer = requestAnimationFrame(function () {
+      homeTimer = 0;
+      var el = $("[data-home-state]", homePanel);
+      if (!homeEd || !el) return;
+      var dirty = homeDirty();
+      el.classList.toggle("is-dirty", dirty);
+      el.textContent = homeBusy() ? "Photos are still uploading…" : dirty ? "You have unsaved changes." : "All changes saved.";
+    });
+  }
+  /* after a change in the Categories tab: show it here too, unless there are unsaved changes */
+  function refreshHomeIfClean() { if (homeEd && !homeDirty()) openHome(); }
+
+  if (homePanel) {
+    homePanel.addEventListener("input", function (e) {
+      if (e.target.getAttribute("aria-invalid") === "true") clearFieldError(e.target);
+      refreshHomeState();
+    });
+    homePanel.addEventListener("change", refreshHomeState);
+    homePanel.addEventListener("submit", function (e) {
+      if (!homeEd || e.target !== homeEd.form) return;
+      e.preventDefault();
+      saveHome();
+    });
+    homePanel.addEventListener("click", async function (e) {
+      var ed = homeEd, b = e.target.closest("[data-home-act], [data-row-act]");
+      if (!ed || !b) return;
+      var act = b.getAttribute("data-home-act");
+      if (act === "add-slide") { if (ed.slides.length < MAX_SLIDES) addSlide({ link: "shop.html" }, true); refreshHomeState(); return; }
+      if (act === "cancel") {
+        if (!homeDirty()) { toast("There are no changes to undo."); return; }
+        var ok = await confirmBox({
+          title: "Undo your changes?",
+          html: "<p>The home page goes back to how it was last saved. Photos you uploaded since then are removed.</p>",
+          plain: "The home page goes back to how it was last saved.",
+          ok: "Undo changes", cancel: "Keep editing", danger: true
+        });
+        if (ok) { openHome(); toast("Changes undone."); }
+        return;
+      }
+      act = b.getAttribute("data-row-act");
+      if (!act) return;
+      var li = b.closest("[data-row]"), key = li.getAttribute("data-row"), rows = ed.slides;
+      var i = rows.findIndex(function (r) { return r.key === key; }), row = rows[i];
+      if (i < 0) return;
+      if (act === "remove") {
+        row.photo.forget();
+        rows.splice(i, 1);
+        li.remove();
+        renumberHome();
+        var next = rows[i] || rows[i - 1];
+        if (next) $("[data-row-act=remove]", next.li).focus();
+        else $("[data-home-act=add-slide]", homePanel).focus();
+        toast("Slide removed. Save to make it final, or Undo changes to get it back.");
+      } else {
+        var j = act === "up" ? i - 1 : i + 1;
+        if (j < 0 || j >= rows.length) return;
+        rows.splice(j, 0, rows.splice(i, 1)[0]);
+        li.parentNode.insertBefore(li, act === "up" ? rows[j + 1].li : rows[j - 1].li.nextSibling);
+        renumberHome();
+        var same = $("[data-row-act=" + act + "]", li);
+        (same.disabled ? $("[data-row-act=" + (act === "up" ? "down" : "up") + "]", li) : same).focus();
+      }
+      refreshHomeState();
+    });
+  }
+
+  async function saveHome() {
+    var ed = homeEd;
+    if (!ed || ed.saving) return;
+    if (homeBusy()) { toast("Wait for the photos to finish uploading, then save.", "error"); return; }
+    var f = ed.form, d = collectHome(), bad = [];
+    $$("[aria-invalid]", f).forEach(clearFieldError);
+    d.hero_slides.forEach(function (sl, i) {
+      var li = ed.slides[i].li;
+      if (!sl.cta) bad.push([$('[name="cta"]', li), "Type the button text, e.g. Shop now."]);
+      var why = badLink(sl.link);
+      if (why) bad.push([$('[name="link"]', li), why]);
+    });
+    if (bad.length) {
+      bad.forEach(function (x) { setFieldError(x[0], x[1]); });
+      bad[0][0].focus();
+      toast("Not saved yet: please fix the " + plural(bad.length, "box", "boxes") + " marked in red.", "error");
+      return;
+    }
+    var catImages = d.cats;
+    delete d.cats;
+    d.hero_slides.forEach(function (sl) { if (!sl.link) sl.link = "shop.html"; });
+    // the old home page's photo columns aren't used any more: empty them
+    LEGACY_HOME_PHOTOS.forEach(function (k) {
+      var v = ed.original[k];
+      if (Object.prototype.hasOwnProperty.call(ed.original, k) && v && typeof v === "object" && Object.keys(v).length) d[k] = {};
+    });
+    ed.saving = true;
+    var done = busyButton($("[data-home-act=save]", homePanel), "Saving…");
+    var r, err = null, beforeCats = {};
+    try {
+      r = await withSignal(sb.from("site_settings").update(d).eq("id", true).eq("updated_at", ed.original.updated_at).select("*"));
+      if (!r.error && (!r.data || !r.data.length)) {
+        r = { error: { code: "none", message: "the settings were saved somewhere else while you were editing. Copy anything you need, then reload the page" } };
+      }
+    } catch (e1) { r = { error: e1 }; }
+    if (!r.error) {
+      data.settings = r.data[0];
+      syncSettingsVersion();
+      // then the category photos that changed, one by one
+      for (var k = 0; k < ed.catOriginal.length && !err; k++) {
+        var c0 = ed.catOriginal[k], img = catImages[c0.id];
+        if (!img || JSON.stringify(img) === JSON.stringify(c0.image || {})) continue;
+        var live = findCategory(c0.id), q;
+        if (!live) continue;                                    // deleted in the meantime
+        try { q = await withSignal(sb.from("categories").update({ image: img }).eq("id", c0.id).eq("updated_at", live.updated_at).select("*")); }
+        catch (e2) { q = { error: e2 }; }
+        if (q.error || !q.data || !q.data.length) { err = q.error || { code: "none", message: "“" + c0.name + "” was changed in the Categories tab meanwhile. Reload the page and set its photo again" }; break; }
+        beforeCats[c0.id] = live.image;
+        data.categories[data.categories.indexOf(live)] = q.data[0];
+        ed.catOriginal[k] = clone(q.data[0]);
+      }
+    }
+    ed.saving = false;
+    done();
+    if (homeEd !== ed) return;
+    if (r.error) {
+      toast(r.error.code === "none" ? "Not saved: " + r.error.message + "." : friendly(r.error, "not saved"), "error");
+      return;
+    }
+    var before = ed.original;
+    ed.original = clone(data.settings);
+    var used = pathsInUse(), gone = [];
+    var addGone = function (ph) { photoFiles(ph).forEach(function (p) { if (!used.has(p) && gone.indexOf(p) < 0) gone.push(p); }); };
+    homePhotoList(before).forEach(addGone);
+    Object.keys(beforeCats).forEach(function (id) { addGone(beforeCats[id]); });
+    if (!err) {
+      ed.uploads.forEach(function (p) { if (!used.has(p) && gone.indexOf(p) < 0) gone.push(p); });
+      ed.uploads.clear();
+    }
+    removeFiles(gone);
+    if (!catEd) renderCategories();
+    if (err) {
+      toast("The slides and Our story are saved, but a category photo isn’t: " + (err.code === "none" ? err.message : friendly(err)) + ".", "error");
+      refreshHomeState();
+      return;
+    }
+    ed.snapshot = JSON.stringify(collectHome());
+    refreshHomeState();
+    toast("Home page saved. Visitors see it the next time they open the website.");
+  }
+
+  /* both editors save the same settings row, each only its own columns: after
+     one saves, the other one's "last saved" time moves on, so it can still save */
+  function syncSettingsVersion() {
+    var at = data.settings && data.settings.updated_at;
+    if (!at) return;
+    if (settingsEd && settingsEd.original) settingsEd.original.updated_at = at;
+    if (homeEd && homeEd.original) homeEd.original.updated_at = at;
   }
 
   /* ------------------------------------------------------------------
@@ -2332,10 +3417,11 @@
   }
   function isNewOrder(o) { return o.seen_at === null; }        // undefined before 04 is run: nothing is "new"
   function orderPieces(o) { return (o.items || []).reduce(function (n, it) { return n + (Number(it.qty) || 1); }, 0); }
-  function itemsText(o, sep) {
+  function itemsText(o, sep, prices) {
     return (o.items || []).map(function (it) {
       return it.name + (has(it.code) ? " [" + it.code + "]" : "") + (has(it.colour) ? ", colour " + it.colour : "") +
-        ", size " + it.size + " × " + (it.qty || 1);
+        ", size " + it.size + " × " + (it.qty || 1) +
+        (prices && typeof it.was_price === "number" && typeof it.price === "number" && it.was_price > it.price ? " (sale " + money(it.price) + ", was " + money(it.was_price) + ")" : "");
     }).join(sep || "; ");
   }
   function waNumberOf(phone) {
@@ -2425,7 +3511,7 @@
       if (orderFilter.status === "new" ? !isNewOrder(o) : orderFilter.status && o.status !== orderFilter.status) return false;
       if (orderFilter.pay && o.payment_status !== orderFilter.pay) return false;
       if (!q) return true;
-      var hay = [o.order_number, o.customer_name, o.customer_email, o.city, o.district, o.customer_phone, itemsText(o)].join(" ").toLowerCase();
+      var hay = [o.order_number, o.customer_name, o.customer_email, o.city, o.district, o.customer_phone, o.promo_code, itemsText(o)].join(" ").toLowerCase();
       if (hay.indexOf(q) >= 0) return true;
       // phone numbers typed any way: 0771234567, 077 123 4567, +94 77…
       if (qd.length >= 4) {
@@ -2479,6 +3565,7 @@
       "</div>" +
       '<div class="orow__side">' +
         '<p class="orow__total">' + (o.total == null ? "Total to be confirmed" : esc(money(o.total))) + "</p>" +
+        (has(o.promo_code) ? '<p class="orow__pay">Code ' + esc(o.promo_code) + (o.discount ? " (−" + esc(money(o.discount)) + ")" : "") + "</p>" : "") +
         '<p class="orow__pay">' + esc(PAY_METHOD[o.payment_method] || "") + "</p>" +
         '<p class="orow__chips">' + statusChip(o.status) + payChip(o.payment_status) + "</p>" +
       "</div>" +
@@ -2573,13 +3660,16 @@
                   var href = it.slug ? "/product.html?id=" + encodeURIComponent(it.slug) + (has(it.colour_id) ? "&colour=" + encodeURIComponent(it.colour_id) : "") : "";
                   return "<tr><td>" + (href ? '<a class="text-link" href="' + href + '" target="_blank" rel="noopener">' + name + "</a>" : name) + "</td>" +
                     "<td>" + esc(it.size) + "</td><td>" + esc(it.qty) + "</td>" +
-                    "<td>" + (it.price == null ? "On request" : esc(money(it.price))) + "</td>" +
+                    "<td>" + (it.price == null ? "On request" : esc(money(it.price)) +
+                      (typeof it.was_price === "number" && it.was_price > it.price ? '<span class="otable__sub">Sale, was <s>' + esc(money(it.was_price)) + "</s></span>" : "")) + "</td>" +
                     "<td>" + (it.price == null ? "—" : esc(money(it.price * (it.qty || 1)))) + "</td></tr>";
                 }).join("") +
               "</tbody></table></div>" +
               '<dl class="ototals">' +
                 "<div><dt>Subtotal</dt><dd>" + esc(o.subtotal === undefined ? "" : money(o.subtotal)) + "</dd></div>" +
-                (o.delivery_label !== undefined ? "<div><dt>Delivery" + (has(o.delivery_label) ? " (" + esc(o.delivery_label) + ")" : "") + "</dt><dd>" + (o.delivery_fee === 0 ? "Free" : esc(money(o.delivery_fee))) + "</dd></div>" : "") +
+                (o.discount ? '<div class="ototals__discount"><dt>Promo code ' + esc(o.promo_code || "") + "</dt><dd>−" + esc(money(o.discount)) + "</dd></div>" : "") +
+                (o.delivery_label !== undefined ? "<div><dt>Delivery" + (has(o.delivery_label) ? " (" + esc(o.delivery_label) + ")" : "") +
+                  (o.promo_kind === "free_delivery" ? ", promo code " + esc(o.promo_code || "") : "") + "</dt><dd>" + (o.delivery_fee === 0 ? "Free" : esc(money(o.delivery_fee))) + "</dd></div>" : "") +
                 '<div class="ototals__total"><dt>Total</dt><dd>' + esc(money(o.total)) + "</dd></div>" +
               "</dl>" +
               (o.total == null ? '<p class="field__hint">The total isn’t known yet (a piece is “price on request”, or the delivery charge is “to be confirmed”). Agree it with the customer on WhatsApp.</p>' : "") +
@@ -2746,8 +3836,10 @@
       city: o.city || "",
       district: o.district || "",
       postal_code: o.postal_code || "",
-      pieces: itemsText(o),
+      pieces: itemsText(o, "; ", true),
       subtotal: o.subtotal,
+      promo_code: o.promo_code || "",
+      discount: o.discount || 0,
       delivery: o.delivery_label || "",
       delivery_fee: o.delivery_fee,
       total: o.total,
@@ -2804,7 +3896,10 @@
       var label = b.innerHTML;
       b.disabled = true; b.textContent = "Preparing…";
       var r;
-      try { r = await (kind === "products" ? fetchProducts() : kind === "orders" ? fetchOrders() : withSignal(sb.from("site_settings").select("*"))); }
+      try {
+        r = await (kind === "products" ? fetchProducts() : kind === "orders" ? fetchOrders() : kind === "categories" ? fetchCategories()
+          : kind === "promos" ? fetchPromos() : withSignal(sb.from("site_settings").select("*")));
+      }
       catch (e) { r = { error: e }; }
       var rows = r.data || [];
       if (!r.error && kind === "orders") {
@@ -2814,11 +3909,14 @@
         else rows = rows.map(function (o) { var x = clone(o); x.admin_note = notes.map[o.id] || ""; return x; });
       }
       b.disabled = false; b.innerHTML = label;
-      if (r.error) { toast(friendly(r.error, "the backup wasn't made"), "error"); return; }
+      if (r.error) {
+        toast(kind === "promos" && noPromoTable(r.error) ? "There are no promo codes yet: run supabase/07_discounts.sql first (see README → Discounts)." : friendly(r.error, "the backup wasn't made"), "error");
+        return;
+      }
       var name = "curvana-" + kind + "-" + today() + "." + fmt;
       if (fmt === "json") download(name, JSON.stringify(rows, null, 2) + "\n", "application/json");
       else download(name, toCsv(rows), "text/csv;charset=utf-8");
-      toast("Downloaded " + name + " (" + (kind === "products" ? plural(rows.length, "product") : kind === "orders" ? plural(rows.length, "order") + ". It has customers’ personal details: keep it private" : "settings") + ").");
+      toast("Downloaded " + name + " (" + (kind === "products" ? plural(rows.length, "product") : kind === "categories" ? plural(rows.length, "category", "categories") : kind === "promos" ? plural(rows.length, "promo code") : kind === "orders" ? plural(rows.length, "order") + ". It has customers’ personal details: keep it private" : "settings") + ").");
     });
   });
 
@@ -2828,7 +3926,10 @@
   function discardEditors() {
     var jobs = [];
     if (productEd) { productEd.closed = true; jobs.push(discardUploads(productEd)); productEd = null; }
-    if (settingsEd) { settingsEd.closed = true; jobs.push(discardUploads(settingsEd)); settingsEd = null; }
+    if (settingsEd) { settingsEd.closed = true; settingsEd = null; }
+    if (homeEd) { homeEd.closed = true; jobs.push(discardUploads(homeEd)); homeEd = null; }
+    if (catEd) { catEd.closed = true; jobs.push(discardUploads(catEd)); catEd = null; }
+    promoEd = null;
     if (orderEd) { orderEd.closed = true; orderEd = null; }
     return Promise.all(jobs);
   }
@@ -2839,6 +3940,9 @@
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
       if (activeTab === "products" && productEd) { e.preventDefault(); saveProduct(); }
       else if (activeTab === "settings" && settingsEd) { e.preventDefault(); saveSettings(); }
+      else if (activeTab === "home" && homeEd) { e.preventDefault(); saveHome(); }
+      else if (activeTab === "categories" && catEd) { e.preventDefault(); saveCategory(); }
+      else if (activeTab === "discounts" && promoEd) { e.preventDefault(); savePromo(); }
       else if (activeTab === "orders" && orderEd) { e.preventDefault(); saveOrder(); }
     }
   });

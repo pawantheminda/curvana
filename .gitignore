@@ -1,3 +1,14 @@
 .claude/settings.local.json
 .wrangler/
 node_modules/
+
+# Large source artwork in design-reference/ stays on this computer only
+# (the logo PNG/SVG in images/ are made from it). The .html designs are tracked.
+design-reference/*.tif
+design-reference/*.tiff
+design-reference/*.psd
+design-reference/*.psb
+design-reference/*.ai
+design-reference/*.eps
+design-reference/*.raw
+design-reference/*.heic

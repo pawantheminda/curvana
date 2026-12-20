@@ -59,7 +59,7 @@ figure { margin: 0; }
   outline-offset: var(--space-1);
 }
 
-::selection { background: var(--color-wine); color: var(--color-cream); }
+::selection { background: var(--color-ink); color: var(--color-page); }
 
 /* ---------- Layout ---------- */
 .container {
@@ -80,7 +80,7 @@ figure { margin: 0; }
   color: var(--text-accent);
   margin-bottom: var(--space-5);
 }
-.eyebrow--on-accent { color: var(--color-rose-on-wine); }
+.eyebrow--on-accent { color: var(--color-on-ink-muted); }
 
 .section-title {
   font-size: var(--font-size-2xl);
@@ -113,8 +113,8 @@ figure { margin: 0; }
 
 /* ---------- Placeholder marker (content still to be confirmed) ---------- */
 .placeholder {
-  border-bottom: var(--border-width-hairline) dashed var(--color-rose);
+  border-bottom: var(--border-width-hairline) dashed var(--color-line);
   color: var(--text-secondary);
 }
 .placeholder--on-accent,
-.placeholder--on-inverse { color: var(--color-rose-on-wine); border-color: var(--color-rose-on-wine); }
+.placeholder--on-inverse { color: var(--color-on-ink-muted); border-color: var(--color-on-ink-muted); }

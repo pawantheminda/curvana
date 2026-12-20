@@ -2,14 +2,16 @@
 
 A simple website for Curvana & Co. Customers choose a size and tap **Add to bag**, then check out **without an account**: name, mobile number, delivery address, delivery option and how they'd like to pay. The order is saved with a number (CUR-0001 …), and WhatsApp opens with the order message already written, so you confirm it together there. Customers can still tap **Or order on WhatsApp** on any piece instead. See [Cart, checkout and orders](#cart-checkout-and-orders).
 
-**Where the shop data comes from:** the products and the site settings (WhatsApp number, delivery details, "Our story", home page photos, size guide) live in a **Supabase database**. The website reads them every time someone opens a page. You change them in the **admin dashboard** at **https://curvanaco.lk/admin**.
+**Where the shop data comes from:** the products, the categories and the site settings (WhatsApp number, delivery details, home page photos and "Our story", size guide) live in a **Supabase database**. The website reads them every time someone opens a page. You change them in the **admin dashboard** at **https://curvanaco.lk/admin**.
 
 The website's address is **https://curvanaco.lk**, hosted on **Cloudflare**. The email address is **hello@curvanaco.lk** (it arrives in curvana.co@gmail.com).
 
 Customers can save pieces to a **wishlist** with the heart on each piece. **Customer accounts** (sign in, My account, a wishlist on every device) are built but switched **off** until the website can send emails to customers. Shopping and ordering on WhatsApp never need an account.
 
 - [The admin dashboard (for the person who runs the shop)](#the-admin-dashboard)
+- [The home page and categories](#the-home-page-and-categories)
 - [Cart, checkout and orders](#cart-checkout-and-orders)
+- [Sales and promo codes](#sales-and-promo-codes)
 - [Customer accounts and wishlists](#customer-accounts-and-wishlists)
 - [Publishing the website (Cloudflare)](#publishing-the-website-cloudflare)
 - [Moving from Netlify to Cloudflare (once)](#moving-from-netlify-to-cloudflare-once)
@@ -64,7 +66,7 @@ The **Products** tab lists every product, including hidden ones, in the order cu
    - **Web address**: filled in for you from the name (and the colour, while there's only one), for example `wrap-midi-olive`. This becomes the product's link: `…/product.html?id=wrap-midi-olive`. Don't change it once the product is on the shop, or links people have shared will stop working.
 3. **2 · Colours, photos & sizes**: one box per colour. A new product starts with one.
    - **Colour name**, for example *Olive*. Required, and each colour of a product needs a different name.
-   - **Swatch**: the round dot customers tap. It's filled in from the name for common colours (black, ivory, olive, wine, navy …). To match the fabric exactly, click the coloured square and pick, or type a code like `#6B6B3A`. Empty shows a plain ring.
+   - **Swatch**: the colour customers tap. It's filled in from the name for common colours (black, ivory, olive, wine, navy …). To match the fabric exactly, click the coloured square and pick, or type a code like `#6B6B3A`. Empty shows a plain ring.
    - **Photos**: click **Choose photos** (or drag photos onto the box) and pick one or several (up to 20 per colour). Photos straight from a phone are fine. Each one is made smaller before it's uploaded (at most 1600 pixels wide, JPEG), so it uploads quickly and doesn't fill up the storage. The **first** photo is the **main photo**; use the **‹ ›** arrows to change the order. In **What's in the photo?**, write a few words, for example *"The Wrap Midi in olive, back view"*: it helps blind visitors and Google. **Delete** takes a photo out; the file is only deleted for good when you save.
    - **Sizes**: one switch per size, for this colour. Switch a size **off** when it sells out in this colour. It then shows crossed out when customers pick this colour. All sizes off shows this colour as sold out. **How many** counts stock (see [Stock counts](#stock-counts)).
    - **Add another colour** adds a box (up to 12). The **first colour is the main one**: its first photo is shown on the shop page. Use **▲ ▼** on a box to change the order, and **Remove** to take a colour out (it's only final when you save; **Cancel** puts it back).
@@ -81,9 +83,10 @@ New products go to the end of the shop.
 - **A size has sold out:** open the product and, in the colour's box under **2 · Colours, photos & sizes**, switch that size off, then save.
 - **A new colour of an existing style:** open the product, click **Add another colour**, fill in its name, photos and sizes, and save. Customers then pick the colour on the same product page.
 - **Renaming a colour** is fine: bags, wishlists and links that point to it keep working.
+- **Put a piece on sale:** under **1 · Basic info → Sale**, type the **Sale price** (lower than the price). Optionally choose a **First day** and **Last day** (Sri Lanka dates, both days included); leave them empty to start now and run until you remove it. The line under the boxes says what customers will see, for example "On sale now: Rs. 5,890 instead of Rs. 6,890 (−15%)". To end a sale, clear the sale price and save. The product list shows **Sale −15%**, **Sale from 10 Jan 2027** or **Sale ended**. (Appears after 07 is run, see [Sales and promo codes](#sales-and-promo-codes).)
 - **Hide or show a product:** use the **On the shop** switch in the list. It saves straight away.
 - **Change the shop order:** use the **▲ ▼** arrows in the list. Each click saves straight away. (The arrows are hidden while you're searching or filtering; clear the search box and the category to see them.)
-- **Duplicate:** makes a hidden copy, called "… (copy)", with the same details, colours and copies of all their photos. The copy starts with an empty product code and no stock counts. Handy for a similar style. (For the same style in another colour, use **Add another colour** instead.)
+- **Duplicate:** makes a hidden copy, called "… (copy)", with the same details, sale price, colours and copies of all their photos. The copy starts with an empty product code and no stock counts. Handy for a similar style. (For the same style in another colour, use **Add another colour** instead.)
 - **Delete:** asks you to confirm, then removes the product and its uploaded photos for good. If you might sell it again, switch **On the shop** off instead.
 
 If you try to leave a page with unsaved changes (back to the list, another website, closing the tab, signing out), the dashboard asks first.
@@ -94,14 +97,53 @@ The **Site settings** tab has:
 
 - **Customer accounts:** the on/off switch for Sign in and My account on the website. Leave it off for now: see [Customer accounts and wishlists](#customer-accounts-and-wishlists). The dashboard asks you to confirm before it's turned on or off.
 - **Contact:** the WhatsApp number (type it the usual way, for example *070 369 9555*; every WhatsApp button uses it), email address (**hello@curvanaco.lk**) and Instagram username. The email typed here replaces the one written in the pages, so keep it as hello@curvanaco.lk.
-- **Delivery & exchanges:** delivery time, delivery charge and exchange policy. They show on the home page and on every product page. While a box is empty, the home page shows a reminder in [square brackets], so please fill these in.
+- **Delivery & exchanges:** delivery time, delivery charge and exchange policy. They show under **Delivery & exchanges** on the size guide page (the footer's **Delivery** link) and on every product page.
 - **Checkout:** the delivery options customers choose from at checkout, the ways to pay, and your bank details. See [Checkout settings](#checkout-settings).
-- **Our story:** the heading, the text and an optional short quote.
-- **Home page photos:** the big photo at the top, the plus-size section photos, the delivery photo and the "Our story" photos. **Upload photo** / **Replace photo** uploads your own. The **Stock photo** switch marks temporary stock pictures. It switches off by itself when you upload your own.
-- **Instagram photos:** up to 6.
+- **Koko instalments:** off at first. When it's on, every product card shows "or 3 × LKR … with Koko" under the price (the price divided by 3). Only switch it on once Koko is set up for the shop. (Appears after 06 is run.)
 - **Size guide:** body measurements for each size, for example *Bust: 42–44*. Empty boxes show "—".
 
 Click **Save settings** at the bottom. **Undo changes** puts everything back to how it was last saved.
+
+The home page photos and "Our story" are in their own tab now: see [Site photos & home page](#site-photos--home-page).
+
+### Categories
+
+The **Categories** tab lists the categories: **Dresses, Tops, Co-ord sets, Pants, Skirts** to start with. They're used by the home page ("Shop by category"), the shop filters, the menu, the footer and the product form.
+
+- **Add category:** type the name and click **Save category**. The web address (for example `shop.html?category=co-ord-sets`) is made from it.
+- **Rename:** click **Edit** and change the name. Every product in it moves with it.
+- **Order:** the up and down arrows. The home page shows the **first four** categories that are on the website.
+- **On the website:** untick it to hide a category everywhere without deleting it.
+- **Photo:** the big photo under "Shop by category". A tall photo works best (about 4 × 5).
+- **Delete:** only possible while no product is in it. Move its products to another category first (open each product → **Category**).
+
+### Discounts (promo codes)
+
+The **Discounts** tab lists your promo codes, newest first. (Before 07 is run it says to run it.) Each line shows what the code takes off, its rules, how many orders used it (cancelled orders are counted separately and don't use up the limit), and whether it's **Working now**, **Switched off**, **Starts …**, **Expired …** or **Fully used**.
+
+- **Add promo code:**
+  - **Code:** what customers type, 3–30 letters or numbers (a dash or _ is fine, no spaces), for example WELCOME10. Customers can type it in small or capital letters; it's saved in capitals.
+  - **Discount:** **Percent off** (1–100), **Amount off (Rs.)**, or **Free delivery**. Percent and amount come off the pieces' total (after sale prices, before delivery), never more than that total.
+  - **Minimum order (Rs.):** optional. The pieces' total before delivery must be at least this.
+  - **First day / Last day:** optional, Sri Lanka dates, both days included.
+  - **Usage limit:** optional, how many orders can use it in total.
+  - **Once per mobile number:** each mobile number can use it once.
+  - **Switched on:** customers can use it. **Private note:** only admins see it, for example "Instagram giveaway".
+- **The switch** in the list turns a code on or off straight away.
+- **Edit** and **Delete** (it asks first). Orders that used a deleted code keep the code and discount. To stop a code for now, switch it off instead.
+- Customers can never see the list of codes: only admins can.
+
+### Site photos & home page
+
+The **Site photos & home page** tab has everything on the home page that isn't a product:
+
+- **Hero slides** (up to 6): the big rounded photos at the top. Each has a photo, the button text (for example *Shop dresses*), where the button goes (for example `shop.html?category=dresses`) and an optional headline. **Add a slide**, the arrows to reorder, and **Remove**. Wide photos work best (about 2000 × 1200), with the model near the middle, because phones show the centre. They change every 7 seconds, stop while someone points at them, and never move by themselves for visitors who turned animations off.
+- **Category photos:** the same photos as in the Categories tab, all in one place.
+- **Our story:** the full-width photo (wide, about 2400 × 1400), the heading and the text.
+
+Photos are made smaller before they're uploaded (two sizes: one for computers and one for phones). When you replace or remove a photo, the old file is deleted from storage after you save. Until a photo is uploaded, the home page shows a soft beige box in its place, never a stock photo.
+
+Click **Save home page** at the bottom. **Undo changes** puts everything back.
 
 If you change the WhatsApp number or the email address, tell Pawan too: the website keeps a copy of them in each page's HTML (`index.html`, `product.html`, `wishlist.html`, `bag.html`, `checkout.html`, `order.html`, `account.html`, `privacy.html`, `404.html`) for when the database can't be reached.
 
@@ -111,7 +153,9 @@ Open the **Backup** tab and click the buttons to download:
 
 - **Products (JSON)** and **Products (CSV)**: every product, including hidden ones, with all its colours (in the CSV, the `colours` column holds them as JSON text: each colour's name, swatch, photos, sizes and counts).
 - **Orders (JSON)** and **Orders (CSV)**: every order (the newest 1,000), with your private notes. These files have customers' names, phone numbers and addresses: keep them private.
-- **Settings (JSON)** and **Settings (CSV)**: the site settings.
+- **Settings (JSON)** and **Settings (CSV)**: the site settings, including the hero slides.
+- **Categories (JSON)** and **Categories (CSV)**: the categories, their order and photos.
+- **Promo codes (JSON)** and **Promo codes (CSV)**: every promo code with its rules and switch (after 07 is run). Sale prices are in the products files.
 
 The file names include the date, for example `curvana-products-2026-12-19.json`. Keep them somewhere safe, for example in Google Drive. Do it every month, and before deleting anything big.
 
@@ -130,21 +174,22 @@ To put a backup back, Pawan can import the CSV in Supabase → **Table Editor** 
 - **"The database refused this. Your account may no longer be an admin."** Sign out and in again, or ask Pawan.
 - **"Your sign-in has expired."** Sign out and sign in again.
 - **"Not saved: Not enough stock: …"** (Orders) You're confirming an order, but the stock count for one of its sizes is lower than the order needs (usually: two people ordered the last piece). Correct the count in **Products** if it's wrong, or clear it to stop counting that size, or tell the customer it has sold out and cancel the order.
+- **"Not saved: there's already a code …"** (Discounts) Codes aren't case-sensitive, so welcome10 and WELCOME10 are the same code. Choose another.
 - **"Someone else changed this order while you had it open."** Go back to the list, press **Refresh**, and open it again.
 
 ### Orders
 
-The **Orders** tab lists every order placed on the website, newest first. Orders you haven't opened yet are **New**: they have a wine line and a "New" label, and the tab shows how many there are (for example **Orders ②**). The dashboard checks for new orders every minute while it's open, and you can press **Refresh** any time.
+The **Orders** tab lists every order placed on the website, newest first. Orders you haven't opened yet are **New**: they have a dark line and a "New" label, and the tab shows how many there are (for example **Orders ②**). The dashboard checks for new orders every minute while it's open, and you can press **Refresh** any time.
 
-- **Search** by order number, name, phone number (typed any way), city, district, email or piece. **Progress** and **Payment** narrow the list down, for example "New (not opened yet)" or "Unpaid".
-- **Open** an order to see the pieces, totals, delivery option, how they want to pay, and the customer's name, mobile, email, address and note.
+- **Search** by order number, name, phone number (typed any way), city, district, email, piece or promo code. **Progress** and **Payment** narrow the list down, for example "New (not opened yet)" or "Unpaid".
+- **Open** an order to see the pieces (with "Sale, was Rs. …" for pieces bought on sale), totals (with the promo code and its discount), delivery option, how they want to pay, and the customer's name, mobile, email, address and note. The list shows the code under the total.
 - **Message on WhatsApp** opens a chat with the customer, starting "Hello Nimali, this is Curvana & Co about your order CUR-0007 …". **Customer's page** opens the page the customer sees.
 - **Progress:** Requested → Confirmed → Shipped → Delivered, or Cancelled. Customers see it (as "Received", "Confirmed", "On its way", "Delivered", "Cancelled") on their order page and in My orders. Cancelling asks you first.
 - **Payment:** Unpaid, Paid or Refunded. The date it was marked paid is kept.
 - **Message to the customer:** optional, shown on their order page, for example "Sent with Domex, tracking 123456".
 - **Private note:** only admins ever see it.
 - Click **Save**.
-- **Export CSV** downloads the orders in the list (as searched and filtered) for Excel or Google Sheets, with your private notes.
+- **Export CSV** downloads the orders in the list (as searched and filtered) for Excel or Google Sheets, with your private notes and the `promo_code` and `discount` columns.
 
 **A normal order:** it arrives as **Requested** and the customer sends you the WhatsApp message. Check the pieces, agree the delivery charge and total if they say "to be confirmed", then set **Confirmed**. Mark **Paid** when the money is in (bank transfer: when they've sent the slip; cash on delivery: when the courier pays you). Set **Shipped** when it goes out, and **Delivered** when it arrives.
 
@@ -159,7 +204,7 @@ The **Orders** tab lists every order placed on the website, newest first. Orders
 - **Product page:** round swatches under the price, with "Colour: Olive" above them. Tapping a colour shows its photos and its sizes (sizes sold out in that colour are crossed out and can't be picked), and the address changes to `…&colour=olive`, so a shared link opens on that colour. A colour sold out in every size is crossed through but can still be opened, to ask about a restock. With only one colour there are no swatches, just "Colour: Black". The swatches work with the keyboard (Tab, then the arrow keys) and screen readers say each colour's name.
 - **Quantity:** a **− 1 +** control next to **Add to bag** (1–10, or fewer when a stock count is lower). Quantities can still be changed in the bag.
 - **Size & fit** and **Details & care** open and close under the buttons: fit, the size the model wears, the model's height, the measurements, the product code, fabric and wash & care. Anything left empty in the dashboard isn't shown.
-- **Shop:** pieces in more than one colour show small colour dots under the name.
+- **Product cards** (home page, shop, "You may also like"): small square swatches in each piece's real colours under the price.
 - **Bag, checkout, order page, My orders, WhatsApp messages, the dashboard's Orders and its CSV** all show the colour with the size, and the product code when there is one. The heart remembers the colour that was showing, and the wishlist opens the piece on that colour.
 
 ### Switching it on: run 05_colour_variants.sql
@@ -170,16 +215,47 @@ To check it again later, run just the last `select` of the file.
 
 - Every existing product becomes **one colour**, made from its colour, photos, sizes and stock counts. Nothing changes on the shop until you add a second colour.
 - Bags, wishlists and orders made before keep working: they count as the product's first colour.
-- **If you ever run `04_cart_checkout_orders.sql` again, run `05_colour_variants.sql` straight after it.** 04 would otherwise put back its older order functions, which don't know about colours.
+- **If you ever run `04_cart_checkout_orders.sql` again, run `05_colour_variants.sql` straight after it** (and then `07_discounts.sql`). 04 would otherwise put back its older order functions, which don't know about colours.
 - Before 05 is run, the website and dashboard keep working as before (one colour per product, no product code or fit).
 
 *How the colour is kept safe.* The website only sends which piece, colour, size and quantity. `place_order` checks on the server that the colour exists, that the size is in stock in that colour (and that its stock count, if there is one, is enough), and takes the price from the database. Stock counts are per colour and size: confirming an order takes pieces off that colour's count.
 
 ---
 
+## The home page and categories
+
+*What customers see, from the top.* The design is `design-reference/homepage-final.html` (only for reference: it's never published).
+
+- **Header (every page):** the menu and search on the left, the logo in the middle (`images/curvana-logo.svg`, with `curvana-logo.png` as a fallback; it links home), and account, wishlist and bag on the right. The menu opens a drawer with Home, Shop, the categories, About, Contact, Size guide and **Order on WhatsApp**.
+- **Hero slider:** rounded full-width photos with arrows, dots and swipe (see [Site photos & home page](#site-photos--home-page)).
+- **Just landed:** the newest pieces from the database, newest first. Pieces sold out in every colour are left out. **View all** opens the shop.
+- **Product cards:** the name in capitals, "LKR 6,890", square colour swatches and, when switched on, the Koko line. All prices on the website are written "LKR …".
+- **Shop by category:** the first four categories as big photos, 2 × 2 (one column on phones).
+- **Our story:** a full-width photo with a soft dark layer and white writing. The writing fades in and the photo moves slightly as you scroll, except for visitors who turned animations off: for them everything is simply there.
+- **"Your next favourite piece is one message away."** with the WhatsApp button (the number from Site settings) and hello@curvanaco.lk.
+- **Footer:** Shop (the categories), Help (Size guide, Delivery, Privacy) and Contact.
+
+Other pages: `shop.html` (every piece, with category filters and search) and `size-guide.html` (the size chart, and delivery & exchanges).
+
+**Look.** Off-white page (#F7F4EF), soft beige cards, near-black text and buttons (#141414). The font is Helvetica Neue (Helvetica or Arial where it's missing), so no font files are downloaded. Every colour and size is in `css/tokens.css`.
+
+### Switching it on: run 06_homepage.sql
+
+*For Pawan, once, after 05.* Supabase → **SQL Editor** → **New query** → paste all of `supabase/06_homepage.sql` → **Run**. The check at the bottom should show **one row, every yes/no column `true`** (`categories` lists the names in order). It's safe to run again.
+
+- Creates the `categories` table (Dresses, Tops, Co-ord sets, Pants, Skirts) and links every product's category to it, so a category with products can't be deleted and a rename moves its products too.
+- **Moves products from the old categories:** Shirts → **Tops**, Co-ords → **Co-ord sets**. The column `moved_on_this_run` lists what it moved (empty on a second run).
+- Adds the hero slides (three to start: *Shop now*, *Shop dresses*, *Shop co-ords*, without photos) and the Koko switch (off).
+- Removes the old Pexels stock photos from the settings.
+- Everyone can read categories; only admins can change them.
+
+Before 06 is run, the website still works: the categories come from the products, the hero shows one "Shop now" slide, and the dashboard's Categories tab says to run 06.
+
+---
+
 ## Cart, checkout and orders
 
-*How it works for customers.* They choose a colour, a size and how many, and tap **Add to bag** ("Added to your bag · View bag"). The bag icon in the header shows how many pieces are in it. In the bag they change quantities (up to 10 of a piece in one colour and size), remove pieces, and see the subtotal. Pieces that have sold out or been taken off the shop are marked, and checkout waits until they're removed. **Checkout** asks for their name, a Sri Lankan mobile number, an optional email, their address, city, district and optional postal code and notes, then a delivery option and a way to pay. **Place order via WhatsApp** saves the order and opens the order page: the order number, a big **Send order on WhatsApp** button (the message is written: number, pieces with their colours and sizes, totals, delivery, payment, name and city), and what happens next. With bank transfer, the page shows your bank details and asks them to use the order number as the reference. The message has a link to each piece's page under its line, and ends with **View in admin**: a link that opens the order in the dashboard (only for signed-in admins; anyone else gets the sign-in page).
+*How it works for customers.* They choose a colour, a size and how many, and tap **Add to bag** ("Added to your bag · View bag"). The bag icon in the header shows how many pieces are in it. In the bag they change quantities (up to 10 of a piece in one colour and size), remove pieces, and see the subtotal. Pieces that have sold out or been taken off the shop are marked, and checkout waits until they're removed. **Checkout** asks for their name, a Sri Lankan mobile number, an optional email, their address, city, district and optional postal code and notes, then a delivery option and a way to pay. **Place order via WhatsApp** saves the order and opens the order page: the order number, a big **Send order on WhatsApp** button (the message is written: number, pieces with their colours and sizes, totals, delivery, payment, name and city), and what happens next. With bank transfer, the page shows your bank details and asks them to use the order number as the reference. The message has a link to each piece's page under its line (`https://curvanaco.lk/product?id=…&colour=…`). It starts with the order number: type it in the **Orders** search box in the dashboard to find the order. (The message has no admin link, because customers see the message too. `…/admin/?order=CUR-0007` still opens an order directly if you type it.)
 
 Customers don't need an account. Signed-in customers (when customer accounts are on) get their name, phone, email and address filled in, their bag is kept on every device, and they see their orders and progress in **My account → My orders**. Guests get a private link to their order page instead (it stops working after 90 days, and never shows their phone number, email or street address).
 
@@ -215,7 +291,7 @@ Optional. In **Products → Edit → Colours, photos & sizes**, each size of eac
 
 ### How orders are kept safe
 
-- **The browser never decides a price.** It sends only which pieces, sizes and quantities, the customer's details, and the chosen delivery option and way to pay. The database function `place_order` (security definer) checks each piece is on the shop, the size is sold and in stock, and the quantity is 1–10. It then takes the names, colours and prices from the `products` table, works out the subtotal, the delivery charge (from your Checkout settings, including "free over" and districts) and the total, and saves the order. Pieces with "Price on request" make the total "to be confirmed".
+- **The browser never decides a price.** It sends only which pieces, sizes and quantities, the customer's details, and the chosen delivery option and way to pay. The database function `place_order` (security definer) checks each piece is on the shop, the size is sold and in stock, and the quantity is 1–10. It then takes the names, colours and prices from the `products` table (the sale price while a sale is on, by the database's own date), checks the promo code if there is one and works out its discount, works out the subtotal, the delivery charge (from your Checkout settings, including "free over" and districts) and the total, and saves the order. Pieces with "Price on request" make the total "to be confirmed".
 - **Guests can only order through that function.** Nobody can add, change or read orders directly from the website, and the function returns only that order's own summary. The order page link uses a long random code (not the order number), and `get_order_receipt` never returns a phone number, email or street address.
 - **No double orders:** each checkout attempt has its own code. If the connection drops and the customer taps again, they get the same order back, not a second one.
 - **Spam protection:**
@@ -224,6 +300,34 @@ Optional. In **Products → Edit → Colours, photos & sizes**, each size of eac
   - The internet (IP) address is never stored: only a scrambled code mixed with a random secret that only the database knows, deleted after 2 days.
 - **Cloudflare Turnstile** (a "are you human?" check): not needed yet. The limits above stop casual abuse, every order is checked by a person on WhatsApp before anything is sent, and Turnstile adds a step that can confuse customers in Instagram's and Facebook's in-app browsers. If fake orders ever become a nuisance, add it: it needs a free Cloudflare account and a small Supabase **Edge Function** that checks the Turnstile answer with Cloudflare's secret key before calling `place_order` (the secret key must never be in the website's files).
 - **Card payments later (PayHere):** orders already have `payment_method` (which can be `card`), `payment_status` (unpaid / paid / refunded), `paid_at`, `currency` and a separate `order_payments` table for the payment company's records. Adding PayHere means: a "Pay by card" choice, a Supabase Edge Function that creates the payment with PayHere's merchant secret (kept in Supabase secrets, never in website files), and a second Edge Function for PayHere's "notify" message that checks its signature, adds a row to `order_payments` and marks the order paid. Customers' browsers are never trusted to say an order is paid.
+
+---
+
+## Sales and promo codes
+
+*What customers see.*
+
+- **Sale prices:** while a piece's sale is on, its card shows a small **SALE** label on the photo and the price as ~~LKR 6,890~~ LKR 5,890 **−15%**. The product page, the wishlist, the bag, checkout, the order page and the WhatsApp messages show the same (the order message says "LKR 5,890 (sale, was LKR 6,890, −15%)"). The Koko line uses the sale price. Before the first day and after the last day, the normal price shows and there's no SALE label.
+- **Sale filter:** the shop has a **Sale** filter (`shop.html?sale=1`) whenever something is on sale. If someone opens that link when nothing is, it says so and points them to WhatsApp.
+- **Promo code at checkout:** a **5 Promo code (optional)** box. **Apply** (or Enter) checks the code and shows, for example, "**WELCOME10** applied: 10% off (−LKR 1,102)" with a **Remove** link, and a "Promo code WELCOME10 −LKR 1,102" line in the totals, all before the order is placed. A free-delivery code makes delivery **Free**, with "promo code …" under it. A wrong code gets a clear message: "We don't recognise that code…", "This code expired on …", "This code starts on …", "This code needs an order of at least LKR …", "Sorry, this code has been fully used", "This code has already been used with this mobile number". If the bag changes so the code no longer fits (for example the total drops below the minimum), it's removed with a message. A code typed but not applied is applied first, so the customer always sees the total before ordering.
+- **The order page and the WhatsApp message** show the code and the discount ("Promo code WELCOME10: −LKR 1,102").
+- A code can't be used while the bag has a piece with "price on request" (except a free-delivery code with no minimum), because the discount can't be worked out.
+
+### Switching it on: run 07_discounts.sql
+
+*For Pawan, once, after 06.* Supabase → **SQL Editor** → **New query** → paste all of `supabase/07_discounts.sql` → **Run**. The check at the bottom should show **one row, every yes/no column `true`** (`sri_lanka_today` shows today's date in Sri Lanka): `sale_columns_added`, `promo_codes_ready`, `order_discount_columns_added`, `row_security_on`, `visitors_cant_read_codes`, `only_admins_see_codes`, `attempts_private`, `code_rules_private`, `guests_can_check_a_code`, `one_place_order`, `place_order_prices_sales_and_codes`, `guests_can_order`, `order_page_shows_discount`, `guests_cant_read_orders`. It's safe to run again: it never deletes products, codes or orders. Then reload the dashboard.
+
+- **If you ever run `04_cart_checkout_orders.sql` or `05_colour_variants.sql` again, run `07_discounts.sql` straight after** (after 04, run 05 then 07). They would otherwise put back an older `place_order` that knows nothing about sales or codes.
+- Before 07 is run, the website and dashboard work as before: no sale boxes, no Discounts list, no promo code box at checkout.
+
+### How discounts are kept safe
+
+- **The database decides every price and discount.** Checkout sends only the code the customer typed. `place_order` uses the sale price only if the sale is on by the database's own Sri Lanka date, checks the code again (switched on, dates, minimum, usage limit, once per mobile number), works out the discount itself and saves it with the order. Changing prices or discounts in the browser does nothing. If the code stopped working between **Apply** and **Place order** (for example the last use was just taken), the order isn't placed and the customer sees why.
+- **Visitors can't read the codes.** The `promo_codes` table is admin-only. The checkout's **Apply** button asks `check_promo` "is this one code good for my bag?", which answers yes with the discount, or no with a message, and never lists codes.
+- **Guessing is limited:** after 10 wrong codes from one internet connection in 10 minutes, it stops answering for a while ("Too many codes tried. Please wait 10 minutes…"). As with orders, only a scrambled code of the internet address is kept, and deleted after a day.
+- **Usage limits count orders that aren't cancelled.** Cancelling an order gives its use back.
+
+---
 
 ## Customer accounts and wishlists
 
@@ -412,10 +516,11 @@ The old admin panel (Decap CMS) has been removed from the code. These settings b
 
 | On the website | Comes from |
 |---|---|
-| Products: shop tabs, categories, featured carousel, product pages, "You may also like" | Supabase table `products`, only rows with `published` ticked, in `position` order (1 first, empty last, then by name) |
-| WhatsApp number, email, Instagram, delivery charge and time, exchange policy, "Our story", home page photos, Instagram photos, size guide | Supabase table `site_settings` (its one row) |
-| Photos uploaded in the dashboard | Supabase Storage, bucket `product-photos` (`products/<product id>/…` and `site/…`) |
-| The starter photos | Files in `images/` on this website, for example `/images/stock/hero-main.jpg` |
+| Products: Just landed, the shop, product pages, "You may also like" | Supabase table `products`, only rows with `published` ticked, in `position` order (1 first, empty last, then by name) |
+| WhatsApp number, email, Instagram, delivery charge and time, exchange policy, hero slides, "Our story", Koko switch, size guide | Supabase table `site_settings` (its one row) |
+| Categories: names, order, shown or hidden, photos | Supabase table `categories` (after 06) |
+| Photos uploaded in the dashboard | Supabase Storage, bucket `product-photos` (`products/<product id>/…`, `site/hero/…`, `site/story/…`, `site/categories/…`) |
+| The logo | `images/curvana-logo.svg` (and `curvana-logo.png`) on this website, made from `design-reference/curvana-logo-original.tif` |
 
 How it works:
 
@@ -441,8 +546,10 @@ How it works:
 4. Then `supabase/03_customer_accounts.sql` (customer accounts: the on/off switch and "delete my account").
 5. Then `supabase/04_cart_checkout_orders.sql` (cart, checkout and orders). Its check at the bottom should be all `true`.
 6. Then `supabase/05_colour_variants.sql` (colours, product code and fit). Its check at the bottom should be all `true`. If 04 is ever run again, run 05 again after it.
+7. Then `supabase/06_homepage.sql` (categories, hero slides, Koko). Its check at the bottom should be all `true`.
+8. Then `supabase/07_discounts.sql` (sale prices and promo codes). Its check at the bottom should be all `true`. If 04 or 05 is ever run again, run 07 again after it.
 
-All four files are safe to run again. They don't delete anything, and the seed never overwrites rows that already exist.
+All these files are safe to run again. They don't delete anything, and the seed never overwrites rows that already exist.
 
 ### 2. Make someone an admin
 
@@ -514,6 +621,8 @@ Every row must say `rowsecurity = true`: `admins`, `cart_items`, `order_admin_no
 | `order_attempts`, `order_attempt_secret` (anti-spam) | none | none | none (only `place_order()` uses them) |
 | `order_admin_notes` (private notes) | none | none, not even on their own orders | read, add, edit, delete |
 | `admins` | none | none | read |
+| `promo_codes` | none (check one code through `check_promo()`; never list them) | the same | read, add, edit, delete |
+| `promo_attempts` (wrong-code counter) | none | none | none (only `check_promo()` uses it) |
 | Storage `product-photos` | view photos by link | view photos by link | list, upload, replace, delete (images only, 5 MB each) |
 
 The admin dashboard relies on these rules. It never has more power than the signed-in person: a non-admin who signs in gets "You don't have access", and even if they bypassed the page with their own code, the database would refuse every change. The dashboard also checks that each save really changed a row, and only saves a product or the settings if nobody else changed them since they were opened.
@@ -535,7 +644,7 @@ In `index.html`, `product.html`, `wishlist.html`, `account.html`, `privacy.html`
 
 | File | What it is |
 |---|---|
-| `admin/index.html`, `admin/admin.js`, `admin/admin.css` | The admin dashboard at `/admin` (sign in, products and stock counts, photos, site settings and checkout settings, orders, backup) |
+| `admin/index.html`, `admin/admin.js`, `admin/admin.css` | The admin dashboard at `/admin` (sign in, products and stock counts, sale prices, photos, categories, promo codes, site photos & home page, site settings and checkout settings, orders, backup) |
 | `bag.html` | The bag |
 | `checkout.html` | Checkout (no account needed) |
 | `order.html` | The order page customers get after ordering: `order.html?t=<private code>` |
@@ -545,28 +654,29 @@ In `index.html`, `product.html`, `wishlist.html`, `account.html`, `privacy.html`
 | `privacy.html` | Privacy policy, with the **[To confirm: …]** gaps to fill in |
 | `js/account.js` | The wishlist (browser or account), Sign in and the name menu in the header, and everything on `account.html` |
 | `js/supabase-config.js` | Supabase project address and **publishable** key, used by the shop and the dashboard |
-| `supabase/01_schema.sql`, `supabase/02_seed.sql`, `supabase/03_customer_accounts.sql`, `supabase/04_cart_checkout_orders.sql`, `supabase/05_colour_variants.sql` | The database tables, security rules and starting data, then the customer accounts switch and "delete my account", the cart, checkout and orders, and the colours (see "Supabase setup") |
-| `index.html` | Home page: hero, shop by category, featured carousel, plus-size, the shop (tabs), why us, how to order, delivery, questions + size guide, our story, Instagram, final WhatsApp section |
+| `supabase/01_schema.sql`, `supabase/02_seed.sql`, `supabase/03_customer_accounts.sql`, `supabase/04_cart_checkout_orders.sql`, `supabase/05_colour_variants.sql`, `supabase/06_homepage.sql`, `supabase/07_discounts.sql` | The database tables, security rules and starting data, then the customer accounts switch and "delete my account", the cart, checkout and orders, the colours, the categories and home page, and sale prices and promo codes (see "Supabase setup") |
+| `index.html` | Home page: hero slider, Just landed, shop by category, our story, the WhatsApp and email section |
+| `shop.html` | Every piece, with category filters and search (`shop.html?category=dresses`, `?new=1`, `?sale=1`, `?q=…`) |
+| `size-guide.html` | The size chart, and delivery & exchanges |
 | `product.html` | The product page. One page shows any product, using the link `product.html?id=...` |
-| `app.js` | Shop code: loads the products and settings from Supabase, then builds the categories, carousel, shop tabs and product pages. Also shows the loading shapes and the "Connection problem" message |
+| `app.js` | Shop code: loads the products and settings from Supabase, then builds the home page, the shop, the menu and footer categories and the product pages. Also shows the loading shapes and the "Connection problem" message |
 | `css/` | Design: `tokens.css` (colours, type, spacing), `base.css`, `components.css`, `home.css`, `product.css`, `pages.css` (account, wishlist, privacy), `shop.css` (bag, checkout, order page, My orders). The dashboard uses the same files |
-| `assets/fonts/` | Questrial font and its licence (`OFL.txt`, keep it with the font) |
-| `images/` | Starter photos. See `images/PHOTO-NAMES.txt` |
-| `images/stock/` | Pexels stock photos used only as home page mood pictures, with `CREDITS.md` |
+| `design-reference/` | The approved home page design and the original logo file. For reference only: never published (see `.assetsignore`). The original logo file and other big artwork files (`.tif`, `.psd`, `.ai` and similar) are also kept out of git (see `.gitignore`), so keep your own copy of them |
+| `images/` | The logo: `curvana-logo.svg` (used on every page) and `curvana-logo.png` (1200 px wide, used if the SVG can't load). See `images/PHOTO-NAMES.txt` |
 | `wrangler.jsonc` | Cloudflare settings: publish the top folder, addresses without `.html`, show `404.html` for unknown addresses |
 | `.assetsignore` | Files Cloudflare must **not** publish (database files, notes, settings). Everything else is public |
 | `404.html` | "Page not found". Every link in it starts with `/`, because it can appear at any address |
 | `robots.txt`, `sitemap.xml` | For search engines |
 | `netlify.toml` | Netlify settings, only for the old address `curvanaco.netlify.app`: no build step, and (once switched on) the redirect to curvanaco.lk |
 | `_headers` | Headers (Cloudflare, and Netlify until the move): keep `/admin`, `account.html`, `wishlist.html`, `bag.html`, `checkout.html` and `order.html` out of Google; don't allow `/admin`, `account.html`, `checkout.html` or `order.html` inside other websites' frames; never send the order page's private link on to other websites |
-| `favicon.svg`, `favicon-32.png`, `apple-touch-icon.png` | The "C" icon in the browser tab |
+| `favicon.svg`, `favicon-32.png`, `apple-touch-icon.png` | The black "C&" icon in the browser tab and on phone home screens, made from the logo's own letters |
 | `og-image.png` | Picture shown when the link is shared on WhatsApp or Instagram |
 
-**Design system.** `css/tokens.css` holds every colour, font size, space and motion value. The other stylesheets only use those tokens. The font is Century Gothic where the visitor has it, otherwise Questrial. The header and footer are the same on every page (`index.html`, `product.html`, `wishlist.html`, `account.html`, `privacy.html`): if you change one, change them all.
+**Design system.** `css/tokens.css` holds every colour, font size, space and motion value. The other stylesheets only use those tokens. The font is Helvetica Neue (Helvetica or Arial where it's missing); there are no font files. There is no wine colour any more: near-black (#141414) on off-white (#F7F4EF). The header, menu drawer and footer are the same on every page: if you change one, change them all.
 
 ## Website address
 
-The site address is `https://curvanaco.lk` (`www.curvanaco.lk` is sent on to it, and so is the old `curvanaco.netlify.app` once [step 6](#moving-from-netlify-to-cloudflare-once) is done). It appears in `js/supabase-config.js` (`siteUrl`: the product and admin links in WhatsApp order messages use it), in `index.html` and `product.html` (link preview), `privacy.html` (canonical), `robots.txt` and `sitemap.xml`, in Cloudflare (**Custom domains**, the www **Redirect Rule**), and in Supabase under **Authentication → URL Configuration**. If it ever changes, change it in all those places. If you skip this, links shared on WhatsApp or Instagram won't show the preview picture, and password reset links won't work.
+The site address is `https://curvanaco.lk` (`www.curvanaco.lk` is sent on to it, and so is the old `curvanaco.netlify.app` once [step 6](#moving-from-netlify-to-cloudflare-once) is done). It appears in `js/supabase-config.js` (`siteUrl`: the product and admin links in WhatsApp order messages use it), in `index.html`, `shop.html`, `size-guide.html` and `product.html` (link preview and canonical), `privacy.html` (canonical), `robots.txt` and `sitemap.xml`, in Cloudflare (**Custom domains**, the www **Redirect Rule**), and in Supabase under **Authentication → URL Configuration**. If it ever changes, change it in all those places. If you skip this, links shared on WhatsApp or Instagram won't show the preview picture, and password reset links won't work.
 
 The email address is `hello@curvanaco.lk`. Cloudflare **Email Routing** passes its emails on to curvana.co@gmail.com (curvanaco.lk → **Email → Email Routing**). Its MX and TXT records in Cloudflare DNS must stay as they are. It's written in the footer of every page, `index.html` (contact section), `privacy.html` and `js/account.js`, and in the dashboard's **Site settings → Contact**.
 

@@ -2,72 +2,102 @@
    Curvana & Co. — Design tokens
    Every colour, type size, space, radius and motion value
    used on the site lives here. Other files reference these
-   custom properties only.
+   custom properties only: change a colour here and the whole
+   site (shop and admin dashboard) follows.
+
+   The look: off-white page, warm stone panels, black text and
+   buttons. No other accent colour. Helvetica Neue throughout.
    ========================================================= */
 
-@font-face {
-  font-family: "Questrial";
-  font-style: normal;
-  font-weight: 400;
-  font-display: swap;
-  src: url("../assets/fonts/questrial-regular.woff2") format("woff2");
-}
-
 :root {
-  /* ---------- Brand palette ---------- */
-  --color-wine: #5B1A2E;        /* deep wine — the one accent */
-  --color-rose: #C98B7B;        /* dusty rose — quiet secondary, non-text use */
-  --color-cream: #FAF5F0;       /* warm cream — the page */
-  --color-ink: #2B2326;         /* soft black — text */
+  /* ---------- Palette ---------- */
+  --color-page: #F7F4EF;         /* off-white: the page */
+  --color-panel: #EFEBE4;        /* panels, footer, contact box */
+  --color-card: #ECE8E1;         /* product photo boxes */
+  --color-stone: #E6E1D9;        /* hero and category photo boxes */
+  --color-stone-2: #DFDAD1;      /* a second photo-box tint, so neighbours differ */
+  --color-ink: #141414;          /* text, primary buttons, the small black squares */
+  --color-ink-muted: #5A5650;    /* secondary text: 6.5:1 on the page, 6:1 on panels */
+  --color-white: #FFFFFF;        /* round arrow buttons, text on photos */
+  --color-line: #D8D3CA;         /* borders and dividers */
+  --color-line-light: #E4E0D8;   /* the header's bottom line */
+  --color-line-button: #D3CEC5;  /* round arrow buttons */
+  --color-photo-dark: #8C847A;   /* behind white text until the Our story photo is uploaded */
 
-  /* Derived from brand palette (tints only, no new hues) */
-  --color-cream-deep: #F2EAE2;  /* cream, one step darker, for alternating surfaces */
-  --color-ink-muted: #5E5357;   /* soft black at reduced strength; 6.8:1 on cream */
-  --color-line: #DDD2CA;        /* hairline dividers on cream */
-  --color-line-strong: #2B2326;
-  --color-line-on-wine: rgba(250, 245, 240, 0.28);
-  --color-rose-on-wine: #E3B4A7; /* rose lifted for legibility on wine (7:1) */
+  /* On black (buttons, the menu drawer's call to action, the admin badge) */
+  --color-on-ink: #F7F4EF;
+  --color-on-ink-muted: #CFCAC2;  /* 11:1 on black */
+  --color-line-on-ink: #3A3835;
+
+  /* Messages: errors and success must stand out without an accent colour */
+  --color-error: #A4271C;         /* 6.4:1 on the page */
+  --color-error-soft: #FBF1EE;    /* a box with a mistake in it */
+  --color-success: #2E5B39;       /* 7.4:1 on the page */
+
+  /* See-through layers */
+  --color-backdrop: rgba(20, 20, 20, 0.45);        /* behind the menu drawer and dialogs */
+  --color-overlay-photo: rgba(20, 20, 20, 0.32);   /* over the Our story photo, under white text */
+  --color-veil: rgba(247, 244, 239, 0.88);         /* off-white veil over something busy */
+  --color-veil-white: rgba(255, 255, 255, 0.55);
+  --color-dot-on-photo: rgba(247, 244, 239, 0.6);  /* slider dots that aren't the current one */
+  --color-swatch-ring: rgba(20, 20, 20, 0.22);     /* thin ring that keeps pale colour swatches visible */
 
   /* ---------- Semantic roles ---------- */
-  --surface-page: var(--color-cream);
-  --surface-alt: var(--color-cream-deep);
-  --surface-accent: var(--color-wine);
+  --surface-page: var(--color-page);
+  --surface-alt: var(--color-panel);
+  --surface-card: var(--color-white);
+  --surface-accent: var(--color-ink);
   --surface-inverse: var(--color-ink);
 
   --text-primary: var(--color-ink);
   --text-secondary: var(--color-ink-muted);
-  --text-accent: var(--color-wine);
-  --text-inverse: var(--color-cream);
+  --text-accent: var(--color-ink);
+  --text-inverse: var(--color-on-ink);
+  --text-error: var(--color-error);
+  --text-success: var(--color-success);
 
   --border-subtle: var(--color-line);
-  --border-strong: var(--color-line-strong);
-  --focus-ring: var(--color-wine);
+  --border-soft: var(--color-line-button);
+  --border-strong: var(--color-ink);
+  --focus-ring: var(--color-ink);
+  --focus-ring-on-ink: var(--color-on-ink);
 
   /* ---------- Typography ---------- */
-  --font-family-base: "Century Gothic", "CenturyGothic", "Questrial", sans-serif;
+  --font-family-base: "Helvetica Neue", Helvetica, Arial, sans-serif;
 
   --font-weight-regular: 400;
-  --font-weight-bold: 700;
+  --font-weight-medium: 500;     /* navigation, top bar, small links, labels */
+  --font-weight-bold: 600;
 
-  /* Fluid type scale — strong hierarchy */
-  --font-size-2xs: 0.75rem;                                   /* 12px  eyebrow / labels */
-  --font-size-xs: 0.8125rem;                                  /* 13px */
-  --font-size-sm: 0.9375rem;                                  /* 15px */
-  --font-size-md: 1.0625rem;                                  /* 17px  body */
-  --font-size-lg: clamp(1.1875rem, 1.1rem + 0.4vw, 1.375rem); /* lead */
-  --font-size-xl: clamp(1.5rem, 1.3rem + 0.9vw, 2rem);
-  --font-size-2xl: clamp(2rem, 1.6rem + 1.8vw, 3rem);         /* section titles */
-  --font-size-3xl: clamp(2.5rem, 1.8rem + 3.2vw, 4.5rem);
-  --font-size-display: clamp(3rem, 1.6rem + 6.4vw, 7.5rem);   /* hero / final CTA */
+  /* Fluid type scale */
+  --font-size-2xs: 0.75rem;                                   /* 12px  labels */
+  --font-size-xs: 0.8125rem;                                  /* 13px  small links */
+  --font-size-sm: 0.875rem;                                   /* 14px  product names, buttons */
+  --font-size-md: 0.9375rem;                                  /* 15px  body */
+  --font-size-lg: clamp(1.0625rem, 1rem + 0.3vw, 1.125rem);   /* 17 → 18 lead */
+  --font-size-xl: clamp(1.375rem, 1.2rem + 0.8vw, 1.75rem);
+  --font-size-2xl: clamp(1.75rem, 1.4rem + 1.4vw, 2.5rem);    /* page titles */
+  --font-size-3xl: clamp(2rem, 1.5rem + 2.2vw, 3.25rem);
+  --font-size-display: clamp(2.25rem, 1.4rem + 3.4vw, 4rem);
+  --font-size-button: 0.875rem;                               /* 14px */
 
-  --line-height-tight: 1.02;
-  --line-height-snug: 1.18;
-  --line-height-base: 1.65;
+  /* Home page headings (the approved design, on a 1440 screen) */
+  --font-size-h-section: clamp(1.625rem, 1.3rem + 1.3vw, 2.125rem);  /* 26 → 34  JUST LANDED */
+  --font-size-h-story: clamp(2rem, 1.3rem + 2.8vw, 3.25rem);         /* 32 → 52  Our story */
+  --font-size-h-box: clamp(1.625rem, 1.05rem + 2.3vw, 2.75rem);      /* 26 → 44  one message away */
 
-  --letter-spacing-tight: -0.02em;
+  --line-height-tight: 1.05;
+  --line-height-snug: 1.15;
+  --line-height-base: 1.6;
+
+  --letter-spacing-tight: -0.01em;
   --letter-spacing-normal: 0;
-  --letter-spacing-wide: 0.08em;
-  --letter-spacing-wider: 0.18em;
+  --letter-spacing-name: 0.06em;     /* product names in capitals */
+  --letter-spacing-wide: 0.1em;
+  --letter-spacing-button: 0.14em;
+  --letter-spacing-wider: 0.2em;
+  --letter-spacing-heading: 0.06em;  /* JUST LANDED, SHOP BY CATEGORY: 2.1px at 34px */
+  --letter-spacing-title: 0.04em;    /* Our story and the contact box */
 
   /* ---------- Spacing (8px base) ---------- */
   --space-1: 0.25rem;  /* 4 */
@@ -82,20 +112,34 @@
   --space-10: 8rem;    /* 128 */
   --space-11: 11rem;   /* 176 */
 
-  /* Section rhythm — extreme whitespace, scales with viewport */
-  --space-section: clamp(var(--space-9), 6rem + 6vw, var(--space-11));
-  --space-section-tight: clamp(var(--space-8), 4rem + 3vw, var(--space-10));
+  /* Section rhythm */
+  --space-section: clamp(var(--space-8), 4rem + 3vw, var(--space-10));
+  --space-section-tight: clamp(var(--space-7), 3rem + 2vw, var(--space-9));
+  /* Home page rhythm (the approved design: 56–96px between sections) */
+  --space-home: clamp(3.5rem, 2.5rem + 2.6vw, 6rem);         /* 56 → 96 */
+  --space-home-tight: clamp(2.5rem, 2rem + 1.6vw, 3.5rem);   /* 40 → 56 */
 
   /* ---------- Layout ---------- */
-  --container-max: 90rem;   /* 1440 */
+  --container-max: 85rem;   /* 1360 */
+  --container-home: 85rem;  /* 1360: the home page's content width */
   --container-text: 38rem;
-  --gutter: clamp(1.25rem, 0.6rem + 3vw, 4rem);
+  --gutter: clamp(1rem, 0.4rem + 2vw, 2rem);         /* 16 → 32 */
+  --gutter-home: clamp(1rem, 0.4rem + 2vw, 2rem);    /* 16 → 32 */
+  --inset-home: clamp(0.75rem, 0.4rem + 1vw, 1.25rem);  /* 12 → 20: the rounded full-width panels */
   --grid-columns: 12;
-  --grid-gap: clamp(1rem, 0.5rem + 1.5vw, 2rem);
-  --header-height: 4.5rem;
+  --grid-gap: clamp(1rem, 0.5rem + 1.5vw, 1.5rem);
+  --header-height: 4.75rem;  /* 76 */
+  --logo-height: 1.875rem;   /* 30 */
+  --logo-height-footer: 1.5rem;  /* 24 */
+  --drawer-width: min(24rem, 88vw);
+  --card-width: 14.5rem;     /* 232: product cards in "Just landed" */
 
   /* ---------- Shape ---------- */
   --radius-none: 0;
+  --radius-sm: 1.5rem;      /* 24 */
+  --radius-md: 1.75rem;     /* 28: product photos */
+  --radius-lg: 2rem;        /* 32 */
+  --radius-xl: 2.5rem;      /* 40: hero, contact box */
   --radius-pill: 999px;
 
   /* ---------- Borders ---------- */
@@ -104,6 +148,7 @@
 
   /* ---------- Elevation (flat by design) ---------- */
   --shadow-none: none;
+  --shadow-drawer: 0 0 3rem var(--color-backdrop);
 
   /* ---------- Image ratios ---------- */
   --ratio-portrait: 4 / 5;
@@ -117,7 +162,9 @@
   --duration-fast: 160ms;
   --duration-base: 320ms;
   --duration-slow: 700ms;
+  --duration-reveal: 900ms;
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-reveal: cubic-bezier(0.16, 1, 0.3, 1);
 
   /* ---------- Layers ---------- */
   --z-base: 1;
@@ -126,13 +173,12 @@
   --z-header: 100;
   --z-menu: 200;
 
-  /* ---------- Curvana site additions (tints of the palette only) ---------- */
-  /* Backgrounds for photo boxes while a photo is missing or loading */
-  --surface-photo-1: #F2EAE2;
-  --surface-photo-2: #EBE0D7;
-  --surface-photo-3: #E8D9D0;
-  --surface-photo-4: #E2D5CC;
-  --surface-photo-on-wine: #6C3043;   /* wine lifted 12% toward cream, opaque so boxes can overlap */
+  /* ---------- Photo boxes ---------- */
+  /* The soft tinted blocks shown while a photo is missing or loading */
+  --surface-photo-1: var(--color-card);
+  --surface-photo-2: var(--color-stone);
+  --surface-photo-3: var(--color-stone-2);
+  --surface-photo-4: var(--color-panel);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -140,5 +186,6 @@
     --duration-fast: 0ms;
     --duration-base: 0ms;
     --duration-slow: 0ms;
+    --duration-reveal: 0ms;
   }
 }

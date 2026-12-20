@@ -2,7 +2,8 @@ PHOTOS FOR THE WEBSITE
 ======================
 Upload photos in the admin dashboard (curvanaco.lk/admin):
   - Product photos: Products -> open the product -> "2 . Photos".
-  - Home page and Instagram photos: Site settings.
+  - Home page photos (hero slides, category photos, Our story):
+    "Site photos & home page".
 The dashboard makes each photo smaller (at most 1600 pixels wide, JPEG)
 and stores it in Supabase Storage, so you don't need to resize anything
 or name the files in a special way.
@@ -20,6 +21,7 @@ THIS FOLDER
   replaces them. Delete the old entries in the dashboard once the new
   photos are in.
 
-  images/stock/ holds the Pexels stock photos used as home page mood
-  pictures until you upload your own (credits in images/stock/CREDITS.md).
-  Keep this folder until no setting points at it any more.
+  images/curvana-logo.svg is the logo used in the header, footer and
+  admin; images/curvana-logo.png (1200 px wide, transparent) is the
+  fallback. To change the logo, replace both files (same names). They
+  were made from design-reference/curvana-logo-original.tif.
