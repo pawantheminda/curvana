@@ -25,6 +25,8 @@
 
    app.js calls CurvanaAccount.start() once the products and settings have
    loaded. account.html, wishlist.html and the header use the rest.
+   js/cart.js (the bag, checkout and My orders) uses client(), user() and
+   profile() below.
    ===================================================================== */
 (function () {
   "use strict";
@@ -405,6 +407,7 @@
         "</button>" +
         '<ul class="account-menu__list" id="account-menu-list" hidden>' +
           '<li><a href="wishlist.html">My wishlist</a></li>' +
+          '<li><a href="account.html#orders">My orders</a></li>' +
           '<li><a href="account.html">My account</a></li>' +
           (state.isAdmin ? '<li><a href="admin/">Admin dashboard</a></li>' : "") +
           '<li class="account-menu__sep"><button type="button" data-signout>Sign out</button></li>' +
@@ -694,6 +697,7 @@
       show(h === "signup" ? "signup" : h === "forgot" ? "forgot" : "signin", view !== "loading");
     }
     window.addEventListener("hashchange", function () {
+      if (state.user && view === "account" && location.hash === "#orders") { scrollToOrders(); return; }
       if (!state.user && state.enabled && !recovery && !deleted) {
         route();
         $$("[data-form]", root).forEach(function (f) { msg(f, ""); });
@@ -725,7 +729,15 @@
       justConfirmed = false;
       fillProfile();
       if (view !== "account") show("account");
-      if (location.hash) clearHash();
+      if (location.hash === "#orders") scrollToOrders();
+      else if (location.hash) clearHash();
+    }
+    function scrollToOrders() {
+      var sec = document.getElementById("orders");
+      if (!sec) return;
+      sec.scrollIntoView();
+      var t = $(".acct-section__title", sec);
+      if (t) t.focus({ preventScroll: true });
     }
     function profileValues() {
       var f = formEl("profile");
@@ -1055,6 +1067,11 @@
     heart: heart,
     toast: toast,
     signOut: signOut,
+    /* the sign-in connection (null while customer accounts are off), the signed-in
+       person (null if nobody, or accounts are off) and their saved details */
+    client: function () { return sb; },
+    user: function () { return accountMode() ? state.user : null; },
+    profile: function () { return accountMode() ? state.profile : null; },
     onAuthChange: function (fn) { authListeners.push(fn); },
     status: function () {
       return {

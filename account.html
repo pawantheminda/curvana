@@ -22,6 +22,7 @@
 <link rel="stylesheet" href="css/base.css">
 <link rel="stylesheet" href="css/components.css">
 <link rel="stylesheet" href="css/pages.css">
+<link rel="stylesheet" href="css/shop.css">
 </head>
 <body>
 <!-- Icons, used below with <use href="#i-…"> -->
@@ -38,11 +39,12 @@
   <symbol id="i-user" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c0-4.1 3.4-6.5 7.5-6.5s7.5 2.4 7.5 6.5"/></g></symbol>
   <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="1.5"/></symbol>
   <symbol id="i-phone" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5"><rect x="6.5" y="2.5" width="11" height="19" rx="1.5"/><path d="M10.5 18.5h3"/></g></symbol>
+  <symbol id="i-bag" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5"><path d="M5 8h14l-1.2 12.5H6.2L5 8Z"/><path d="M9 10V6.5a3 3 0 0 1 6 0V10"/></g></symbol>
 </svg>
 
 <a class="skip-link" href="#main">Skip to content</a>
 
-<!-- Header and footer are the same on every page (index, product, wishlist, account, privacy). If you change one, change them all. -->
+<!-- Header and footer are the same on every page (index, product, wishlist, bag, checkout, order, account, privacy). If you change one, change them all. -->
 <!-- ===================== Header (same on every page) ===================== -->
 <header class="site-header" data-header>
   <div class="container site-header__inner">
@@ -61,11 +63,15 @@
         <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-wa"/></svg><span><span class="site-nav__cta-long">Order on </span>WhatsApp</span>
       </a>
     </nav>
-    <!-- Wishlist (always) and Sign in / account menu (only when customer accounts are on): js/account.js -->
+    <!-- Wishlist and bag (always: js/account.js, js/cart.js) and Sign in / account menu (only when customer accounts are on) -->
     <div class="site-header__tools">
       <a class="header-icon" href="wishlist.html" aria-label="My wishlist" data-wishlist-link>
         <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-heart"/></svg>
         <span class="header-icon__count" data-wishlist-count hidden></span>
+      </a>
+      <a class="header-icon" href="bag.html" aria-label="My bag" data-bag-link>
+        <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-bag"/></svg>
+        <span class="header-icon__count" data-bag-count hidden></span>
       </a>
       <div class="account-slot" data-account-slot hidden></div>
     </div>
@@ -97,7 +103,7 @@
       </header>
       <p class="notice-box" data-off-msg role="status" hidden></p>
       <div class="prose page-gap">
-        <p>You don't need an account to shop with us. Choose your size on any piece and order in one WhatsApp message.</p>
+        <p>You don't need an account to shop with us. Choose your size, add the piece to your bag and check out as a guest. We confirm every order with you on WhatsApp.</p>
         <p>Tap the heart on any piece to save it to your wishlist on this device.</p>
       </div>
       <div class="page-actions">
@@ -111,7 +117,7 @@
       <header class="page__head">
         <p class="eyebrow">My account</p>
         <h1 class="page__title" id="signin-title" tabindex="-1">Sign in.</h1>
-        <p class="page__lead">See your wishlist and your delivery details on any device.</p>
+        <p class="page__lead">See your orders, your bag, your wishlist and your delivery details on any device.</p>
       </header>
       <form class="form" data-form="signin" novalidate>
         <p class="form-msg" data-msg role="alert"></p>
@@ -140,7 +146,7 @@
       <header class="page__head">
         <p class="eyebrow">My account</p>
         <h1 class="page__title" id="signup-title" tabindex="-1">Create an account.</h1>
-        <p class="page__lead">Keep your wishlist on all your devices, and save your delivery details for next time. You don't need an account to order.</p>
+        <p class="page__lead">Keep your bag and wishlist on all your devices, follow your orders, and save your delivery details for next time. You don't need an account to order.</p>
       </header>
       <form class="form" data-form="signup" novalidate>
         <p class="form-msg" data-msg role="alert"></p>
@@ -246,6 +252,15 @@
           <button class="btn btn--outline" type="button" data-signout-page>Sign out</button>
         </nav>
 
+        <!-- My orders: filled in by js/cart.js (only this customer's own orders: the database's rules) -->
+        <section class="acct-section" id="orders" aria-labelledby="orders-title">
+          <header>
+            <h2 class="acct-section__title" id="orders-title" tabindex="-1">My orders</h2>
+            <p class="acct-section__intro">Orders you've placed while signed in, and how they're getting on.</p>
+          </header>
+          <div data-my-orders></div>
+        </section>
+
         <section class="acct-section" aria-labelledby="details-title">
           <header>
             <h2 class="acct-section__title" id="details-title">Your details</h2>
@@ -307,7 +322,7 @@
         <section class="acct-section acct-section--danger" aria-labelledby="delete-title">
           <header>
             <h2 class="acct-section__title" id="delete-title">Delete my account</h2>
-            <p class="acct-section__intro">Deletes your sign-in, your saved details and your wishlist, for good.</p>
+            <p class="acct-section__intro">Deletes your sign-in, your saved details, your wishlist and your bag, for good.</p>
           </header>
           <div class="form">
             <p class="form__small">Orders placed on the website stay with us for our records (the pieces, and the name, phone number and address they were sent to), as our <a href="privacy.html">privacy policy</a> explains. They're no longer linked to an account.</p>
@@ -338,7 +353,7 @@
       <header class="page__head">
         <p class="eyebrow">My account</p>
         <h1 class="page__title" id="deleted-title" tabindex="-1">Your account has been deleted.</h1>
-        <p class="page__lead">Your sign-in, your saved details and your wishlist are gone. Thank you for shopping with us. You can still order any time on WhatsApp, no account needed.</p>
+        <p class="page__lead">Your sign-in, your saved details, your wishlist and your bag are gone. Thank you for shopping with us. You can still order any time, no account needed.</p>
       </header>
       <div class="page-actions"><a class="btn btn--solid" href="index.html#shop">Back to the shop</a></div>
     </section>
@@ -400,6 +415,7 @@
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js" integrity="sha384-FwcSWLQVADltHPNUvAcFYVAWQOxfo21+ooyn1d4/w2k41CctUzs4Fn9o3nO11RE7" crossorigin="anonymous"></script>
 <script src="js/supabase-config.js"></script>
 <script src="js/account.js"></script>
+<script src="js/cart.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

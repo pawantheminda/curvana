@@ -29,6 +29,11 @@
   var PHOTO_QUALITY = 0.8;
   var PHOTO_MAX_BYTES = 5 * 1024 * 1024;   // the storage bucket's limit
   var MAX_INSTAGRAM = 6;
+  /* Sri Lanka's 25 districts (the same list as js/cart.js and the database) */
+  var DISTRICTS = ["Ampara", "Anuradhapura", "Badulla", "Batticaloa", "Colombo", "Galle", "Gampaha", "Hambantota",
+    "Jaffna", "Kalutara", "Kandy", "Kegalle", "Kilinochchi", "Kurunegala", "Mannar", "Matale", "Matara",
+    "Monaragala", "Mullaitivu", "Nuwara Eliya", "Polonnaruwa", "Puttalam", "Ratnapura", "Trincomalee", "Vavuniya"];
+  var MAX_DELIVERY_OPTIONS = 10;
   var REQUEST_TIMEOUT_MS = 30000;
   var UPLOAD_TIMEOUT_MS = 90000;
 
@@ -384,8 +389,11 @@
     signingOut = false;
     discardEditors();
     data.products = []; data.settings = null; data.loaded = false;
+    orders.list = []; orders.loaded = false; orders.error = null;
+    updateNewCount();
     $("[data-panel=products]").innerHTML = "";
     $("[data-panel=settings]").innerHTML = "";
+    $("[data-panel=orders]").innerHTML = "";
     $$("[data-form]").forEach(function (f) { f.reset(); formMsg(f, ""); });
     clearToasts();
     showView("signin");
@@ -459,7 +467,13 @@
   /* ------------------------------------------------------------------
      Dashboard tabs
      ------------------------------------------------------------------ */
-  var activeTab = "products";
+  /* /admin/?order=CUR-0007 (the link at the end of a WhatsApp order message):
+     after signing in, the dashboard opens that order */
+  var linkedOrder = (function () {
+    var m = /^CUR-\d{4,9}$/.exec(String(new URLSearchParams(location.search).get("order") || "").trim().toUpperCase());
+    return m ? m[0] : null;
+  })();
+  var activeTab = linkedOrder ? "orders" : "products";
   var tabs = $$("[data-tab]");
   function selectTab(name, focus) {
     activeTab = name;
@@ -472,7 +486,10 @@
     $$("[data-panel]").forEach(function (p) { p.hidden = p.getAttribute("data-panel") !== name; });
   }
   tabs.forEach(function (t, i) {
-    t.addEventListener("click", function () { selectTab(t.getAttribute("data-tab"), false); });
+    t.addEventListener("click", function () {
+      selectTab(t.getAttribute("data-tab"), false);
+      if (t.getAttribute("data-tab") === "orders" && data.loaded && !orderEd) loadOrders(orders.loaded);
+    });
     t.addEventListener("keydown", function (e) {
       var d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
       if (e.key === "Home") d = -i; else if (e.key === "End") d = tabs.length - 1 - i;
@@ -526,6 +543,7 @@
     sortProducts();
     if (!productEd) renderProductList();
     if (!settingsEd || !settingsEd.dirty()) openSettings();
+    loadOrders(orders.loaded);
   }
 
   /* every storage photo used by the shop, except the ones in "skip" */
@@ -889,8 +907,9 @@
     var first = p.photos && p.photos[0] ? photoUrl(p.photos[0].src) : "";
     var inStock = p.sizes || [];
     var chips = SIZES.map(function (s) {
-      var on = inStock.indexOf(s) >= 0;
-      return '<span class="size-chip' + (on ? "" : " size-chip--out") + '">' + s + (on ? "" : '<span class="visually-hidden"> sold out</span>') + "</span>";
+      var on = inStock.indexOf(s) >= 0, n = p.stock && typeof p.stock[s] === "number" ? p.stock[s] : null;
+      return '<span class="size-chip' + (on ? "" : " size-chip--out") + '">' + s + (on ? "" : '<span class="visually-hidden"> sold out</span>') +
+        (n !== null && on ? '<span class="size-chip__n" title="' + n + ' left">' + n + '<span class="visually-hidden"> left</span></span>' : "") + "</span>";
     }).join("") + (inStock.length ? "" : '<span class="size-chip size-chip--soldout">Sold out</span>');
     var name = esc(p.name);
     return '<li class="prow' + (p.published ? "" : " is-hidden-product") + '" data-id="' + esc(p.id) + '">' +
@@ -1151,7 +1170,7 @@
     var panel = $("[data-panel=products]");
     var ed = productEd = {
       isNew: isNew, id: src.id, original: isNew ? null : clone(p),
-      sizes: (src.sizes || []).slice(), measurements: clone(src.measurements || []),
+      sizes: (src.sizes || []).slice(), measurements: clone(src.measurements || []), stock: clone(src.stock || {}),
       slugTouched: !isNew, uploads: new Set(), closed: false, saving: false, snapshot: ""
     };
 
@@ -1186,7 +1205,8 @@
           ) +
           section(2, "2 · Photos", "The first photo is the main one, shown on the shop page. Tall photos look best.",
             '<div data-ed-photos></div>') +
-          section(3, "3 · Sizes &amp; measurements", "Switch a size off when it sells out. It shows crossed out on the website. All sizes off shows “Sold out”.",
+          section(3, "3 · Sizes &amp; measurements", "Switch a size off when it sells out. It shows crossed out on the website. All sizes off shows “Sold out”." +
+              (stockColumn() ? " To count stock, type how many you have of a size: confirmed orders take pieces off, and at 0 the size switches off by itself. Leave it empty to not count." : ""),
             '<div class="size-toggles" role="group" aria-label="Sizes in stock" data-ed-sizes></div>' +
             '<div class="field"><span class="field__label">Garment measurements (inches)</span>' +
               '<p class="field__hint">Measure the clothing, not the body. Leave a box empty if you don’t know it yet.</p></div>' +
@@ -1232,15 +1252,35 @@
     $("[data-ed-title]", panel).focus({ preventScroll: true });
   }
 
+  /* true once supabase/04_cart_checkout_orders.sql has added stock counts */
+  function stockColumn() {
+    return data.products.some(function (p) { return Object.prototype.hasOwnProperty.call(p, "stock"); }) || checkoutSettings();
+  }
   function renderSizes() {
-    var ed = productEd, box = $("[data-ed-sizes]");
+    var ed = productEd, box = $("[data-ed-sizes]"), counts = stockColumn();
     box.innerHTML = SIZES.map(function (s) {
-      var on = ed.sizes.indexOf(s) >= 0;
-      return '<label class="size-toggle' + (on ? "" : " is-out") + '">' +
+      var on = ed.sizes.indexOf(s) >= 0, n = typeof ed.stock[s] === "number" ? String(ed.stock[s]) : "";
+      var toggle = '<label class="size-toggle' + (on ? "" : " is-out") + '">' +
         '<span><span class="size-toggle__size">' + s + '</span><span class="size-toggle__state">' + (on ? "In stock" : "Sold out") + "</span></span>" +
         '<span class="switch switch--bare"><input type="checkbox" data-size="' + s + '"' + (on ? " checked" : "") + ' aria-label="Size ' + s + ' in stock"></span>' +
       "</label>";
+      if (!counts) return toggle;
+      return '<div class="size-cell">' + toggle +
+        '<div class="size-count"><label for="pe-stock-' + s + '">How many</label>' +
+          '<input id="pe-stock-' + s + '" type="text" inputmode="numeric" maxlength="4" data-stock="' + s + '" value="' + esc(n) + '" placeholder="Not counted" aria-describedby="pe-stock-' + s + '-err">' +
+          '<p class="field__error" id="pe-stock-' + s + '-err"></p></div>' +
+      "</div>";
     }).join("");
+  }
+  function setSizeOn(s, on) {
+    var ed = productEd, input = $('[data-size="' + s + '"]');
+    if (on) { if (ed.sizes.indexOf(s) < 0) ed.sizes.push(s); }
+    else ed.sizes = ed.sizes.filter(function (x) { return x !== s; });
+    if (!input) return;
+    input.checked = on;
+    var lab = input.closest(".size-toggle");
+    lab.classList.toggle("is-out", !on);
+    $(".size-toggle__state", lab).textContent = on ? "In stock" : "Sold out";
   }
 
   function readMeasurements() {
@@ -1287,6 +1327,7 @@
       slug: f.slug.value.trim(),
       photos: ed.photos.value(),
       sizes: SIZES.filter(function (s) { return ed.sizes.indexOf(s) >= 0; }),
+      stock: readStock(),
       measurements: ed.measurements
         .map(function (m) {
           var o = { name: String(m.name || "").trim() };
@@ -1301,12 +1342,24 @@
     };
   }
 
+  /* the "How many" boxes → {"XL": 3}; empty boxes aren't counted. undefined before 04 is run */
+  function readStock() {
+    var boxes = $$("[data-stock]");
+    if (!boxes.length) return undefined;
+    var out = {};
+    boxes.forEach(function (i) {
+      var v = i.value.replace(/\s/g, "");
+      if (v !== "") out[i.getAttribute("data-stock")] = /^\d{1,4}$/.test(v) ? Number(v) : v;
+    });
+    return out;
+  }
+
   function productDirty() {
     if (!productEd) return false;
     return productEd.photos.busy > 0 || JSON.stringify(collectProduct()) !== productEd.snapshot;
   }
   function isDirty() {
-    return productDirty() || !!(settingsEd && settingsEd.dirty());
+    return productDirty() || !!(settingsEd && settingsEd.dirty()) || orderDirty();
   }
 
   function refreshEditorHead() {
@@ -1360,12 +1413,13 @@
     var ed = productEd;
     if (!ed || !ed.form) return;
     var s = e.target.getAttribute("data-size");
-    if (s) {
-      if (e.target.checked) { if (ed.sizes.indexOf(s) < 0) ed.sizes.push(s); }
-      else ed.sizes = ed.sizes.filter(function (x) { return x !== s; });
-      var lab = e.target.closest(".size-toggle");
-      lab.classList.toggle("is-out", !e.target.checked);
-      $(".size-toggle__state", lab).textContent = e.target.checked ? "In stock" : "Sold out";
+    if (s) setSizeOn(s, e.target.checked);
+    var st = e.target.getAttribute("data-stock");
+    if (st) {
+      // a count of 0 means sold out; typing more switches the size back on
+      var v = e.target.value.replace(/\s/g, "");
+      if (v === "0") setSizeOn(st, false);
+      else if (/^[1-9]\d{0,3}$/.test(v)) setSizeOn(st, true);
     }
     refreshEditorState();
   });
@@ -1455,6 +1509,9 @@
     if (!d.slug) bad.push([f.slug, "Type a web address, e.g. wrap-midi."]);
     else if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(d.slug)) bad.push([f.slug, "Use only lowercase letters, numbers and single dashes, e.g. wrap-midi-olive."]);
     else if (data.products.some(function (p) { return p.slug === d.slug && p.id !== ed.id; })) bad.push([f.slug, "Another product already uses this web address. Change it a little, e.g. add the colour."]);
+    if (d.stock) Object.keys(d.stock).forEach(function (s) {
+      if (typeof d.stock[s] !== "number") bad.push([document.getElementById("pe-stock-" + s), "A whole number, e.g. 3. Leave it empty to not count this size."]);
+    });
     bad.forEach(function (x) { setFieldError(x[0], x[1]); });
     var unnamed = d.measurements.some(function (m) { return !m.name; });
     if (!bad.length && unnamed) {
@@ -1569,6 +1626,21 @@
             input("st-dcharge", "delivery_charge", "Delivery charge", s.delivery_charge || "", { max: 120, placeholder: "e.g. Rs. 400" }) +
           "</div>" +
           textarea("st-exchange", "exchange_policy", "Exchange policy", s.exchange_policy || "", "e.g. Size exchanges within 7 days if unworn, with tags.", 4)) +
+        section("s2b", "Checkout", "How customers get their order and how they can pay, on the website’s checkout page.",
+          (checkoutSettings()
+            ? '<div class="field"><span class="field__label">Delivery options</span>' +
+                '<p class="field__hint">Customers choose one. Leave the charge empty to agree it on WhatsApp; type 0 for free. “Free over” makes it free for orders of at least that much. Tick districts to offer an option only there.</p></div>' +
+              '<ol class="dlv-list" data-dlv></ol>' +
+              '<div><button class="btn btn--outline btn--sm" type="button" data-dlv-act="add">' + icon("i-plus") + "Add delivery option</button></div>" +
+              '<div class="field"><span class="field__label">Ways to pay</span>' +
+                '<label class="switch"><input type="checkbox" id="st-pay" name="pay_cod"' + (payOn(s, "cod") ? " checked" : "") + '><span class="switch__text">Cash on delivery</span></label>' +
+                '<label class="switch"><input type="checkbox" name="pay_bank"' + (payOn(s, "bank") ? " checked" : "") + '><span class="switch__text">Bank transfer</span></label>' +
+                '<label class="switch"><input type="checkbox" name="pay_whatsapp"' + (payOn(s, "whatsapp") ? " checked" : "") + '><span class="switch__text">Agree on WhatsApp (decide together when you confirm)</span></label>' +
+                '<p class="field__error" id="st-pay-err"></p>' +
+                '<p class="field__hint">At least one must be on. Card payments (PayHere) can be added later.</p></div>' +
+              textarea("st-bank", "bank_details", "Bank details", s.bank_details || "",
+                "Shown only to customers who choose bank transfer, on their order page after ordering. E.g. bank, account name, account number, branch. Empty: the page says you’ll send them on WhatsApp.", 4)
+            : '<div class="notice"><p>To let customers order on the website, first run <strong>supabase/04_cart_checkout_orders.sql</strong> in Supabase → SQL Editor (see README → Cart, checkout and orders), then reload this page. Until then the checkout page sends customers to WhatsApp.</p></div>')) +
         section("s3", "Our story", "The “Our story” section near the end of the home page.",
           input("st-sheading", "story_heading", "Heading", s.story_heading || "", { max: 120, placeholder: "Designed for every curve." }) +
           textarea("st-stext", "story_text", "Text", s.story_text || "", "", 6) +
@@ -1609,9 +1681,129 @@
       folder: function () { return "site/instagram"; }, owner: ed, max: MAX_INSTAGRAM, stock: true,
       altPlaceholder: "e.g. Woman in a wine velvet dress", onChange: refreshSettingsState
     });
+    if (checkoutSettings()) {
+      ed.delivery = (Array.isArray(s.delivery_options) ? s.delivery_options : []).map(function (o) {
+        return { key: uuid(), id: o.id, label: o.label || "", fee: o.fee == null ? "" : String(o.fee),
+          free_over: o.free_over == null ? "" : String(o.free_over), note: o.note || "", districts: (o.districts || []).slice() };
+      });
+      renderDelivery();
+    }
     ed.snapshot = JSON.stringify(collectSettings());
     refreshSettingsState();
   }
+
+  /* ---------- Checkout settings: delivery options ---------- */
+  function checkoutSettings() {
+    return !!data.settings && Object.prototype.hasOwnProperty.call(data.settings, "delivery_options");
+  }
+  function payOn(s, k) { return Array.isArray(s.payment_methods) && s.payment_methods.indexOf(k) >= 0; }
+  function districtSummary(list) {
+    return !list.length ? "Every district" : list.length <= 3 ? "Only " + list.join(", ") : "Only " + plural(list.length, "district");
+  }
+  /* the boxes → ed.delivery (before redrawing, so nothing typed is lost) */
+  function readDelivery() {
+    var ed = settingsEd;
+    if (!ed || !ed.delivery) return [];
+    $$("[data-dlv-row]", settingsPanel).forEach(function (li) {
+      var it = ed.delivery.filter(function (x) { return x.key === li.getAttribute("data-dlv-row"); })[0];
+      if (!it) return;
+      ["label", "fee", "free_over", "note"].forEach(function (k) { var i = $('[data-dv="' + k + '"]', li); if (i) it[k] = i.value; });
+      it.districts = $$("[data-dv-d]:checked", li).map(function (c) { return c.getAttribute("data-dv-d"); });
+    });
+    return ed.delivery;
+  }
+  function renderDelivery(focusSel) {
+    var ed = settingsEd, box = $("[data-dlv]", settingsPanel);
+    if (!ed || !box) return;
+    var n = ed.delivery.length;
+    box.innerHTML = n ? ed.delivery.map(function (it, i) {
+      var k = it.key, title = has(it.label) ? it.label : "Option " + (i + 1);
+      function field(name, label, extra) {
+        var id = "dv-" + k + "-" + name;
+        return '<div class="field"><label for="' + id + '">' + label + "</label>" +
+          (extra.prefix ? '<div class="prefix-input"><span class="prefix-input__prefix">' + extra.prefix + "</span>" : "") +
+          '<input id="' + id + '" type="text" data-dv="' + name + '" value="' + esc(it[name]) + '" maxlength="' + extra.max + '"' +
+            (extra.numeric ? ' inputmode="numeric"' : "") + (extra.placeholder ? ' placeholder="' + esc(extra.placeholder) + '"' : "") +
+            ' aria-describedby="' + id + '-err">' +
+          (extra.prefix ? "</div>" : "") +
+          '<p class="field__error" id="' + id + '-err"></p></div>';
+      }
+      return '<li class="dlv" data-dlv-row="' + k + '">' +
+        '<div class="dlv__head"><h3 class="dlv__title">' + (i + 1) + " · " + esc(title) + "</h3>" +
+          '<div class="dlv__tools">' +
+            '<button class="mini-btn mini-btn--icon" type="button" data-dlv-act="up" aria-label="Move ' + esc(title) + ' up"' + (i === 0 ? " disabled" : "") + ">" + icon("i-up") + "</button>" +
+            '<button class="mini-btn mini-btn--icon" type="button" data-dlv-act="down" aria-label="Move ' + esc(title) + ' down"' + (i === n - 1 ? " disabled" : "") + ">" + icon("i-down") + "</button>" +
+            '<button class="mini-btn mini-btn--danger" type="button" data-dlv-act="remove" aria-label="Remove ' + esc(title) + '">Remove</button>' +
+          "</div></div>" +
+        '<div class="grid-2">' +
+          field("label", "Name customers see", { max: 80, placeholder: "e.g. Colombo & suburbs" }) +
+          field("note", "Short note (optional)", { max: 200, placeholder: "e.g. 1–2 working days" }) +
+        "</div>" +
+        '<div class="grid-2">' +
+          field("fee", "Charge", { max: 6, numeric: true, prefix: "Rs.", placeholder: "Empty: agree on WhatsApp" }) +
+          field("free_over", "Free over (optional)", { max: 7, numeric: true, prefix: "Rs.", placeholder: "e.g. 15000" }) +
+        "</div>" +
+        '<details class="dlv__districts"><summary>Where: <span data-dv-sum>' + esc(districtSummary(it.districts)) + "</span></summary>" +
+          '<fieldset class="dlv__grid"><legend class="visually-hidden">Districts for ' + esc(title) + "</legend>" +
+            DISTRICTS.map(function (d) {
+              return '<label class="dlv__d"><input type="checkbox" data-dv-d="' + esc(d) + '"' + (it.districts.indexOf(d) >= 0 ? " checked" : "") + "> " + esc(d) + "</label>";
+            }).join("") +
+          "</fieldset>" +
+          '<p class="field__hint">Tick none to offer it everywhere.</p>' +
+        "</details>" +
+      "</li>";
+    }).join("") : '<li class="field__hint">No delivery options. Add at least one, or customers can’t check out.</li>';
+    var add = $("[data-dlv-act=add]", settingsPanel);
+    if (add) add.disabled = n >= MAX_DELIVERY_OPTIONS;
+    if (focusSel) { var el = $(focusSel, settingsPanel); if (el && !el.disabled) el.focus(); }
+  }
+  function deliveryValue() {
+    var used = {};
+    return readDelivery().map(function (it, i) {
+      var id = it.id;
+      if (!id) {
+        // a new option gets a short code made from its name (kept when the name changes later)
+        id = (slugify(it.label) || "option").slice(0, 34).replace(/-+$/, "") || "option";
+      }
+      if (used[id]) { var n = 2; while (used[id + "-" + n]) n++; id = id + "-" + n; }
+      used[id] = true;
+      function num(v) { v = String(v).replace(/[\s,]/g, "").replace(/^rs\.?/i, ""); return v === "" ? null : /^\d+$/.test(v) ? Number(v) : v; }
+      return { id: id, label: it.label.trim(), fee: num(it.fee), free_over: num(it.free_over), note: it.note.trim(), districts: it.districts.slice() };
+    });
+  }
+  settingsPanel.addEventListener("click", function (e) {
+    var b = e.target.closest("[data-dlv-act]"), ed = settingsEd;
+    if (!b || !ed || !ed.delivery) return;
+    var act = b.getAttribute("data-dlv-act");
+    readDelivery();
+    if (act === "add") {
+      if (ed.delivery.length >= MAX_DELIVERY_OPTIONS) return;
+      var it = { key: uuid(), id: "", label: "", fee: "", free_over: "", note: "", districts: [] };
+      ed.delivery.push(it);
+      renderDelivery('[data-dlv-row="' + it.key + '"] [data-dv=label]');
+    } else {
+      var li = b.closest("[data-dlv-row]"), key = li.getAttribute("data-dlv-row");
+      var i = ed.delivery.findIndex(function (x) { return x.key === key; });
+      if (i < 0) return;
+      if (act === "remove") {
+        ed.delivery.splice(i, 1);
+        var next = ed.delivery[i] || ed.delivery[i - 1];
+        renderDelivery(next ? '[data-dlv-row="' + next.key + '"] [data-dlv-act=remove]' : "[data-dlv-act=add]");
+      } else {
+        var j = act === "up" ? i - 1 : i + 1;
+        if (j < 0 || j >= ed.delivery.length) return;
+        ed.delivery.splice(j, 0, ed.delivery.splice(i, 1)[0]);
+        renderDelivery('[data-dlv-row="' + key + '"] [data-dlv-act=' + act + "]");
+      }
+    }
+    refreshSettingsState();
+  });
+  settingsPanel.addEventListener("change", function (e) {
+    if (!e.target.matches("[data-dv-d]")) return;
+    var li = e.target.closest("[data-dlv-row]");
+    var list = $$("[data-dv-d]:checked", li).map(function (c) { return c.getAttribute("data-dv-d"); });
+    $("[data-dv-sum]", li).textContent = districtSummary(list);
+  });
 
   /* true once supabase/03_customer_accounts.sql has added the switch to the database */
   function accountsColumn() {
@@ -1648,6 +1840,11 @@
     };
     HOME_PHOTOS.forEach(function (h) { out[h.key] = ed.home[h.key].value(); });
     if (f.customer_accounts) out.customer_accounts = f.customer_accounts.checked;
+    if (ed.delivery) {
+      out.delivery_options = deliveryValue();
+      out.payment_methods = ["whatsapp", "cod", "bank"].filter(function (k) { return f["pay_" + k] && f["pay_" + k].checked; });
+      out.bank_details = f.bank_details.value.trim();
+    }
     return out;
   }
 
@@ -1697,6 +1894,16 @@
     if (digits.length < 9 || digits.length > 15) bad.push([f.whatsapp, "Type a full phone number, e.g. 070 369 9555."]);
     if (d.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email)) bad.push([f.email, "This doesn't look like an email address."]);
     if (d.instagram && !/^[A-Za-z0-9._]{1,30}$/.test(d.instagram)) bad.push([f.instagram, "Just the username, e.g. curvana.co (letters, numbers, dots and underscores)."]);
+    if (d.delivery_options) {
+      d.delivery_options.forEach(function (o, i) {
+        var key = settingsEd.delivery[i].key, at = function (n) { return document.getElementById("dv-" + key + "-" + n); };
+        if (!o.label) bad.push([at("label"), "Type the name customers see, e.g. Islandwide delivery."]);
+        if (o.fee !== null && (typeof o.fee !== "number" || o.fee > 999999)) bad.push([at("fee"), "Numbers only, e.g. 400. Leave it empty to agree it on WhatsApp."]);
+        if (o.free_over !== null && (typeof o.free_over !== "number" || o.free_over > 9999999)) bad.push([at("free_over"), "Numbers only, e.g. 15000, or leave it empty."]);
+      });
+      if (!d.delivery_options.length) { toast("Add at least one delivery option, or customers can’t check out.", "error"); $("[data-dlv-act=add]", settingsPanel).focus(); return; }
+      if (!d.payment_methods.length) bad.push([f.pay_cod, "Switch on at least one way to pay."]);
+    }
     if (bad.length) {
       bad.forEach(function (x) { setFieldError(x[0], x[1]); });
       bad[0][0].focus();
@@ -1759,6 +1966,485 @@
   }
 
   /* ------------------------------------------------------------------
+     ORDERS
+     Placed by customers on checkout.html (through the database function
+     place_order, see supabase/04_cart_checkout_orders.sql). Here you
+     confirm them, mark them paid, ship them, and keep private notes.
+     Changing the progress to Confirmed takes the pieces off the stock
+     counts (only for sizes you count); Cancelled, or back to Requested,
+     puts them back. The database does this, not this page.
+     ------------------------------------------------------------------ */
+  var ORDER_STATUS = {
+    requested: { label: "Requested", hint: "Saved on the website. Check it, then confirm it with the customer on WhatsApp." },
+    confirmed: { label: "Confirmed", hint: "Agreed with the customer. Stock counts go down now." },
+    shipped:   { label: "Shipped", hint: "Handed to the courier." },
+    delivered: { label: "Delivered", hint: "The customer has it." },
+    cancelled: { label: "Cancelled", hint: "Won't go ahead. Counted stock goes back." }
+  };
+  var ORDER_STATUS_KEYS = ["requested", "confirmed", "shipped", "delivered", "cancelled"];
+  var PAY_STATUS = { unpaid: "Unpaid", paid: "Paid", refunded: "Refunded" };
+  var PAY_METHOD = { whatsapp: "Agree on WhatsApp", cod: "Cash on delivery", bank: "Bank transfer", card: "Card" };
+  var ORDERS_REFRESH_MS = 60000;
+
+  var orders = { list: [], loaded: false, loading: false, error: null };
+  var orderFilter = { q: "", status: "", pay: "" };
+  var orderEd = null;          // the open order, if any
+  var ordersPanel = $("[data-panel=orders]");
+
+  function money(n) { return n == null ? "to be confirmed" : "Rs. " + Number(n).toLocaleString("en-LK"); }
+  function when(iso, withTime) {
+    var d = new Date(iso);
+    if (isNaN(d)) return "";
+    var o = { day: "numeric", month: "short", year: "numeric" };
+    if (withTime) { o.hour = "2-digit"; o.minute = "2-digit"; }
+    return d.toLocaleString("en-GB", o);
+  }
+  /* true once supabase/04_cart_checkout_orders.sql has been run */
+  function checkoutColumns() {
+    if (orders.list.length) return Object.prototype.hasOwnProperty.call(orders.list[0], "payment_status");
+    return !!data.settings && Object.prototype.hasOwnProperty.call(data.settings, "delivery_options");
+  }
+  function isNewOrder(o) { return o.seen_at === null; }        // undefined before 04 is run: nothing is "new"
+  function orderPieces(o) { return (o.items || []).reduce(function (n, it) { return n + (Number(it.qty) || 1); }, 0); }
+  function itemsText(o, sep) {
+    return (o.items || []).map(function (it) {
+      return it.name + (has(it.colour) ? " (" + it.colour + ")" : "") + ", size " + it.size + " × " + (it.qty || 1);
+    }).join(sep || "; ");
+  }
+  function waNumberOf(phone) {
+    var d = String(phone || "").replace(/\D/g, "");
+    if (/^0094/.test(d)) d = d.slice(2);
+    if (/^0\d{9}$/.test(d)) d = "94" + d.slice(1);
+    else if (/^7\d{8}$/.test(d)) d = "94" + d;
+    return d;
+  }
+  function waToCustomer(o) {
+    var first = String(o.customer_name || "").trim().split(/\s+/)[0] || "there";
+    var text = "Hello " + first + ", this is Curvana & Co about your order " + o.order_number +
+      ((o.items || []).length ? " (" + itemsText(o, "; ") + ")" : "") + ". ";
+    return "https://wa.me/" + waNumberOf(o.customer_phone) + "?text=" + encodeURIComponent(text);
+  }
+  function statusChip(st) {
+    return '<span class="ochip ochip--' + esc(st) + '">' + esc((ORDER_STATUS[st] || {}).label || st) + "</span>";
+  }
+  function payChip(ps) {
+    if (!ps) return "";
+    return '<span class="ochip ochip--pay-' + esc(ps) + '">' + esc(PAY_STATUS[ps] || ps) + "</span>";
+  }
+  function findOrder(id) {
+    for (var i = 0; i < orders.list.length; i++) if (orders.list[i].id === id) return orders.list[i];
+    return null;
+  }
+  function replaceOrder(row) {
+    for (var i = 0; i < orders.list.length; i++) if (orders.list[i].id === row.id) { orders.list[i] = row; return; }
+    orders.list.unshift(row);
+  }
+
+  function fetchOrders() {
+    return withSignal(sb.from("orders").select("*").order("created_at", { ascending: false }).limit(1000));
+  }
+  async function loadOrders(quiet) {
+    if (orders.loading || !sb) return;
+    orders.loading = true;
+    var before = orders.loaded ? orders.list.filter(isNewOrder).length : -1;
+    if (!orders.loaded && !orderEd) ordersPanel.innerHTML = '<p class="loading-block" role="status">Loading orders…</p>';
+    var r;
+    try { r = await fetchOrders(); } catch (e) { r = { error: e }; }
+    orders.loading = false;
+    if (!currentUser) return;
+    if (r.error) {
+      orders.error = r.error;
+      if (!quiet || !orders.loaded) { if (!orderEd) renderOrderList(); }
+      return;
+    }
+    orders.error = null;
+    orders.list = r.data || [];
+    orders.loaded = true;
+    var now = orders.list.filter(isNewOrder).length;
+    updateNewCount();
+    if (quiet && before >= 0 && now > before) toast(plural(now - before, "new order") + " just came in. See the Orders tab.");
+    if (!orderEd) {
+      if (quiet && $("[data-orows]", ordersPanel)) renderOrderRows();
+      else renderOrderList();
+    }
+    if (linkedOrder) openLinkedOrder();
+  }
+  function openLinkedOrder() {
+    var num = linkedOrder;
+    linkedOrder = null;
+    // take it out of the address, so reloading the page doesn't open it again
+    var q = new URLSearchParams(location.search);
+    q.delete("order");
+    history.replaceState(null, "", location.pathname + (q.toString() ? "?" + q : "") + location.hash);
+    if (orderEd) return;
+    selectTab("orders", false);
+    var o = orders.list.filter(function (x) { return x.order_number === num; })[0];
+    if (o) { openOrder(o); return; }
+    orderFilter.q = num;
+    renderOrderList();
+    toast("Order " + num + " wasn't found. It may be older than the newest 1,000 orders, or the link may be wrong.", "error");
+  }
+  function updateNewCount() {
+    var n = orders.list.filter(isNewOrder).length, el = $("[data-new-orders]");
+    if (!el) return;
+    el.hidden = !n;
+    el.innerHTML = n ? n + '<span class="visually-hidden"> new</span>' : "";
+  }
+
+  function ordFiltersOn() { return has(orderFilter.q) || has(orderFilter.status) || has(orderFilter.pay); }
+  function visibleOrders() {
+    var q = orderFilter.q.trim().toLowerCase(), qd = q.replace(/\D/g, "");
+    return orders.list.filter(function (o) {
+      if (orderFilter.status === "new" ? !isNewOrder(o) : orderFilter.status && o.status !== orderFilter.status) return false;
+      if (orderFilter.pay && o.payment_status !== orderFilter.pay) return false;
+      if (!q) return true;
+      var hay = [o.order_number, o.customer_name, o.customer_email, o.city, o.district, o.customer_phone, itemsText(o)].join(" ").toLowerCase();
+      if (hay.indexOf(q) >= 0) return true;
+      // phone numbers typed any way: 0771234567, 077 123 4567, +94 77…
+      if (qd.length >= 4) {
+        var pd = String(o.customer_phone || "").replace(/\D/g, "");
+        return pd.indexOf(qd) >= 0 || pd.indexOf(qd.replace(/^94/, "0")) >= 0 || ("94" + pd.slice(1)).indexOf(qd) >= 0;
+      }
+      return false;
+    });
+  }
+
+  function renderOrderList(focusSel) {
+    var p = ordersPanel, cols = checkoutColumns();
+    p.innerHTML =
+      '<div class="panel-head">' +
+        '<div><p class="eyebrow">Shop</p><h1 class="panel-title" tabindex="-1" data-olist-title>Orders</h1></div>' +
+        '<div class="panel-actions">' +
+          '<button class="btn btn--outline" type="button" data-oact="refresh">' + icon("i-refresh") + "Refresh</button>" +
+          '<button class="btn btn--outline" type="button" data-oact="csv">' + icon("i-download") + "Export CSV</button>" +
+        "</div>" +
+      "</div>" +
+      (cols ? "" : '<div class="notice"><p>Website checkout isn’t switched on yet. Run <strong>supabase/04_cart_checkout_orders.sql</strong> in Supabase → SQL Editor (see README → Cart, checkout and orders), then reload this page. Until then, customers order on WhatsApp.</p></div>') +
+      (orders.error ? '<div class="notice"><p>' + esc(capital(friendly(orders.error, "the orders didn't load"))) + '</p><p><button class="text-btn" type="button" data-oact="refresh">Try again</button></p></div>' : "") +
+      '<div class="list-tools list-tools--orders">' +
+        '<div class="field"><label for="o-search">Search</label><input id="o-search" type="search" placeholder="Order number, name, phone, city…" data-oq value="' + esc(orderFilter.q) + '" autocomplete="off"></div>' +
+        '<div class="field"><label for="o-status">Progress</label><select id="o-status" data-ostatus>' +
+          '<option value="">All orders</option>' +
+          '<option value="new"' + (orderFilter.status === "new" ? " selected" : "") + ">New (not opened yet)</option>" +
+          ORDER_STATUS_KEYS.map(function (k) { return '<option value="' + k + '"' + (orderFilter.status === k ? " selected" : "") + ">" + ORDER_STATUS[k].label + "</option>"; }).join("") +
+        "</select></div>" +
+        '<div class="field"><label for="o-pay">Payment</label><select id="o-pay" data-opay>' +
+          '<option value="">Paid or not</option>' +
+          Object.keys(PAY_STATUS).map(function (k) { return '<option value="' + k + '"' + (orderFilter.pay === k ? " selected" : "") + ">" + PAY_STATUS[k] + "</option>"; }).join("") +
+        "</select></div>" +
+      "</div>" +
+      '<p class="list-count" data-ocount aria-live="polite"></p>' +
+      '<ul class="olist" data-orows></ul>';
+    renderOrderRows();
+    if (focusSel) { var el = $(focusSel, p); if (el) el.focus(); }
+  }
+
+  function orderRowHtml(o) {
+    var fresh = isNewOrder(o);
+    var num = esc(o.order_number);
+    return '<li class="orow' + (fresh ? " is-new" : "") + (o.status === "cancelled" ? " is-cancelled" : "") + '" data-oid="' + esc(o.id) + '">' +
+      '<div class="orow__main">' +
+        '<p class="orow__head"><button class="orow__num" type="button" data-oact="open">' + num + "</button>" +
+          (fresh ? ' <span class="badge badge--new">New</span>' : "") + "</p>" +
+        '<p class="orow__meta">' + esc(when(o.created_at, true)) + " · " + esc(o.customer_name) +
+          (has(o.city) ? " · " + esc(o.city) + (has(o.district) && o.district !== o.city ? ", " + esc(o.district) : "") : "") + "</p>" +
+        '<p class="orow__items">' + esc(plural(orderPieces(o), "piece")) + ": " + esc((o.items || []).map(function (it) { return it.name + " (" + it.size + ")" + (it.qty > 1 ? " × " + it.qty : ""); }).join(", ")) + "</p>" +
+      "</div>" +
+      '<div class="orow__side">' +
+        '<p class="orow__total">' + (o.total == null ? "Total to be confirmed" : esc(money(o.total))) + "</p>" +
+        '<p class="orow__pay">' + esc(PAY_METHOD[o.payment_method] || "") + "</p>" +
+        '<p class="orow__chips">' + statusChip(o.status) + payChip(o.payment_status) + "</p>" +
+      "</div>" +
+      '<div class="orow__actions">' +
+        '<button class="mini-btn" type="button" data-oact="open" aria-label="Open order ' + num + '">Open</button>' +
+        (waNumberOf(o.customer_phone) ? '<a class="mini-btn" href="' + esc(waToCustomer(o)) + '" target="_blank" rel="noopener" aria-label="Message ' + esc(o.customer_name) + ' on WhatsApp about ' + num + '">' + icon("i-wa") + "WhatsApp</a>" : "") +
+      "</div>" +
+    "</li>";
+  }
+
+  function renderOrderRows() {
+    var ul = $("[data-orows]", ordersPanel);
+    if (!ul) return;
+    var list = visibleOrders(), all = orders.list.length, fresh = orders.list.filter(isNewOrder).length;
+    $("[data-ocount]", ordersPanel).textContent = !orders.loaded ? "" : ordFiltersOn()
+      ? plural(list.length, "order") + " found."
+      : plural(all, "order") + (fresh ? ", " + fresh + " new (not opened yet)." : ".") + (all >= 1000 ? " Showing the newest 1,000." : "");
+    ul.innerHTML = list.length
+      ? list.map(orderRowHtml).join("")
+      : '<li class="empty-list">' + (!orders.loaded ? "" : all ? "No orders match your search." : "No orders yet. Orders placed on the website appear here.") + "</li>";
+  }
+
+  /* list events */
+  ordersPanel.addEventListener("input", function (e) {
+    if (e.target.matches("[data-oq]")) { orderFilter.q = e.target.value; renderOrderRows(); }
+  });
+  ordersPanel.addEventListener("change", function (e) {
+    if (e.target.matches("[data-ostatus]")) { orderFilter.status = e.target.value; renderOrderRows(); }
+    if (e.target.matches("[data-opay]")) { orderFilter.pay = e.target.value; renderOrderRows(); }
+  });
+  ordersPanel.addEventListener("click", function (e) {
+    var b = e.target.closest("button[data-oact]");
+    if (!b || orderEd) return;
+    var act = b.getAttribute("data-oact");
+    if (act === "refresh") { loadOrders(false).then(function () { var r = $("[data-oact=refresh]", ordersPanel); if (r) r.focus(); }); return; }
+    if (act === "csv") { exportOrdersCsv(b); return; }
+    var row = b.closest("[data-oid]"), o = row && findOrder(row.getAttribute("data-oid"));
+    if (o && act === "open") openOrder(o);
+  });
+
+  /* ---------- one order ---------- */
+  function openOrder(o) {
+    var ed = orderEd = { id: o.id, original: clone(o), note: "", noteLoaded: false, saving: false, closed: false, snapshot: "" };
+    renderOrder();
+    window.scrollTo(0, 0);
+    $("[data-otitle]", ordersPanel).focus({ preventScroll: true });
+    // the private note
+    withSignal(sb.from("order_admin_notes").select("note").eq("order_id", o.id).maybeSingle()).then(function (r) {
+      if (orderEd !== ed) return;
+      var box = ed.form && ed.form.admin_note;
+      if (r.error) { if (box) { box.placeholder = "The note didn't load. Reload the page to try again."; } return; }
+      ed.note = (r.data && r.data.note) || "";
+      ed.noteLoaded = true;
+      if (box) { box.disabled = false; box.placeholder = "Only admins see this, e.g. “Asked to deliver after 5pm”"; if (!box.value) box.value = ed.note; }
+      ed.snapshot = JSON.stringify(collectOrder());
+      refreshOrderState();
+    }, function () { /* the note box stays disabled */ });
+    // opened: no longer "new"
+    if (isNewOrder(o)) {
+      ed.seen = withSignal(sb.from("orders").update({ seen_at: new Date().toISOString() }).eq("id", o.id).select("*")).then(function (r) {
+        if (r.error || !r.data || !r.data.length) return;
+        replaceOrder(r.data[0]);
+        updateNewCount();
+        if (orderEd === ed) ed.original = clone(r.data[0]);
+      }, function () { /* stays "new"; harmless */ });
+    }
+  }
+
+  function renderOrder() {
+    var ed = orderEd, o = ed.original;
+    var addr = [o.customer_address, o.city, has(o.district) ? o.district + " district" : "", o.postal_code].filter(has);
+    var phone = String(o.customer_phone || "");
+    ordersPanel.innerHTML =
+      '<div class="editor">' +
+        '<div class="editor-head">' +
+          '<button class="back-btn" type="button" data-od="back">' + icon("i-arrow-l") + "All orders</button>" +
+          '<div class="panel-actions">' +
+            (waNumberOf(phone) ? '<a class="btn btn--solid btn--sm" href="' + esc(waToCustomer(o)) + '" target="_blank" rel="noopener">' + icon("i-wa") + "Message on WhatsApp</a>" : "") +
+            (o.public_token ? '<a class="mini-btn" href="/order.html?t=' + encodeURIComponent(o.public_token) + '" target="_blank" rel="noopener noreferrer">Customer’s page</a>' : "") +
+          "</div>" +
+          '<h1 class="editor-title" tabindex="-1" data-otitle>Order ' + esc(o.order_number) + "</h1>" +
+          '<p class="order-sub">Placed ' + esc(when(o.created_at, true)) + (o.source === "admin" ? " (added by an admin)" : " on the website") +
+            (o.user_id ? " · by a signed-in customer" : " · as a guest") + "</p>" +
+        "</div>" +
+        '<div class="order-grid">' +
+          '<div class="order-grid__info">' +
+            section("o1", "Pieces", "",
+              '<div class="mtable-box"><table class="otable"><thead><tr><th scope="col">Piece</th><th scope="col">Size</th><th scope="col">Qty</th><th scope="col">Price</th><th scope="col">Total</th></tr></thead><tbody>' +
+                (o.items || []).map(function (it) {
+                  var name = esc(it.name) + (has(it.colour) ? '<span class="otable__sub">' + esc(it.colour) + "</span>" : "");
+                  return "<tr><td>" + (it.slug ? '<a class="text-link" href="/product.html?id=' + encodeURIComponent(it.slug) + '" target="_blank" rel="noopener">' + name + "</a>" : name) + "</td>" +
+                    "<td>" + esc(it.size) + "</td><td>" + esc(it.qty) + "</td>" +
+                    "<td>" + (it.price == null ? "On request" : esc(money(it.price))) + "</td>" +
+                    "<td>" + (it.price == null ? "—" : esc(money(it.price * (it.qty || 1)))) + "</td></tr>";
+                }).join("") +
+              "</tbody></table></div>" +
+              '<dl class="ototals">' +
+                "<div><dt>Subtotal</dt><dd>" + esc(o.subtotal === undefined ? "" : money(o.subtotal)) + "</dd></div>" +
+                (o.delivery_label !== undefined ? "<div><dt>Delivery" + (has(o.delivery_label) ? " (" + esc(o.delivery_label) + ")" : "") + "</dt><dd>" + (o.delivery_fee === 0 ? "Free" : esc(money(o.delivery_fee))) + "</dd></div>" : "") +
+                '<div class="ototals__total"><dt>Total</dt><dd>' + esc(money(o.total)) + "</dd></div>" +
+              "</dl>" +
+              (o.total == null ? '<p class="field__hint">The total isn’t known yet (a piece is “price on request”, or the delivery charge is “to be confirmed”). Agree it with the customer on WhatsApp.</p>' : "") +
+              (o.payment_method ? '<p class="order-pay">Payment method: <strong>' + esc(PAY_METHOD[o.payment_method] || o.payment_method) + "</strong></p>" : "")) +
+            section("o2", "Customer", "",
+              '<dl class="odetails">' +
+                "<div><dt>Name</dt><dd>" + esc(o.customer_name) + "</dd></div>" +
+                "<div><dt>Mobile</dt><dd>" + '<a class="text-link" href="tel:' + esc(phone.replace(/[^\d+]/g, "")) + '">' + esc(phone) + "</a></dd></div>" +
+                (has(o.customer_email) ? '<div><dt>Email</dt><dd><a class="text-link" href="mailto:' + esc(o.customer_email) + '">' + esc(o.customer_email) + "</a></dd></div>" : "") +
+                '<div><dt>Deliver to</dt><dd class="odetails__addr">' + addr.map(esc).join("<br>") + "</dd></div>" +
+                (has(o.customer_note) ? '<div><dt>Their note</dt><dd class="odetails__note">' + esc(o.customer_note) + "</dd></div>" : "") +
+              "</dl>") +
+          "</div>" +
+          '<form class="eform order-grid__manage" data-oform novalidate autocomplete="off">' +
+            section("o3", "Progress &amp; payment", "",
+              '<div class="field"><label for="od-status">Progress</label><select id="od-status" name="status" aria-describedby="od-status-hint">' +
+                ORDER_STATUS_KEYS.map(function (k) { return '<option value="' + k + '"' + (o.status === k ? " selected" : "") + ">" + ORDER_STATUS[k].label + "</option>"; }).join("") +
+              '</select><p class="field__hint" id="od-status-hint" data-status-hint>' + esc((ORDER_STATUS[o.status] || {}).hint || "") + "</p></div>" +
+              (o.payment_status !== undefined
+                ? '<div class="field"><label for="od-pay">Payment</label><select id="od-pay" name="payment_status">' +
+                    Object.keys(PAY_STATUS).map(function (k) { return '<option value="' + k + '"' + (o.payment_status === k ? " selected" : "") + ">" + PAY_STATUS[k] + "</option>"; }).join("") +
+                  "</select>" + (o.paid_at ? '<p class="field__hint">Marked paid on ' + esc(when(o.paid_at, true)) + ".</p>" : "") + "</div>"
+                : "") +
+              '<div class="field"><label for="od-msg">Message to the customer</label>' +
+                '<textarea id="od-msg" name="customer_message" rows="3" maxlength="2000" aria-describedby="od-msg-hint">' + esc(o.customer_message || "") + "</textarea>" +
+                '<p class="field__hint" id="od-msg-hint">Optional. Shown on the customer’s order page (and in My orders), e.g. “Sent with Domex, tracking 123456”.</p></div>' +
+              '<div class="field"><label for="od-note">Private note</label>' +
+                '<textarea id="od-note" name="admin_note" rows="3" maxlength="2000" disabled placeholder="Loading…" aria-describedby="od-note-hint"></textarea>' +
+                '<p class="field__hint" id="od-note-hint">Only admins see this. Customers never do.</p></div>') +
+            '<div class="savebar">' +
+              '<p class="savebar__state" data-ostate></p>' +
+              '<div class="savebar__actions"><button class="btn btn--solid" type="submit" data-od="save">Save</button></div>' +
+            "</div>" +
+          "</form>" +
+        "</div>" +
+      "</div>";
+    ed.form = $("[data-oform]", ordersPanel);
+    if (ed.noteLoaded) { ed.form.admin_note.disabled = false; ed.form.admin_note.value = ed.note; ed.form.admin_note.placeholder = ""; }
+    ed.snapshot = JSON.stringify(collectOrder());
+    refreshOrderState();
+  }
+
+  function collectOrder() {
+    var ed = orderEd, f = ed && ed.form;
+    if (!f) return {};
+    var out = { status: f.status.value, customer_message: f.customer_message.value.trim() };
+    if (f.payment_status) out.payment_status = f.payment_status.value;
+    if (ed.noteLoaded) out.note = f.admin_note.value.trim();
+    return out;
+  }
+  function orderDirty() {
+    return !!(orderEd && orderEd.form && JSON.stringify(collectOrder()) !== orderEd.snapshot);
+  }
+  function refreshOrderState() {
+    var ed = orderEd, el = ed && $("[data-ostate]", ordersPanel);
+    if (!el) return;
+    var dirty = orderDirty();
+    el.classList.toggle("is-dirty", dirty);
+    el.textContent = dirty ? "You have unsaved changes." : "All changes saved.";
+    var h = $("[data-status-hint]", ordersPanel);
+    if (h) h.textContent = (ORDER_STATUS[ed.form.status.value] || {}).hint || "";
+  }
+
+  ordersPanel.addEventListener("input", function () { if (orderEd) refreshOrderState(); });
+  ordersPanel.addEventListener("change", function () { if (orderEd) refreshOrderState(); });
+  ordersPanel.addEventListener("click", function (e) {
+    var b = e.target.closest("[data-od]");
+    if (!orderEd || !b) return;
+    if (b.getAttribute("data-od") === "back") closeOrder();
+  });
+  ordersPanel.addEventListener("submit", function (e) {
+    if (!orderEd || e.target !== orderEd.form) return;
+    e.preventDefault();
+    saveOrder();
+  });
+
+  async function closeOrder(force) {
+    var ed = orderEd;
+    if (!ed) return;
+    if (!force && orderDirty() && !(await confirmDiscard())) return;
+    ed.closed = true;
+    orderEd = null;
+    renderOrderList('[data-oid="' + ed.id + '"] .orow__num');
+  }
+
+  async function saveOrder() {
+    var ed = orderEd;
+    if (!ed || ed.saving) return;
+    if (ed.seen) { await ed.seen; ed.seen = null; if (orderEd !== ed) return; }   // "opened" is saved first
+    var d = collectOrder(), o = ed.original, before = JSON.parse(ed.snapshot || "{}");
+    var changes = {};
+    if (d.status !== o.status) changes.status = d.status;
+    if (d.payment_status !== undefined && d.payment_status !== o.payment_status) changes.payment_status = d.payment_status;
+    if (d.customer_message !== (o.customer_message || "")) changes.customer_message = d.customer_message;
+    var noteChanged = ed.noteLoaded && d.note !== before.note;
+    if (!Object.keys(changes).length && !noteChanged) { toast("There are no changes to save."); return; }
+    if (changes.status === "cancelled") {
+      var ok = await confirmBox({
+        title: "Cancel order " + o.order_number + "?",
+        html: "<p>The customer sees “Cancelled” on their order page. Pieces taken off the stock counts go back.</p><p>You can change it back later if you need to.</p>",
+        plain: "The customer sees Cancelled on their order page.",
+        ok: "Cancel the order", cancel: "Keep it", danger: true
+      });
+      if (!ok || orderEd !== ed) return;
+    }
+    ed.saving = true;
+    var done = busyButton($("[data-od=save]", ordersPanel), "Saving…");
+    var r = { data: [o] };
+    try {
+      if (Object.keys(changes).length) {
+        // only save if nobody else changed it since it was opened
+        r = await withSignal(sb.from("orders").update(changes).eq("id", o.id).eq("updated_at", o.updated_at).select("*"));
+        if (!r.error && (!r.data || !r.data.length)) {
+          r = { error: { code: "none", message: "someone else changed this order while you had it open. Go back to the list, press Refresh, and open it again" } };
+        }
+      }
+      if (!r.error && noteChanged) {
+        var n = await withSignal(sb.from("order_admin_notes").upsert({ order_id: o.id, note: d.note }, { onConflict: "order_id" }).select("note"));
+        if (n.error) r = { error: n.error, partly: Object.keys(changes).length ? r.data : null };
+        else ed.note = d.note;
+      }
+    } catch (err) { r = { error: err }; }
+    ed.saving = false;
+    done();
+    if (orderEd !== ed) return;
+    var saved = r.error ? r.partly : r.data;
+    if (saved && saved[0]) { replaceOrder(saved[0]); ed.original = clone(saved[0]); updateNewCount(); }
+    if (r.error) {
+      var code = String(r.error.code || "");
+      var text = code === "CUSTK" ? "Not saved: " + errText(r.error)
+        : code === "none" ? "Not saved: " + r.error.message + "."
+        : r.partly ? friendly(r.error, "the order was saved, but the private note wasn't")
+        : friendly(r.error, "not saved");
+      toast(text, "error");
+      if (code === "CUSTK") ed.form.status.focus();
+      return;
+    }
+    var keepFocus = document.activeElement && document.activeElement.id;
+    renderOrder();
+    if (keepFocus && document.getElementById(keepFocus)) document.getElementById(keepFocus).focus();
+    else { var sv = $("[data-od=save]", ordersPanel); if (sv) sv.focus(); }
+    toast(changes.status ? "Saved. Order " + o.order_number + " is now " + ORDER_STATUS[changes.status].label.toLowerCase() + "." : "Saved.");
+  }
+
+  /* ---------- CSV (the orders in the list, as filtered) ---------- */
+  async function fetchAllNotes() {
+    var r;
+    try { r = await withSignal(sb.from("order_admin_notes").select("order_id, note")); } catch (e) { r = { error: e }; }
+    var map = {};
+    (r.data || []).forEach(function (n) { map[n.order_id] = n.note; });
+    return { map: map, error: r.error };
+  }
+  function orderCsvRow(o, notes) {
+    return {
+      order_number: o.order_number,
+      placed: o.created_at,
+      progress: (ORDER_STATUS[o.status] || {}).label || o.status,
+      payment: PAY_STATUS[o.payment_status] || o.payment_status || "",
+      payment_method: PAY_METHOD[o.payment_method] || o.payment_method || "",
+      name: o.customer_name,
+      mobile: o.customer_phone,
+      email: o.customer_email || "",
+      address: o.customer_address,
+      city: o.city || "",
+      district: o.district || "",
+      postal_code: o.postal_code || "",
+      pieces: itemsText(o),
+      subtotal: o.subtotal,
+      delivery: o.delivery_label || "",
+      delivery_fee: o.delivery_fee,
+      total: o.total,
+      customer_note: o.customer_note || "",
+      message_to_customer: o.customer_message || "",
+      private_note: notes[o.id] || ""
+    };
+  }
+  async function exportOrdersCsv(btn) {
+    var list = visibleOrders();
+    if (!list.length) { toast("There are no orders in the list to export.", "error"); return; }
+    var label = btn.innerHTML;
+    btn.disabled = true; btn.textContent = "Preparing…";
+    var notes = await fetchAllNotes();
+    btn.disabled = false; btn.innerHTML = label;
+    var name = "curvana-orders-" + today() + ".csv";
+    download(name, toCsv(list.map(function (o) { return orderCsvRow(o, notes.map); })), "text/csv;charset=utf-8");
+    toast("Downloaded " + name + " (" + plural(list.length, "order") + ")." + (notes.error ? " The private notes couldn't be added." : " It has customers’ personal details: keep it private."));
+  }
+
+  // check for new orders every minute while the dashboard is open
+  setInterval(function () {
+    if (currentUser && entered && data.loaded && !orderEd && document.visibilityState === "visible") loadOrders(true);
+  }, ORDERS_REFRESH_MS);
+
+  /* ------------------------------------------------------------------
      BACKUP
      ------------------------------------------------------------------ */
   function csvCell(key, v) {
@@ -1789,15 +2475,21 @@
       var label = b.innerHTML;
       b.disabled = true; b.textContent = "Preparing…";
       var r;
-      try { r = await (kind === "products" ? fetchProducts() : withSignal(sb.from("site_settings").select("*"))); }
+      try { r = await (kind === "products" ? fetchProducts() : kind === "orders" ? fetchOrders() : withSignal(sb.from("site_settings").select("*"))); }
       catch (e) { r = { error: e }; }
+      var rows = r.data || [];
+      if (!r.error && kind === "orders") {
+        // add the private notes to each order
+        var notes = await fetchAllNotes();
+        if (notes.error) r = { error: notes.error };
+        else rows = rows.map(function (o) { var x = clone(o); x.admin_note = notes.map[o.id] || ""; return x; });
+      }
       b.disabled = false; b.innerHTML = label;
       if (r.error) { toast(friendly(r.error, "the backup wasn't made"), "error"); return; }
-      var rows = r.data || [];
       var name = "curvana-" + kind + "-" + today() + "." + fmt;
       if (fmt === "json") download(name, JSON.stringify(rows, null, 2) + "\n", "application/json");
       else download(name, toCsv(rows), "text/csv;charset=utf-8");
-      toast("Downloaded " + name + " (" + (kind === "products" ? plural(rows.length, "product") : "settings") + ").");
+      toast("Downloaded " + name + " (" + (kind === "products" ? plural(rows.length, "product") : kind === "orders" ? plural(rows.length, "order") + ". It has customers’ personal details: keep it private" : "settings") + ").");
     });
   });
 
@@ -1808,6 +2500,7 @@
     var jobs = [];
     if (productEd) { productEd.closed = true; jobs.push(discardUploads(productEd)); productEd = null; }
     if (settingsEd) { settingsEd.closed = true; jobs.push(discardUploads(settingsEd)); settingsEd = null; }
+    if (orderEd) { orderEd.closed = true; orderEd = null; }
     return Promise.all(jobs);
   }
   window.addEventListener("beforeunload", function (e) {
@@ -1817,6 +2510,7 @@
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
       if (activeTab === "products" && productEd) { e.preventDefault(); saveProduct(); }
       else if (activeTab === "settings" && settingsEd) { e.preventDefault(); saveSettings(); }
+      else if (activeTab === "orders" && orderEd) { e.preventDefault(); saveOrder(); }
     }
   });
   // a photo whose file is missing shows a plain box with a note

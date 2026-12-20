@@ -1,12 +1,13 @@
 # Curvana & Co website
 
-A simple website for Curvana & Co. It has no shopping cart. Customers pick a size and tap **Order on WhatsApp**. WhatsApp opens with their order message already written.
+A simple website for Curvana & Co. Customers choose a size and tap **Add to bag**, then check out **without an account**: name, mobile number, delivery address, delivery option and how they'd like to pay. The order is saved with a number (CUR-0001 …), and WhatsApp opens with the order message already written, so you confirm it together there. Customers can still tap **Or order on WhatsApp** on any piece instead. See [Cart, checkout and orders](#cart-checkout-and-orders).
 
 **Where the shop data comes from:** the products and the site settings (WhatsApp number, delivery details, "Our story", home page photos, size guide) live in a **Supabase database**. The website reads them every time someone opens a page. You change them in the **admin dashboard** at **https://curvanaco.netlify.app/admin**.
 
 Customers can save pieces to a **wishlist** with the heart on each piece. **Customer accounts** (sign in, My account, a wishlist on every device) are built but switched **off** until the website can send emails to customers. Shopping and ordering on WhatsApp never need an account.
 
 - [The admin dashboard (for the person who runs the shop)](#the-admin-dashboard)
+- [Cart, checkout and orders](#cart-checkout-and-orders)
 - [Customer accounts and wishlists](#customer-accounts-and-wishlists)
 - [Publishing the website (Netlify)](#publishing-the-website-netlify)
 - [Supabase setup (for Pawan)](#supabase-setup)
@@ -89,6 +90,7 @@ The **Site settings** tab has:
 - **Customer accounts:** the on/off switch for Sign in and My account on the website. Leave it off for now: see [Customer accounts and wishlists](#customer-accounts-and-wishlists). The dashboard asks you to confirm before it's turned on or off.
 - **Contact:** the WhatsApp number (type it the usual way, for example *070 369 9555*; every WhatsApp button uses it), email address and Instagram username.
 - **Delivery & exchanges:** delivery time, delivery charge and exchange policy. They show on the home page and on every product page. While a box is empty, the home page shows a reminder in [square brackets], so please fill these in.
+- **Checkout:** the delivery options customers choose from at checkout, the ways to pay, and your bank details. See [Checkout settings](#checkout-settings).
 - **Our story:** the heading, the text and an optional short quote.
 - **Home page photos:** the big photo at the top, the plus-size section photos, the delivery photo and the "Our story" photos. **Upload photo** / **Replace photo** uploads your own. The **Stock photo** switch marks temporary stock pictures. It switches off by itself when you upload your own.
 - **Instagram photos:** up to 6.
@@ -103,6 +105,7 @@ If you change the WhatsApp number, tell Pawan too: the website keeps a copy of t
 Open the **Backup** tab and click the buttons to download:
 
 - **Products (JSON)** and **Products (CSV)**: every product, including hidden ones.
+- **Orders (JSON)** and **Orders (CSV)**: every order (the newest 1,000), with your private notes. These files have customers' names, phone numbers and addresses: keep them private.
 - **Settings (JSON)** and **Settings (CSV)**: the site settings.
 
 The file names include the date, for example `curvana-products-2026-12-19.json`. Keep them somewhere safe, for example in Google Drive. Do it every month, and before deleting anything big.
@@ -121,12 +124,76 @@ To put a backup back, Pawan can import the CSV in Supabase → **Table Editor** 
 - **"Someone else changed this product while you were editing."** Two people edited the same thing at once. Copy anything you need, go back to the list and open it again.
 - **"The database refused this. Your account may no longer be an admin."** Sign out and in again, or ask Pawan.
 - **"Your sign-in has expired."** Sign out and sign in again.
+- **"Not saved: Not enough stock: …"** (Orders) You're confirming an order, but the stock count for one of its sizes is lower than the order needs (usually: two people ordered the last piece). Correct the count in **Products** if it's wrong, or clear it to stop counting that size, or tell the customer it has sold out and cancel the order.
+- **"Someone else changed this order while you had it open."** Go back to the list, press **Refresh**, and open it again.
 
 ### Orders
 
-The **Orders** tab says "Coming soon". Orders placed on the website will appear there in a later update. For now, orders still come in on WhatsApp.
+The **Orders** tab lists every order placed on the website, newest first. Orders you haven't opened yet are **New**: they have a wine line and a "New" label, and the tab shows how many there are (for example **Orders ②**). The dashboard checks for new orders every minute while it's open, and you can press **Refresh** any time.
+
+- **Search** by order number, name, phone number (typed any way), city, district, email or piece. **Progress** and **Payment** narrow the list down, for example "New (not opened yet)" or "Unpaid".
+- **Open** an order to see the pieces, totals, delivery option, how they want to pay, and the customer's name, mobile, email, address and note.
+- **Message on WhatsApp** opens a chat with the customer, starting "Hello Nimali, this is Curvana & Co about your order CUR-0007 …". **Customer's page** opens the page the customer sees.
+- **Progress:** Requested → Confirmed → Shipped → Delivered, or Cancelled. Customers see it (as "Received", "Confirmed", "On its way", "Delivered", "Cancelled") on their order page and in My orders. Cancelling asks you first.
+- **Payment:** Unpaid, Paid or Refunded. The date it was marked paid is kept.
+- **Message to the customer:** optional, shown on their order page, for example "Sent with Domex, tracking 123456".
+- **Private note:** only admins ever see it.
+- Click **Save**.
+- **Export CSV** downloads the orders in the list (as searched and filtered) for Excel or Google Sheets, with your private notes.
+
+**A normal order:** it arrives as **Requested** and the customer sends you the WhatsApp message. Check the pieces, agree the delivery charge and total if they say "to be confirmed", then set **Confirmed**. Mark **Paid** when the money is in (bank transfer: when they've sent the slip; cash on delivery: when the courier pays you). Set **Shipped** when it goes out, and **Delivered** when it arrives.
+
+**Stock counts** (only if you count stock, see [Stock counts](#stock-counts)): setting an order to **Confirmed** (or straight to Shipped or Delivered) takes its pieces off the counts. **Cancelled**, or back to **Requested**, puts them back.
 
 ---
+
+## Cart, checkout and orders
+
+*How it works for customers.* They choose a size and tap **Add to bag** ("Added to your bag · View bag"). The bag icon in the header shows how many pieces are in it. In the bag they change quantities (up to 10 of a piece), remove pieces, and see the subtotal. Pieces that have sold out or been taken off the shop are marked, and checkout waits until they're removed. **Checkout** asks for their name, a Sri Lankan mobile number, an optional email, their address, city, district and optional postal code and notes, then a delivery option and a way to pay. **Place order via WhatsApp** saves the order and opens the order page: the order number, a big **Send order on WhatsApp** button (the message is written: number, pieces and sizes, totals, delivery, payment, name and city), and what happens next. With bank transfer, the page shows your bank details and asks them to use the order number as the reference. The message has a link to each piece's page under its line, and ends with **View in admin**: a link that opens the order in the dashboard (only for signed-in admins; anyone else gets the sign-in page).
+
+Customers don't need an account. Signed-in customers (when customer accounts are on) get their name, phone, email and address filled in, their bag is kept on every device, and they see their orders and progress in **My account → My orders**. Guests get a private link to their order page instead (it stops working after 90 days, and never shows their phone number, email or street address).
+
+The bag is kept in the browser (and, when signed in, in the account). Nothing is charged on the website.
+
+**Before 04 is run** (see below), everything works except placing the order: the checkout page says ordering on the website opens soon, with a **Send my bag on WhatsApp** button.
+
+### Switching it on: run 04_cart_checkout_orders.sql
+
+*For Pawan, once.* Supabase → **SQL Editor** → **New query** → paste all of `supabase/04_cart_checkout_orders.sql` → **Run**. The check at the bottom should show **one row, every column `true`**: `place_order_ready`, `guests_can_order`, `guests_cant_read_orders`, `no_direct_customer_orders`, `delivery_options_set`, `ip_secret_private`. It's safe to run again. Then, in the dashboard, set up [Checkout settings](#checkout-settings) (the starting delivery option is "Islandwide delivery", charge to be confirmed).
+
+It adds: the checkout settings, stock counts, the extra order details (city, district, postal code, delivery, payment method and status, the private link code), the bag for signed-in customers (`cart_items`), a table ready for card payments later (`order_payments`), the anti-spam counter (`order_attempts`), and the `place_order` and `get_order_receipt` functions.
+
+### Checkout settings
+
+Dashboard → **Site settings** → **Checkout**:
+
+- **Delivery options** (up to 10). Each has a **name** customers see (for example "Colombo & suburbs"), an optional **short note** ("1–2 working days"), a **charge** in rupees (leave it empty to agree it on WhatsApp: the order then says "to be confirmed"; type 0 for free), an optional **Free over** amount (orders of at least that much get free delivery), and **Where**: tick districts to offer it only there, or none for everywhere. Use the arrows to change the order. Customers only see the options for the district they choose.
+- **Ways to pay:** Cash on delivery, Bank transfer, Agree on WhatsApp. At least one must be on.
+- **Bank details:** shown only to customers who chose bank transfer, on their order page. If it's empty, the page says you'll send them on WhatsApp.
+
+The home page questions ("How can I pay?") mention cash on delivery and bank transfer. If you switch one of those off, ask Pawan to change that answer in `index.html`.
+
+### Stock counts
+
+Optional. In **Products → Edit → Sizes & measurements**, each size has a **How many** box:
+
+- **Empty** (the starting point): that size isn't counted. Switch it on or off by hand, as before.
+- **A number:** how many you have. When you set an order to **Confirmed**, its pieces come off the count; when a count reaches **0**, the size switches off by itself (crossed out on the website). Cancelling puts them back and switches the size on again. Typing 0 in the box switches the size off; typing more switches it back on.
+- The product list shows the count next to each counted size, and product pages say "Only 2 left" when 3 or fewer are left.
+
+**Why counts go down at Confirmed, not when the order is placed:** many orders change or don't go ahead after the WhatsApp chat, and holding pieces for orders that never happen would show "sold out" when they aren't. The catch: two customers can order the last piece at the same time. The website checks the count when each order is placed, so it only happens within those minutes; when you confirm the second one, the dashboard refuses with "Not enough stock" and you can tell the customer. For a small shop this is the simplest thing that works reliably. Holding stock when an order is placed (reservations that run out) can be added later if it becomes a problem.
+
+### How orders are kept safe
+
+- **The browser never decides a price.** It sends only which pieces, sizes and quantities, the customer's details, and the chosen delivery option and way to pay. The database function `place_order` (security definer) checks each piece is on the shop, the size is sold and in stock, and the quantity is 1–10. It then takes the names, colours and prices from the `products` table, works out the subtotal, the delivery charge (from your Checkout settings, including "free over" and districts) and the total, and saves the order. Pieces with "Price on request" make the total "to be confirmed".
+- **Guests can only order through that function.** Nobody can add, change or read orders directly from the website, and the function returns only that order's own summary. The order page link uses a long random code (not the order number), and `get_order_receipt` never returns a phone number, email or street address.
+- **No double orders:** each checkout attempt has its own code. If the connection drops and the customer taps again, they get the same order back, not a second one.
+- **Spam protection:**
+  - A hidden box that people never see but simple robots fill in (a "honeypot"): those orders are refused.
+  - Limits: 3 orders per mobile number per hour and 8 per day; 15 per internet connection per hour; 40 for the whole shop in 10 minutes. Customers who hit a limit are offered WhatsApp instead.
+  - The internet (IP) address is never stored: only a scrambled code mixed with a random secret that only the database knows, deleted after 2 days.
+- **Cloudflare Turnstile** (a "are you human?" check): not needed yet. The limits above stop casual abuse, every order is checked by a person on WhatsApp before anything is sent, and Turnstile adds a step that can confuse customers in Instagram's and Facebook's in-app browsers. If fake orders ever become a nuisance, add it: it needs a free Cloudflare account and a small Supabase **Edge Function** that checks the Turnstile answer with Cloudflare's secret key before calling `place_order` (the secret key must never be in the website's files).
+- **Card payments later (PayHere):** orders already have `payment_method` (which can be `card`), `payment_status` (unpaid / paid / refunded), `paid_at`, `currency` and a separate `order_payments` table for the payment company's records. Adding PayHere means: a "Pay by card" choice, a Supabase Edge Function that creates the payment with PayHere's merchant secret (kept in Supabase secrets, never in website files), and a second Edge Function for PayHere's "notify" message that checks its signature, adds a row to `order_payments` and marks the order paid. Customers' browsers are never trusted to say an order is paid.
 
 ## Customer accounts and wishlists
 
@@ -264,8 +331,9 @@ How it works:
 3. Do the same with `supabase/02_seed.sql`. The result at the bottom should show **products: 6** and **settings_rows: 1**.
 
 4. Then `supabase/03_customer_accounts.sql` (customer accounts: the on/off switch and "delete my account").
+5. Then `supabase/04_cart_checkout_orders.sql` (cart, checkout and orders). Its check at the bottom should be all `true`.
 
-All three files are safe to run again. They don't delete anything, and the seed never overwrites rows that already exist.
+All four files are safe to run again. They don't delete anything, and the seed never overwrites rows that already exist.
 
 ### 2. Make someone an admin
 
@@ -321,24 +389,27 @@ where schemaname = 'public'
 order by tablename;
 ```
 
-Every row must say `rowsecurity = true`: `admins`, `order_admin_notes`, `orders`, `products`, `profiles`, `site_settings` and `wishlists`. **Advisors → Security Advisor** should show no "RLS disabled" errors.
+Every row must say `rowsecurity = true`: `admins`, `cart_items`, `order_admin_notes`, `order_attempt_secret`, `order_attempts`, `order_payments`, `orders`, `products`, `profiles`, `site_settings` and `wishlists`. **Advisors → Security Advisor** should show no "RLS disabled" errors.
 
 ### What the rules are
 
 | Table | Visitors | Logged-in customer | Admin |
 |---|---|---|---|
 | `products` | read published | read published | read, add, edit, delete everything |
-| `site_settings` | read (including the `customer_accounts` switch) | read | read, edit |
+| `site_settings` | read (including the `customer_accounts` switch and the checkout settings) | read | read, edit |
 | `profiles` | none | read and edit own name, phone and address; delete own account (`delete_my_account()`, which deletes the profile and wishlist too) | read all |
 | `wishlists` | none | read, add and remove own | none (their own only, like customers) |
-| `orders` | none | create own (status "requested"), read own, including the message to customer | read and update all (including the message to customer), create |
+| `orders` | none directly; place one only through `place_order()`, see its summary through `get_order_receipt()` with the private link | the same, plus read own (My orders) | read all; update progress, payment, the message to customer, details and "seen"; create. Nobody deletes |
+| `cart_items` (bag) | none (the bag stays in the browser) | read, add, change and remove own (up to 30 lines) | none (their own only) |
+| `order_payments` | none | none | read (only the payment company's Edge Function will write here, later) |
+| `order_attempts`, `order_attempt_secret` (anti-spam) | none | none | none (only `place_order()` uses them) |
 | `order_admin_notes` (private notes) | none | none, not even on their own orders | read, add, edit, delete |
 | `admins` | none | none | read |
 | Storage `product-photos` | view photos by link | view photos by link | list, upload, replace, delete (images only, 5 MB each) |
 
 The admin dashboard relies on these rules. It never has more power than the signed-in person: a non-admin who signs in gets "You don't have access", and even if they bypassed the page with their own code, the database would refuse every change. The dashboard also checks that each save really changed a row, and only saves a product or the settings if nobody else changed them since they were opened.
 
-Orders: the customer's browser only sends the product, size and quantity. The database looks up the name, colour and price itself, works out the total, and gives the order a number (CUR-0001, CUR-0002 …). A customer can't change a price or a status. Nobody can delete orders from the website; cancel them instead.
+Orders: see [How orders are kept safe](#how-orders-are-kept-safe). A customer can't change a price or a status. Nobody can delete orders from the website; cancel them instead.
 
 Each order can have two kinds of notes:
 
@@ -355,22 +426,26 @@ In `index.html`, `product.html`, `wishlist.html`, `account.html`, `privacy.html`
 
 | File | What it is |
 |---|---|
-| `admin/index.html`, `admin/admin.js`, `admin/admin.css` | The admin dashboard at `/admin` (sign in, products, photos, site settings, backup) |
+| `admin/index.html`, `admin/admin.js`, `admin/admin.css` | The admin dashboard at `/admin` (sign in, products and stock counts, photos, site settings and checkout settings, orders, backup) |
+| `bag.html` | The bag |
+| `checkout.html` | Checkout (no account needed) |
+| `order.html` | The order page customers get after ordering: `order.html?t=<private code>` |
+| `js/cart.js` | The bag (browser or account), the header bag count, and everything on `bag.html`, `checkout.html`, `order.html` and My orders |
 | `wishlist.html` | My wishlist |
 | `account.html` | Sign in, create an account, reset password and My account (only when customer accounts are on) |
 | `privacy.html` | Privacy policy, with the **[To confirm: …]** gaps to fill in |
 | `js/account.js` | The wishlist (browser or account), Sign in and the name menu in the header, and everything on `account.html` |
 | `js/supabase-config.js` | Supabase project address and **publishable** key, used by the shop and the dashboard |
-| `supabase/01_schema.sql`, `supabase/02_seed.sql`, `supabase/03_customer_accounts.sql` | The database tables, security rules and starting data, then the customer accounts switch and "delete my account" (see "Supabase setup") |
+| `supabase/01_schema.sql`, `supabase/02_seed.sql`, `supabase/03_customer_accounts.sql`, `supabase/04_cart_checkout_orders.sql` | The database tables, security rules and starting data, then the customer accounts switch and "delete my account" (see "Supabase setup") |
 | `index.html` | Home page: hero, shop by category, featured carousel, plus-size, the shop (tabs), why us, how to order, delivery, questions + size guide, our story, Instagram, final WhatsApp section |
 | `product.html` | The product page. One page shows any product, using the link `product.html?id=...` |
 | `app.js` | Shop code: loads the products and settings from Supabase, then builds the categories, carousel, shop tabs and product pages. Also shows the loading shapes and the "Connection problem" message |
-| `css/` | Design: `tokens.css` (colours, type, spacing), `base.css`, `components.css`, `home.css`, `product.css`, `pages.css` (account, wishlist, privacy). The dashboard uses the same files |
+| `css/` | Design: `tokens.css` (colours, type, spacing), `base.css`, `components.css`, `home.css`, `product.css`, `pages.css` (account, wishlist, privacy), `shop.css` (bag, checkout, order page, My orders). The dashboard uses the same files |
 | `assets/fonts/` | Questrial font and its licence (`OFL.txt`, keep it with the font) |
 | `images/` | Starter photos. See `images/PHOTO-NAMES.txt` |
 | `images/stock/` | Pexels stock photos used only as home page mood pictures, with `CREDITS.md` |
 | `netlify.toml` | Netlify settings: no build step, publish the top folder |
-| `_headers` | Netlify headers: keep `/admin`, `account.html` and `wishlist.html` out of Google, and don't allow `/admin` or `account.html` inside other websites' frames |
+| `_headers` | Netlify headers: keep `/admin`, `account.html`, `wishlist.html`, `bag.html`, `checkout.html` and `order.html` out of Google; don't allow `/admin`, `account.html`, `checkout.html` or `order.html` inside other websites' frames; never send the order page's private link on to other websites |
 | `favicon.svg`, `favicon-32.png`, `apple-touch-icon.png` | The "C" icon in the browser tab |
 | `og-image.png` | Picture shown when the link is shared on WhatsApp or Instagram |
 
@@ -378,7 +453,7 @@ In `index.html`, `product.html`, `wishlist.html`, `account.html`, `privacy.html`
 
 ## Website address
 
-The site address is `curvanaco.netlify.app`. It appears in `index.html`, `product.html` and `privacy.html`, and in Supabase under **Authentication → URL Configuration**. If you ever change the site name on Netlify, replace every `curvanaco.netlify.app` in those places. If you skip this, links shared on WhatsApp or Instagram won't show the preview picture, and password reset links won't work.
+The site address is `curvanaco.netlify.app`. It appears in `js/supabase-config.js` (`siteUrl`: the product and admin links in WhatsApp order messages use it), in `index.html`, `product.html` and `privacy.html`, and in Supabase under **Authentication → URL Configuration**. If you ever change the site name on Netlify, replace every `curvanaco.netlify.app` in those places. If you skip this, links shared on WhatsApp or Instagram won't show the preview picture, and password reset links won't work.
 
 ## Link preview picture
 

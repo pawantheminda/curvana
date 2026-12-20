@@ -29,3 +29,32 @@
   X-Robots-Tag: noindex
 /wishlist
   X-Robots-Tag: noindex
+
+# Shopping: bag, checkout (address and phone are typed here) and the order
+# page (its address holds the private code for the order: never send it on).
+/bag.html
+  X-Robots-Tag: noindex
+/bag
+  X-Robots-Tag: noindex
+/checkout.html
+  X-Robots-Tag: noindex
+  X-Frame-Options: DENY
+  Content-Security-Policy: frame-ancestors 'none'
+  Referrer-Policy: same-origin
+/checkout
+  X-Robots-Tag: noindex
+  X-Frame-Options: DENY
+  Content-Security-Policy: frame-ancestors 'none'
+  Referrer-Policy: same-origin
+/order.html
+  X-Robots-Tag: noindex, nofollow
+  X-Frame-Options: DENY
+  Content-Security-Policy: frame-ancestors 'none'
+  Referrer-Policy: no-referrer
+  Cache-Control: no-cache
+/order
+  X-Robots-Tag: noindex, nofollow
+  X-Frame-Options: DENY
+  Content-Security-Policy: frame-ancestors 'none'
+  Referrer-Policy: no-referrer
+  Cache-Control: no-cache

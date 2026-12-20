@@ -1,0 +1,1035 @@
+/* =====================================================================
+   Curvana & Co — the bag, checkout, order confirmation and My orders.
+   You don't need to edit this file.
+
+   THE BAG
+     "Add to bag" on a product page saves the piece and size here.
+     Signed out (or while customer accounts are off) the bag is kept in
+     this browser (localStorage). Signed in, it's also saved to the
+     account (table cart_items), so it's there on every device. Pieces
+     that are hidden, deleted or sold out since are shown as such and
+     can't be ordered.
+
+   CHECKOUT (checkout.html) — no account needed
+     The browser sends only the pieces, sizes and quantities, the
+     customer's details and their choices. The database function
+     place_order() (supabase/04_cart_checkout_orders.sql) checks
+     everything again, prices it from the products table, saves the order
+     and gives it a number (CUR-0001 …). Prices shown here are only a
+     preview.
+
+   ORDER PAGE (order.html?t=<private code>)
+     The confirmation, with a button that sends the order to the shop on
+     WhatsApp, and the next steps for the way the customer chose to pay.
+
+   app.js calls CurvanaCart.start() once the products and settings have
+   loaded. js/account.js (sign in) loads before this file.
+   ===================================================================== */
+(function () {
+  "use strict";
+
+  var CFG = window.CURVANA_SUPABASE || {};
+  var ACC = window.CurvanaAccount || null;
+  var BAG_KEY = "curvana-bag";
+  var LAST_ORDER_KEY = "curvana-last-order";
+  var SIZES = ["L", "XL", "2XL", "3XL", "4XL"];
+  var MAX_QTY = 10;           // per piece and size (the database's limit)
+  var MAX_LINES = 20;         // per order (the database's limit)
+  var REQUEST_TIMEOUT_MS = 20000;
+  var UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  var EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  var DISTRICTS = ["Ampara", "Anuradhapura", "Badulla", "Batticaloa", "Colombo", "Galle", "Gampaha", "Hambantota",
+    "Jaffna", "Kalutara", "Kandy", "Kegalle", "Kilinochchi", "Kurunegala", "Mannar", "Matale", "Matara",
+    "Monaragala", "Mullaitivu", "Nuwara Eliya", "Polonnaruwa", "Puttalam", "Ratnapura", "Trincomalee", "Vavuniya"];
+
+  /* the ways to pay, in our words (which ones are offered: Admin → Site settings → Checkout) */
+  var PAY = {
+    cod: { label: "Cash on delivery", text: "Pay the courier in cash when your parcel arrives." },
+    bank: { label: "Bank transfer", text: "Pay into our bank account. You'll see our bank details as soon as you've placed your order." },
+    whatsapp: { label: "Agree on WhatsApp", text: "Not sure yet? We'll sort out payment together when we confirm your order." }
+  };
+  var PAY_ORDER = ["cod", "bank", "whatsapp"];
+  /* order progress, as customers see it */
+  var STATUS = { requested: "Received", confirmed: "Confirmed", shipped: "On its way", delivered: "Delivered", cancelled: "Cancelled" };
+  var PAY_STATUS = { unpaid: "Not paid yet", paid: "Paid", refunded: "Refunded" };
+
+  /* ---------- helpers ---------- */
+  function $(sel, root) { return (root || document).querySelector(sel); }
+  function $$(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
+  function has(v) { return v !== undefined && v !== null && String(v).trim() !== ""; }
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+  function icon(name) { return '<svg class="icon" aria-hidden="true" focusable="false"><use href="#i-' + name + '"/></svg>'; }
+  function money(n) { return "Rs. " + Number(n).toLocaleString("en-LK"); }
+  function plural(n, one, many) { return n + " " + (n === 1 ? one : many); }
+  function toast(text, kind, link) { if (ACC && ACC.toast) ACC.toast(text, kind, link); }
+
+  function lsGet(k) { try { return window.localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { window.localStorage.setItem(k, v); return true; } catch (e) { return false; } }
+  function ssGet(k) { try { return window.sessionStorage.getItem(k); } catch (e) { return null; } }
+  function ssSet(k, v) { try { window.sessionStorage.setItem(k, v); } catch (e) { /* not essential */ } }
+
+  function uuid() {
+    if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+    var b = crypto.getRandomValues(new Uint8Array(16));
+    b[6] = (b[6] & 15) | 64; b[8] = (b[8] & 63) | 128;
+    var h = Array.prototype.map.call(b, function (x) { return (x + 256).toString(16).slice(1); }).join("");
+    return h.slice(0, 8) + "-" + h.slice(8, 12) + "-" + h.slice(12, 16) + "-" + h.slice(16, 20) + "-" + h.slice(20);
+  }
+
+  /* A Sri Lankan mobile number as typed → "077 123 4567", or "" if it isn't one (same rule as the database) */
+  function lkMobile(v) {
+    var d = String(v || "").replace(/\D/g, "");
+    if (/^0094/.test(d)) d = d.slice(4);
+    if (/^94/.test(d) && d.length === 11) d = d.slice(2);
+    if (/^7\d{8}$/.test(d)) d = "0" + d;
+    if (!/^07\d{8}$/.test(d)) return "";
+    return d.slice(0, 3) + " " + d.slice(3, 6) + " " + d.slice(6);
+  }
+
+  function limit(query) {
+    if (query && typeof query.abortSignal === "function" && window.AbortSignal && AbortSignal.timeout) {
+      return query.abortSignal(AbortSignal.timeout(REQUEST_TIMEOUT_MS));
+    }
+    return query;
+  }
+  function errText(err) { return err ? String(err.message || err.details || err.code || err) : ""; }
+  function isNetwork(err) {
+    var m = errText(err).toLowerCase();
+    return (err && (err.name === "AbortError" || err.name === "TimeoutError")) || !navigator.onLine ||
+      /failed to fetch|networkerror|load failed|network request failed|abort|timed? ?out/.test(m);
+  }
+  /* the table or function from supabase/04_cart_checkout_orders.sql isn't there yet */
+  function notSetUp(err) {
+    var c = String((err && err.code) || "");
+    return c === "PGRST202" || c === "PGRST205" || c === "42P01" || c === "42883" || c === "42703" ||
+      /could not find the (function|table)|does not exist|schema cache/i.test(errText(err));
+  }
+
+  /* a database connection: the signed-in one when there is one (so the order is linked to the account) */
+  var anonDb = null;
+  function db() {
+    var c = ACC && ACC.client ? ACC.client() : null;
+    if (c) return c;
+    if (!anonDb && window.supabase && window.supabase.createClient && has(CFG.url) && has(CFG.publishableKey)) {
+      anonDb = window.supabase.createClient(CFG.url, CFG.publishableKey, {
+        auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
+      });
+    }
+    return anonDb;
+  }
+
+  /* ==================================================================
+     STATE (filled in by start())
+     ================================================================== */
+  var shop = null;            // from app.js: products, settings, helpers
+  var byId = {};              // product uuid → product
+  var started = false;
+
+  /* ==================================================================
+     THE BAG: [{id: product uuid, size, qty}], newest first.
+     owner: null = this browser's own bag; a user id = a copy of that
+     account's bag (thrown away on sign out, so a shared computer doesn't
+     show the next person someone else's bag).
+     ================================================================== */
+  function cleanLines(list) {
+    var seen = {}, out = [];
+    (Array.isArray(list) ? list : []).forEach(function (l) {
+      if (!l || !UUID.test(String(l.id)) || SIZES.indexOf(l.size) < 0) return;
+      var k = l.id + "|" + l.size;
+      if (seen[k]) return;
+      seen[k] = true;
+      var q = Math.floor(Number(l.qty));
+      out.push({ id: l.id, size: l.size, qty: isFinite(q) ? Math.min(MAX_QTY, Math.max(1, q)) : 1 });
+    });
+    return out.slice(0, 30);
+  }
+  function readBag() {
+    var v;
+    try { v = JSON.parse(lsGet(BAG_KEY) || "null"); } catch (e) { v = null; }
+    if (Array.isArray(v)) v = { owner: null, items: v };
+    if (!v || typeof v !== "object") v = { owner: null, items: [] };
+    return { owner: UUID.test(String(v.owner)) ? v.owner : null, items: cleanLines(v.items) };
+  }
+  var bag = readBag();
+  var listeners = [];
+  var storageWarned = false;
+
+  function save() {
+    if (lsSet(BAG_KEY, JSON.stringify(bag))) return;
+    if (!storageWarned) {
+      storageWarned = true;
+      toast("Your browser isn't letting this website save your bag (private browsing?). It's kept until you close this page.", "error");
+    }
+  }
+  function changed() {
+    renderCount();
+    listeners.forEach(function (fn) { try { fn(); } catch (e) { console.error(e); } });
+  }
+  window.addEventListener("storage", function (e) {
+    if (e.key === BAG_KEY) { bag = readBag(); changed(); }
+  });
+
+  function findLine(id, size) {
+    for (var i = 0; i < bag.items.length; i++) if (bag.items[i].id === id && bag.items[i].size === size) return bag.items[i];
+    return null;
+  }
+
+  /* the most of one piece and size someone can have in the bag */
+  function maxFor(p, size) {
+    var n = MAX_QTY;
+    if (p && p.stock && typeof p.stock[size] === "number") n = Math.min(n, p.stock[size]);
+    return n;
+  }
+
+  /* each line with its product and whether it can be ordered */
+  function lines() {
+    return bag.items.map(function (l) {
+      var p = byId[l.id] || null;
+      var status = "ok", max = MAX_QTY;
+      if (started && !p) status = "unavailable";
+      else if (p && (p.sizes || []).indexOf(l.size) < 0) status = "sold_out";
+      else if (p) {
+        max = maxFor(p, l.size);
+        if (l.qty > max) status = "low";
+      }
+      return { id: l.id, size: l.size, qty: l.qty, product: p, status: status, max: max,
+        price: p && has(p.price) ? Number(p.price) : null };
+    });
+  }
+  function summary() {
+    var all = lines(), ok = all.filter(function (l) { return l.status === "ok"; });
+    var unknown = ok.some(function (l) { return l.price === null; });
+    var sub = ok.reduce(function (s, l) { return s + (l.price || 0) * l.qty; }, 0);
+    return {
+      lines: all, ok: ok,
+      problems: all.filter(function (l) { return l.status !== "ok"; }),
+      count: ok.reduce(function (s, l) { return s + l.qty; }, 0),
+      subtotal: unknown ? null : sub,
+      unknown: unknown
+    };
+  }
+
+  /* add a piece; returns {ok, qty, max, reason} */
+  function add(id, size, qty) {
+    qty = Math.max(1, Math.floor(Number(qty) || 1));
+    if (!UUID.test(String(id)) || SIZES.indexOf(size) < 0) return { ok: false, reason: "invalid" };
+    var p = byId[id];
+    if (p && (p.sizes || []).indexOf(size) < 0) return { ok: false, reason: "sold_out" };
+    var max = maxFor(p, size);
+    var line = findLine(id, size);
+    if (!line && bag.items.length >= MAX_LINES) return { ok: false, reason: "full" };
+    var before = line ? line.qty : 0;
+    if (before >= max) return { ok: false, reason: "max", max: max, qty: before };
+    var after = Math.min(max, before + qty);
+    if (line) {
+      line.qty = after;
+      bag.items = [line].concat(bag.items.filter(function (x) { return x !== line; }));   // to the top
+    } else {
+      bag.items.unshift({ id: id, size: size, qty: after });
+    }
+    save();
+    changed();
+    pushLine(id, size, after);
+    return { ok: true, qty: after, max: max, capped: after < before + qty };
+  }
+  function setQty(id, size, qty) {
+    var line = findLine(id, size);
+    if (!line) return;
+    qty = Math.max(1, Math.min(MAX_QTY, Math.floor(Number(qty) || 1)));
+    if (qty === line.qty) return;
+    line.qty = qty;
+    save();
+    changed();
+    pushLine(id, size, qty);
+  }
+  function remove(id, size) {
+    var before = bag.items.length;
+    bag.items = bag.items.filter(function (l) { return !(l.id === id && l.size === size); });
+    if (bag.items.length === before) return;
+    save();
+    changed();
+    pushLine(id, size, 0);
+  }
+  function clearBag() {
+    bag.items = [];
+    save();
+    changed();
+  }
+
+  /* ---------- the account's copy (customer accounts, signed in) ---------- */
+  var remote = { user: null, ready: false, off: false };
+
+  function accountUser() {
+    if (!ACC || !ACC.user) return null;
+    var st = ACC.status();
+    return st.signedIn ? ACC.user() : null;
+  }
+
+  async function pushLine(id, size, qty) {
+    var user = accountUser();
+    if (!user || !remote.ready || remote.user !== user.id || bag.owner !== user.id) return;
+    var c = db(), r;
+    try {
+      r = await limit(qty > 0
+        ? c.from("cart_items").upsert({ user_id: user.id, product_id: id, size: size, qty: qty }, { onConflict: "user_id,product_id,size" })
+        : c.from("cart_items").delete().eq("user_id", user.id).eq("product_id", id).eq("size", size));
+    } catch (e) { r = { error: e }; }
+    if (r.error && !(String(r.error.code) === "23503")) {      // 23503: the piece was deleted; nothing to save
+      toast(isNetwork(r.error)
+        ? "Your bag is saved on this device, but we couldn't save it to your account (no connection)."
+        : "Your bag is saved on this device, but we couldn't save it to your account.", "error");
+    }
+  }
+
+  /* after signing in: add this browser's bag to the account's, then use the account's */
+  async function syncAccount(user) {
+    remote.user = user.id;
+    remote.ready = false;
+    var c = db(), r;
+    try {
+      r = await limit(c.from("cart_items").select("product_id, size, qty, added_at")
+        .eq("user_id", user.id).order("added_at", { ascending: false }).limit(60));
+    } catch (e) { r = { error: e }; }
+    var now = accountUser();
+    if (!now || now.id !== user.id) return;
+    if (r.error) {
+      if (notSetUp(r.error)) { remote.off = true; return; }     // the bag table isn't set up yet: this device only
+      toast("We couldn't load the bag saved to your account. Your bag on this device is still here.", "error");
+      return;
+    }
+    var theirs = cleanLines((r.data || []).map(function (x) { return { id: x.product_id, size: x.size, qty: x.qty }; }));
+    var merged = theirs.slice(), added = 0, toPush = [];
+    if (bag.owner === null && bag.items.length) {
+      bag.items.forEach(function (l) {
+        var same = merged.filter(function (m) { return m.id === l.id && m.size === l.size; })[0];
+        if (!same) {
+          if (byId[l.id]) { merged.unshift({ id: l.id, size: l.size, qty: l.qty }); toPush.push(merged[0]); added++; }
+        } else if (l.qty > same.qty) {
+          same.qty = l.qty; toPush.push(same);
+        }
+      });
+    }
+    bag = { owner: user.id, items: merged.slice(0, 30) };
+    save();
+    remote.ready = true;
+    changed();
+    if (toPush.length) {
+      var up;
+      try {
+        up = await limit(c.from("cart_items").upsert(toPush.map(function (l) {
+          return { user_id: user.id, product_id: l.id, size: l.size, qty: l.qty };
+        }), { onConflict: "user_id,product_id,size" }));
+      } catch (e) { up = { error: e }; }
+      if (up.error) toast("We couldn't add the pieces from this device to the bag in your account. They're still in your bag here.", "error");
+      else if (added) toast(added === 1 ? "We've added 1 piece from this device to your bag." : "We've added " + added + " pieces from this device to your bag.");
+    }
+  }
+
+  function onAuth() {
+    if (!ACC) return;
+    var st = ACC.status();
+    if (!st.authReady) return;
+    var user = accountUser();
+    if (user) {
+      if (remote.user !== user.id && !remote.off) syncAccount(user);
+      return;
+    }
+    remote.user = null;
+    remote.ready = false;
+    if (bag.owner) {               // signed out: this was the account's copy
+      bag = { owner: null, items: [] };
+      save();
+      changed();
+    }
+  }
+
+  /* ==================================================================
+     HEADER: the bag icon and its number
+     ================================================================== */
+  function renderCount() {
+    var n = started ? summary().count : bag.items.reduce(function (s, l) { return s + l.qty; }, 0);
+    $$("[data-bag-count]").forEach(function (el) { el.textContent = n > 99 ? "99+" : String(n); el.hidden = !n; });
+    $$("[data-bag-link]").forEach(function (a) {
+      a.setAttribute("aria-label", n ? "My bag, " + plural(n, "piece", "pieces") : "My bag");
+    });
+  }
+  function pulse() {
+    $$("[data-bag-link]").forEach(function (a) {
+      a.classList.remove("is-bumped"); void a.offsetWidth; a.classList.add("is-bumped");
+    });
+  }
+
+  /* ==================================================================
+     SHARED PIECES
+     ================================================================== */
+  function settings() { return (shop && shop.settings) || {}; }
+  function checkoutReady() { return Array.isArray(settings().delivery_options) && Array.isArray(settings().payment_methods); }
+  function waNumber() { return (shop && shop.whatsapp) || ""; }
+  function waUrl(text) { return "https://wa.me/" + waNumber() + "?text=" + encodeURIComponent(text); }
+  /* a full link on the website's public address (js/supabase-config.js → siteUrl),
+     or on the address this page was opened on if that isn't set */
+  function absUrl(path) {
+    var site = String((window.CURVANA_SUPABASE || {}).siteUrl || "").trim().replace(/\/+$/, "");
+    try { return new URL(path, /^https?:\/\//i.test(site) ? site + "/" : location.href).href; }
+    catch (e) { return new URL(path, location.href).href; }
+  }
+  function productUrl(p) { return "product.html?id=" + encodeURIComponent(p.id); }
+  function thumb(p, i) {
+    var H = shop.helpers;
+    return H.photoBox(p && (p.photos || [])[0], p ? "" : "No photo", { bg: H.tone(i) });
+  }
+  function itemPhoto(src, i) {
+    var H = shop.helpers;
+    return H.photoBox(has(src) ? { src: H.photoUrl(src), alt: "" } : null, "", { bg: H.tone(i) });
+  }
+
+  /* "Send my bag on WhatsApp": always works, even if checkout can't be reached */
+  function bagMessage(s) {
+    var list = s.ok.map(function (l, i) {
+      var p = l.product;
+      return (i + 1) + ". " + p.name + (p.colour ? " (" + p.colour + ")" : "") + ", size " + l.size + " × " + l.qty + " · " +
+        (l.price === null ? "price on request" : money(l.price * l.qty)) + "\n" + absUrl(productUrl(p));
+    }).join("\n\n");
+    return "Hello Curvana & Co! I'd like to order these pieces from my bag:\n\n" + list +
+      (s.unknown ? "" : "\n\nSubtotal: " + money(s.subtotal)) +
+      "\n\nMy name: \nMy city: ";
+  }
+
+  function totalsHTML(o) {
+    // o: {subtotal, unknownItems, deliveryLabel, fee (null = to confirm; undefined = not chosen), total}
+    var rows = '<div class="totals__row"><dt>Subtotal</dt><dd>' + (o.subtotal === null ? "To be confirmed" : money(o.subtotal)) + "</dd></div>";
+    if (o.fee !== undefined) {
+      rows += '<div class="totals__row"><dt>Delivery' + (o.deliveryLabel ? '<span class="totals__sub">' + esc(o.deliveryLabel) + "</span>" : "") + "</dt><dd>" +
+        (o.fee === null ? "To be confirmed" : o.fee === 0 ? "Free" : money(o.fee)) + "</dd></div>";
+    } else {
+      rows += '<div class="totals__row"><dt>Delivery</dt><dd>Chosen at checkout</dd></div>';
+    }
+    var total = o.fee === undefined ? null : o.total;
+    rows += '<div class="totals__row totals__row--total"><dt>Total</dt><dd>' + (total === null || total === undefined ? (o.fee === undefined ? "—" : "To be confirmed") : money(total)) + "</dd></div>";
+    var note = o.subtotal === null ? "Some pieces are price on request. We'll confirm the total on WhatsApp before anything is sent."
+      : o.fee === null ? "We'll confirm the delivery charge on WhatsApp before anything is sent." : "";
+    return '<dl class="totals">' + rows + "</dl>" + (note ? '<p class="totals__note">' + note + "</p>" : "");
+  }
+
+  /* ==================================================================
+     BAG PAGE (bag.html)
+     ================================================================== */
+  function initBagPage() {
+    var root = $("#bag");
+    if (!root) return;
+    var focusAfter = null;
+
+    function lineHTML(l, i) {
+      var p = l.product, url = p ? productUrl(p) : "";
+      var name = p ? esc(p.name) : "A piece that's no longer on the shop";
+      var note = l.status === "unavailable" ? "This piece isn't available any more. Please remove it."
+        : l.status === "sold_out" ? "Size " + l.size + " has just sold out. Please remove it, or choose another size on its page."
+        : l.status === "low" ? "Only " + plural(l.max, "piece is", "pieces are") + " left in size " + l.size + "."
+        : "";
+      var each = l.price === null ? (p ? "Price on request" : "") : money(l.price) + (l.qty > 1 ? " each" : "");
+      var canStep = l.status === "ok" || l.status === "low";
+      var key = esc(l.id) + '" data-size="' + esc(l.size);
+      return '<li class="bag-line' + (l.status === "ok" ? "" : " is-problem") + '">' +
+        (p ? '<a class="bag-line__media" href="' + url + '" tabindex="-1" aria-hidden="true">' + thumb(p, i) + "</a>"
+           : '<span class="bag-line__media" aria-hidden="true">' + thumb(null, i) + "</span>") +
+        '<div class="bag-line__body">' +
+          '<h2 class="bag-line__name">' + (p ? '<a href="' + url + '">' + name + "</a>" : name) + "</h2>" +
+          '<p class="bag-line__meta">' + (p && p.colour ? esc(p.colour) + " · " : "") + "Size " + esc(l.size) + "</p>" +
+          (each ? '<p class="bag-line__each">' + each + "</p>" : "") +
+          (note ? '<p class="bag-line__note" role="note">' + note + "</p>" : "") +
+          '<div class="bag-line__actions">' +
+            (canStep ?
+              '<div class="qty" role="group" aria-label="Quantity of ' + name + ", size " + esc(l.size) + '">' +
+                '<button class="qty__btn" type="button" data-qty="-1" data-id="' + key + '" aria-label="One fewer"' + (l.qty <= 1 ? " disabled" : "") + ">−</button>" +
+                '<span class="qty__n" aria-live="polite">' + l.qty + "</span>" +
+                '<button class="qty__btn" type="button" data-qty="1" data-id="' + key + '" aria-label="One more"' + (l.qty >= l.max ? " disabled" : "") + ">+</button>" +
+              "</div>" : "") +
+            '<button class="link-btn" type="button" data-remove data-id="' + key + '">Remove<span class="visually-hidden"> ' + name + ", size " + esc(l.size) + "</span></button>" +
+          "</div>" +
+        "</div>" +
+        '<p class="bag-line__total">' + (l.status === "ok" ? (l.price === null ? "" : money(l.price * l.qty)) : "") + "</p>" +
+      "</li>";
+    }
+
+    function render() {
+      var s = summary();
+      var html = '<header class="page__head"><p class="eyebrow">Your bag</p><h1 class="page__title" tabindex="-1">My bag.</h1>' +
+        (s.lines.length ? '<p class="page__lead">' + plural(s.count, "piece", "pieces") + ". No account needed to check out.</p>" : "") + "</header>";
+      if (!s.lines.length) {
+        html += '<div class="wish-empty"><p>Your bag is empty. Choose a size on any piece and tap “Add to bag”.</p>' +
+          '<a class="btn btn--solid" href="index.html#shop">Explore the collection</a></div>';
+        root.innerHTML = html;
+        return;
+      }
+      var blocked = s.problems.some(function (l) { return l.status !== "low"; }) || s.problems.length > 0;
+      html += '<div class="bag">' +
+        '<ul class="bag-list" aria-label="Pieces in your bag">' + s.lines.map(lineHTML).join("") + "</ul>" +
+        '<aside class="bag-summary" aria-labelledby="bag-summary-title">' +
+          '<h2 class="bag-summary__title" id="bag-summary-title">Summary</h2>' +
+          totalsHTML({ subtotal: s.ok.length ? s.subtotal : 0, fee: undefined }) +
+          (blocked ? '<p class="bag-summary__warn" role="status">Please sort out the pieces marked above before checking out.</p>' : "") +
+          '<a class="btn btn--solid btn--lg btn--block' + (blocked || !s.ok.length ? ' is-disabled" aria-disabled="true' : "") + '" href="checkout.html" data-checkout-link>Checkout</a>' +
+          (s.ok.length ? '<a class="text-link bag-summary__wa" href="' + esc(waUrl(bagMessage(s))) + '" target="_blank" rel="noopener">' + icon("wa") + "Or send my bag on WhatsApp</a>" : "") +
+          '<ul class="assure"><li>Cash on delivery or bank transfer</li><li>Islandwide delivery across Sri Lanka</li><li>We confirm every order with you on WhatsApp</li></ul>' +
+        "</aside>" +
+      "</div>";
+      root.innerHTML = html;
+      if (focusAfter) {
+        var el = $(focusAfter, root) || $(".page__title", root);
+        focusAfter = null;
+        if (el && !el.disabled) el.focus(); else if (el) $(".page__title", root).focus();
+      }
+    }
+
+    root.addEventListener("click", function (e) {
+      var b = e.target.closest("[data-qty], [data-remove], [data-checkout-link]");
+      if (!b) return;
+      if (b.hasAttribute("data-checkout-link")) {
+        if (b.getAttribute("aria-disabled") === "true") e.preventDefault();
+        return;
+      }
+      var id = b.getAttribute("data-id"), size = b.getAttribute("data-size");
+      var line = findLine(id, size);
+      if (!line) return;
+      if (b.hasAttribute("data-remove")) {
+        var all = $$("[data-remove]", root), at = all.indexOf(b);
+        focusAfter = all.length > 1 ? '.bag-line:nth-child(' + (Math.min(at, all.length - 2) + 1) + ') [data-remove]' : null;
+        remove(id, size);
+        toast("Removed from your bag.");
+        return;
+      }
+      var to = line.qty + Number(b.getAttribute("data-qty"));
+      var l = lines().filter(function (x) { return x.id === id && x.size === size; })[0];
+      if (to < 1 || (l && to > l.max)) return;
+      focusAfter = '[data-qty="' + b.getAttribute("data-qty") + '"][data-id="' + id + '"][data-size="' + size + '"]';
+      setQty(id, size, to);
+    });
+
+    listeners.push(render);
+    render();
+  }
+
+  /* ==================================================================
+     CHECKOUT PAGE (checkout.html)
+     ================================================================== */
+  function initCheckout() {
+    var root = $("#checkout");
+    if (!root) return;
+    var form = $("[data-co-form]", root);
+    var body = $("[data-co-body]", root), stateBox = $("[data-co-state]", root);
+    var sumBox = $("[data-co-summary]", root), msgBox = $("[data-co-msg]", root);
+    var placing = false, ref = uuid(), serverProblems = {}, filledFromProfile = false;
+    var S = settings();
+
+    function showState(html) {
+      body.hidden = true;
+      stateBox.innerHTML = html;
+      stateBox.hidden = false;
+    }
+
+    function options() { return Array.isArray(S.delivery_options) ? S.delivery_options : []; }
+    function payMethods() {
+      var on = Array.isArray(S.payment_methods) ? S.payment_methods : [];
+      return PAY_ORDER.filter(function (k) { return on.indexOf(k) > -1; });
+    }
+    function district() { return form.district.value; }
+    function allowed(opt) {
+      var d = Array.isArray(opt.districts) ? opt.districts : [];
+      return !d.length || !district() || d.indexOf(district()) > -1;
+    }
+    function chosenOption() {
+      var r = $("input[name=delivery]:checked", form);
+      return r ? options().filter(function (o) { return o.id === r.value; })[0] || null : null;
+    }
+    function feeFor(opt, s) {
+      if (!opt) return undefined;
+      var fee = typeof opt.fee === "number" ? opt.fee : null;
+      if (fee !== null && s.subtotal !== null && typeof opt.free_over === "number" && s.subtotal >= opt.free_over) fee = 0;
+      return fee;
+    }
+    function feeText(opt) {
+      var fee = typeof opt.fee === "number" ? opt.fee : null;
+      var t = fee === null ? "Charge confirmed on WhatsApp" : fee === 0 ? "Free" : money(fee);
+      if (fee && typeof opt.free_over === "number") t += " · free over " + money(opt.free_over);
+      return t;
+    }
+
+    function renderDelivery() {
+      var box = $("[data-co-delivery]", form), current = chosenOption();
+      var opts = options();
+      if (current && !allowed(current)) current = null;
+      var usable = opts.filter(allowed);
+      if (!current && usable.length === 1) current = usable[0];
+      box.innerHTML = opts.map(function (o) {
+        var ok = allowed(o), d = Array.isArray(o.districts) ? o.districts : [];
+        var where = d.length ? (ok && district() ? "" : "Only for " + d.join(", ") + (district() && !ok ? " (not " + district() + ")" : "")) : "";
+        return '<label class="choice' + (ok ? "" : " is-off") + '">' +
+          '<input type="radio" name="delivery" value="' + esc(o.id) + '"' + (current && current.id === o.id ? " checked" : "") + (ok ? "" : " disabled") + ">" +
+          '<span class="choice__body"><span class="choice__label">' + esc(o.label) + "</span>" +
+            (has(o.note) ? '<span class="choice__text">' + esc(o.note) + "</span>" : "") +
+            (where ? '<span class="choice__text">' + esc(where) + "</span>" : "") +
+          "</span>" +
+          '<span class="choice__price">' + esc(feeText(o)) + "</span>" +
+        "</label>";
+      }).join("") || '<p class="field__hint">Delivery options are being set up. Please send your bag on WhatsApp instead.</p>';
+    }
+    function renderPayment() {
+      var box = $("[data-co-payment]", form), cur = $("input[name=payment]:checked", form);
+      var list = payMethods(), sel = cur ? cur.value : list.length === 1 ? list[0] : "";
+      box.innerHTML = list.map(function (k) {
+        return '<label class="choice">' +
+          '<input type="radio" name="payment" value="' + k + '"' + (sel === k ? " checked" : "") + ">" +
+          '<span class="choice__body"><span class="choice__label">' + PAY[k].label + '</span><span class="choice__text">' + PAY[k].text + "</span></span>" +
+        "</label>";
+      }).join("");
+    }
+
+    function renderSummary() {
+      var s = summary(), opt = chosenOption(), fee = feeFor(opt, s);
+      var total = fee === undefined || fee === null || s.subtotal === null ? null : s.subtotal + fee;
+      var items = s.lines.map(function (l, i) {
+        var p = l.product, bad = l.status !== "ok" || serverProblems[l.id + "|" + l.size];
+        var why = serverProblems[l.id + "|" + l.size] || (l.status === "unavailable" ? "No longer available" : l.status === "sold_out" ? "Sold out" : l.status === "low" ? "Only " + l.max + " left" : "");
+        return '<li class="co-item' + (bad ? " is-problem" : "") + '">' +
+          '<span class="co-item__media" aria-hidden="true">' + thumb(p, i) + '<span class="co-item__qty">' + l.qty + "</span></span>" +
+          '<span class="co-item__body"><span class="co-item__name">' + (p ? esc(p.name) : "Unavailable piece") + "</span>" +
+            '<span class="co-item__meta">' + (p && p.colour ? esc(p.colour) + " · " : "") + "Size " + esc(l.size) + (l.qty > 1 ? " · × " + l.qty : "") + "</span>" +
+            (why ? '<span class="co-item__warn">' + esc(why) + "</span>" : "") +
+          "</span>" +
+          '<span class="co-item__price">' + (l.price === null ? "On request" : money(l.price * l.qty)) + "</span>" +
+        "</li>";
+      }).join("");
+      sumBox.innerHTML =
+        '<div class="co-summary__head"><h2 class="co-summary__title">Your order</h2><a class="link-btn" href="bag.html">Edit bag</a></div>' +
+        '<ul class="co-items">' + items + "</ul>" +
+        totalsHTML({ subtotal: s.subtotal, fee: fee, deliveryLabel: opt ? opt.label : "", total: total });
+    }
+
+    function render() {
+      var s = summary();
+      if (!s.lines.length) {
+        showState('<div class="wish-empty"><p>Your bag is empty, so there’s nothing to check out yet.</p><a class="btn btn--solid" href="index.html#shop">Explore the collection</a></div>');
+        return;
+      }
+      if (!checkoutReady()) {
+        showState('<div class="wish-empty"><p>Ordering on the website opens very soon. For now, send your bag to us on WhatsApp and we’ll take your order there.</p>' +
+          '<a class="btn btn--solid" href="' + esc(waUrl(bagMessage(s))) + '" target="_blank" rel="noopener">' + icon("wa") + "Send my bag on WhatsApp</a></div>");
+        return;
+      }
+      if (s.problems.length && !placing) {
+        showState('<div class="wish-empty"><p>Some pieces in your bag have sold out or aren’t available any more. Please check your bag first.</p><a class="btn btn--solid" href="bag.html">Go to my bag</a></div>');
+        return;
+      }
+      stateBox.hidden = true;
+      body.hidden = false;
+      renderSummary();
+    }
+
+    /* ---------- the form ---------- */
+    function fieldError(name, text) {
+      var el = form.elements[name];
+      if (!el) return;
+      var input = el.length && !el.tagName ? el[0] : el;
+      var err = document.getElementById("co-" + name + "-err");
+      if (text) { if (input.setAttribute) input.setAttribute("aria-invalid", "true"); }
+      else if (input.removeAttribute) input.removeAttribute("aria-invalid");
+      if (err) err.textContent = text || "";
+    }
+    function clearErrors() {
+      ["name", "phone", "email", "address", "city", "district", "postal_code", "note", "delivery", "payment"].forEach(function (n) { fieldError(n, ""); });
+      msg("");
+    }
+    function msg(html) {
+      msgBox.innerHTML = html || "";
+    }
+    function focusField(name) {
+      var el = form.elements[name];
+      if (!el) return;
+      if (el.length && !el.tagName) el = $("input[name=" + name + "]:not(:disabled)", form);
+      if (el) { el.focus(); if (el.scrollIntoView) el.scrollIntoView({ block: "center" }); }
+    }
+
+    function values() {
+      return {
+        name: form.name.value.trim().replace(/\s+/g, " "),
+        phone: form.phone.value.trim(),
+        email: form.email.value.trim(),
+        address: form.address.value.trim(),
+        city: form.city.value.trim().replace(/\s+/g, " "),
+        district: form.district.value,
+        postal_code: form.postal_code.value.replace(/\s/g, ""),
+        note: form.note.value.trim()
+      };
+    }
+    function validate(v) {
+      var bad = [];
+      if (v.name.length < 2) bad.push(["name", "Please type your full name."]);
+      else if (v.name.length > 120) bad.push(["name", "Please use at most 120 characters."]);
+      if (!lkMobile(v.phone)) bad.push(["phone", "Please type a Sri Lankan mobile number, e.g. 077 123 4567."]);
+      if (v.email && (!EMAIL.test(v.email) || v.email.length > 254)) bad.push(["email", "That email address doesn't look right. You can also leave it empty."]);
+      if (v.address.length < 5) bad.push(["address", "Please type your house number and street."]);
+      else if (v.address.length > 500) bad.push(["address", "Please use at most 500 characters."]);
+      if (v.city.length < 2) bad.push(["city", "Please type your city or town."]);
+      if (DISTRICTS.indexOf(v.district) < 0) bad.push(["district", "Please choose your district."]);
+      if (!/^(\d{5})?$/.test(v.postal_code)) bad.push(["postal_code", "A postal code has 5 numbers, e.g. 10350. You can leave it empty."]);
+      if (v.note.length > 500) bad.push(["note", "Please keep your notes under 500 characters."]);
+      if (!chosenOption()) bad.push(["delivery", "Please choose how you'd like it delivered."]);
+      if (!$("input[name=payment]:checked", form)) bad.push(["payment", "Please choose how you'd like to pay."]);
+      return bad;
+    }
+
+    /* signed in: fill in the name, phone, email and address from My account (only empty boxes) */
+    function prefill() {
+      if (!ACC || filledFromProfile) return;
+      var user = accountUser();
+      if (!user) return;
+      var prof = (ACC.profile && ACC.profile()) || null;
+      function put(el, v) { if (el && !el.value.trim() && has(v)) el.value = v; }
+      put(form.name, (prof && prof.full_name) || (user.user_metadata && user.user_metadata.full_name));
+      put(form.email, user.email);
+      if (prof) {
+        put(form.phone, prof.phone);
+        put(form.address, prof.address);
+        filledFromProfile = true;
+        var note = $("[data-co-signed-in]", root);
+        if (note) note.hidden = false;
+      }
+    }
+
+    form.addEventListener("input", function (e) {
+      var n = e.target.name;
+      if (n && e.target.getAttribute("aria-invalid") === "true") fieldError(n, "");
+    });
+    form.addEventListener("change", function (e) {
+      var n = e.target.name;
+      if (n === "district") { renderDelivery(); fieldError("district", ""); }
+      if (n === "delivery") fieldError("delivery", "");
+      if (n === "payment") fieldError("payment", "");
+      if (n === "phone") { var f = lkMobile(form.phone.value); if (f) form.phone.value = f; }
+      renderSummary();
+    });
+
+    form.addEventListener("submit", async function (e) {
+      e.preventDefault();
+      if (placing) return;
+      clearErrors();
+      var s = summary();
+      if (!s.ok.length || s.problems.length) { render(); return; }
+      var v = values();
+      var bad = validate(v);
+      if (bad.length) {
+        bad.forEach(function (b) { fieldError(b[0], b[1]); });
+        msg(bad.length === 1 ? "Please check the box marked in red." : "Please check the " + bad.length + " boxes marked in red.");
+        focusField(bad[0][0]);
+        return;
+      }
+      var c = db();
+      if (!c) { msg("This page didn't load properly. Please reload it and try again."); return; }
+      placing = true;
+      var btn = $("[data-co-submit]", form), label = btn.innerHTML;
+      btn.disabled = true;
+      btn.textContent = "Placing your order…";
+      var r;
+      try {
+        r = await limit(c.rpc("place_order", {
+          p_items: s.ok.map(function (l) { return { product_id: l.id, size: l.size, qty: l.qty }; }),
+          p_customer: { name: v.name, phone: v.phone, email: v.email, address: v.address, city: v.city,
+            district: v.district, postal_code: v.postal_code, note: v.note },
+          p_delivery_method: chosenOption().id,
+          p_payment_method: $("input[name=payment]:checked", form).value,
+          p_trap: form.website ? form.website.value : "",
+          p_ref: ref
+        }));
+      } catch (err) { r = { error: err }; }
+      placing = false;
+      btn.disabled = false;
+      btn.innerHTML = label;
+      if (r.error || !r.data) { failed(r.error, s); return; }
+
+      var order = r.data;
+      order.whatsapp = waNumber();
+      ssSet(LAST_ORDER_KEY, JSON.stringify(order));
+      // the pieces just ordered come out of the bag
+      bag.items = bag.items.filter(function (l) {
+        return !order.items.some(function (it) { return it.product_id === l.id && it.size === l.size; });
+      });
+      save();
+      changed();
+      location.href = "order.html?t=" + encodeURIComponent(order.token) + "&new=1";
+    });
+
+    function failed(err, s) {
+      var code = String((err && err.code) || ""), text = esc(errText(err));
+      var waBtn = ' <a class="text-link" href="' + esc(waUrl(bagMessage(s))) + '" target="_blank" rel="noopener">Send my bag on WhatsApp instead</a>.';
+      if (!err) { msg("Something went wrong. Please try again." + waBtn); return; }
+      if (code === "CUVAL" && err.hint && err.hint !== "items") {
+        fieldError(err.hint, errText(err));
+        msg("Please check the box marked in red.");
+        focusField(err.hint);
+        return;
+      }
+      if (code === "CUITM") {
+        var list = [];
+        try { list = JSON.parse(err.details || "[]"); } catch (x) { list = []; }
+        serverProblems = {};
+        list.forEach(function (pb) {
+          serverProblems[pb.product_id + "|" + pb.size] = pb.problem === "low_stock" ? "Only " + pb.available + " left" : pb.problem === "sold_out" ? "Just sold out" : "No longer available";
+        });
+        renderSummary();
+        msg(text + ' <a class="text-link" href="bag.html">Update my bag</a>');
+        msgBox.scrollIntoView({ block: "center" });
+        return;
+      }
+      if (code === "CUSET") {
+        if (err.hint === "delivery" || err.hint === "payment") fieldError(err.hint, errText(err));
+        msg(text + " If it keeps happening, please reload the page.");
+        return;
+      }
+      if (code === "23505") ref = uuid();     // the same attempt with different details: try again as a new one
+      if (code === "CURAT" || code === "CUSPM") { msg(text + waBtn); return; }
+      if (notSetUp(err)) { msg("Ordering on the website isn't open yet." + waBtn); return; }
+      if (isNetwork(err)) {
+        msg("We couldn't reach our system. Check your internet connection and tap the button again: you won't be charged or get a second order." + waBtn);
+        return;
+      }
+      msg("Your order wasn't sent (" + text + "). Please try again." + waBtn);
+    }
+
+    if (ACC) ACC.onAuthChange(function () { prefill(); });
+    listeners.push(function () { if (!placing) render(); });
+    renderDelivery();
+    renderPayment();
+    render();
+    prefill();
+  }
+
+  /* ==================================================================
+     ORDER PAGE (order.html?t=<private code>&new=1)
+     ================================================================== */
+  function orderMessage(o) {
+    var items = (o.items || []).map(function (it, i) {
+      return (i + 1) + ". " + it.name + (it.colour ? " (" + it.colour + ")" : "") + ", size " + it.size + " × " + it.qty + " · " +
+        (it.price === null || it.price === undefined ? "price on request" : money(it.price * it.qty)) +
+        (it.slug ? "\n   " + absUrl("product.html?id=" + encodeURIComponent(it.slug)) : "");
+    }).join("\n");
+    var pay = PAY[o.payment_method] ? PAY[o.payment_method].label : o.payment_method;
+    return "Hello Curvana & Co! I've just placed order " + o.order_number + " on your website.\n\n" +
+      items + "\n\n" +
+      "Subtotal: " + (o.subtotal === null ? "to be confirmed" : money(o.subtotal)) + "\n" +
+      "Delivery (" + o.delivery_label + "): " + (o.delivery_fee === null ? "to be confirmed" : o.delivery_fee === 0 ? "free" : money(o.delivery_fee)) + "\n" +
+      "Total: " + (o.total === null ? "to be confirmed" : money(o.total)) + "\n" +
+      "Payment: " + pay + "\n\n" +
+      "Name: " + o.customer_name + "\n" +
+      "City: " + o.city + (o.district ? ", " + o.district + " district" : "") + "\n\n" +
+      "Please confirm my order. Thank you!\n\n" +
+      "View in admin: " + absUrl("admin/?order=" + encodeURIComponent(o.order_number));
+  }
+
+  function nextSteps(o) {
+    var bank = settings().bank_details;
+    var steps = [];
+    steps.push("<li><strong>Send your order on WhatsApp</strong> with the button above, so it reaches us straight away.</li>");
+    steps.push("<li><strong>We confirm.</strong> We'll reply on WhatsApp to confirm your pieces, sizes and address" +
+      (o.total === null ? ", and the total" : "") + ".</li>");
+    if (o.payment_method === "bank") {
+      steps.push("<li><strong>Pay by bank transfer</strong> once we've confirmed" + (o.total === null ? "" : ": " + money(o.total)) +
+        ". Use <strong>" + esc(o.order_number) + "</strong> as the reference, then send us a photo of the payment slip on WhatsApp." +
+        (has(bank) ? '<div class="bank-box"><p class="bank-box__title">Our bank details</p><p class="bank-box__text">' + esc(bank) + "</p></div>"
+          : " We'll send you our bank details on WhatsApp.") + "</li>");
+      steps.push("<li><strong>We send it.</strong> Your parcel goes out once the payment is in.</li>");
+    } else if (o.payment_method === "cod") {
+      steps.push("<li><strong>We send it.</strong> Pay the courier in cash when your parcel arrives" + (o.total === null ? "." : ": " + money(o.total) + ".") + "</li>");
+    } else {
+      steps.push("<li><strong>We agree on payment</strong> together on WhatsApp, then send your parcel.</li>");
+    }
+    return '<ol class="next-steps">' + steps.join("") + "</ol>";
+  }
+
+  function orderItemsHTML(o) {
+    return '<ul class="co-items">' + (o.items || []).map(function (it, i) {
+      return '<li class="co-item">' +
+        '<span class="co-item__media" aria-hidden="true">' + itemPhoto(it.photo, i) + '<span class="co-item__qty">' + it.qty + "</span></span>" +
+        '<span class="co-item__body"><span class="co-item__name">' + esc(it.name) + "</span>" +
+          '<span class="co-item__meta">' + (it.colour ? esc(it.colour) + " · " : "") + "Size " + esc(it.size) + (it.qty > 1 ? " · × " + it.qty : "") + "</span></span>" +
+        '<span class="co-item__price">' + (it.price === null || it.price === undefined ? "On request" : money(it.price * it.qty)) + "</span>" +
+      "</li>";
+    }).join("") + "</ul>";
+  }
+
+  function initOrderPage() {
+    var root = $("#order");
+    if (!root) return;
+    var q = new URLSearchParams(location.search);
+    var token = q.get("t") || "", isNew = q.get("new") === "1";
+    var cached = null;
+    try { cached = JSON.parse(ssGet(LAST_ORDER_KEY) || "null"); } catch (e) { cached = null; }
+    if (cached && cached.token !== token) cached = null;
+
+    function render(o, live) {
+      var date = new Date(o.created_at);
+      var when = isNaN(date) ? "" : date.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+      var status = live && live.status ? live.status : "requested";
+      var cancelled = status === "cancelled";
+      var wa = waUrl(orderMessage(o));
+      root.innerHTML =
+        '<header class="page__head order-head">' +
+          '<p class="eyebrow">' + (isNew ? "Thank you" : "Your order") + "</p>" +
+          '<h1 class="page__title" tabindex="-1">' + (isNew ? "Your order is saved." : "Order " + esc(o.order_number) + ".") + "</h1>" +
+          '<p class="order-number">Order number <strong>' + esc(o.order_number) + "</strong>" + (when ? " · " + esc(when) : "") + "</p>" +
+        "</header>" +
+        '<div class="order-layout">' +
+          '<div class="order-main">' +
+            (cancelled ? '<p class="notice-box">This order was cancelled. Questions? Message us on WhatsApp.</p>' :
+              (isNew || status === "requested"
+                ? '<div class="order-send">' +
+                    "<p><strong>One last step:</strong> send your order to us on WhatsApp. The message is ready: just press send.</p>" +
+                    '<a class="btn btn--solid btn--lg btn--block" href="' + esc(wa) + '" target="_blank" rel="noopener" data-send-wa>' + icon("wa") + "Send order on WhatsApp</a>" +
+                  "</div>"
+                : "")) +
+            (live ? '<dl class="order-status">' +
+              '<div><dt>Progress</dt><dd><span class="status-chip status-chip--' + esc(status) + '">' + esc(STATUS[status] || status) + "</span></dd></div>" +
+              '<div><dt>Payment</dt><dd>' + esc(PAY_STATUS[live.payment_status] || live.payment_status || "") + "</dd></div>" +
+              "</dl>" : "") +
+            (live && has(live.customer_message) ? '<div class="notice-box order-message"><p class="order-message__label">A message from us</p><p>' + esc(live.customer_message) + "</p></div>" : "") +
+            (cancelled ? "" : '<h2 class="order-sub">What happens next</h2>' + nextSteps(o)) +
+            '<p class="order-keep">Keep this page to check your order’s progress: bookmark it, or find it later in your browser history.' +
+              (accountUser() ? ' It’s also in <a class="text-link" href="account.html#orders">My orders</a>.' : "") + "</p>" +
+          "</div>" +
+          '<aside class="bag-summary order-summary" aria-labelledby="order-summary-title">' +
+            '<h2 class="bag-summary__title" id="order-summary-title">Order ' + esc(o.order_number) + "</h2>" +
+            orderItemsHTML(o) +
+            totalsHTML({ subtotal: o.subtotal, fee: o.delivery_fee, deliveryLabel: o.delivery_label, total: o.total }) +
+            '<p class="order-pay">Payment: ' + esc(PAY[o.payment_method] ? PAY[o.payment_method].label : o.payment_method) + "</p>" +
+            '<p class="order-pay">Deliver to: ' + esc(o.customer_name) + ", " + esc(o.city) + (o.district ? ", " + esc(o.district) : "") + "</p>" +
+          "</aside>" +
+        "</div>";
+      document.title = "Order " + o.order_number + " — Curvana & Co";
+    }
+
+    function notFound(text) {
+      root.innerHTML = '<header class="page__head"><p class="eyebrow">Your order</p><h1 class="page__title" tabindex="-1">We couldn’t find this order.</h1>' +
+        '<p class="page__lead">' + text + "</p></header>" +
+        '<div class="page-actions"><a class="btn btn--solid" href="' + esc(waUrl("Hello Curvana & Co! I'd like to ask about my order.")) + '" target="_blank" rel="noopener">' + icon("wa") + "Ask us on WhatsApp</a>" +
+        '<a class="btn btn--outline" href="index.html#shop">Back to the shop</a></div>';
+    }
+
+    if (cached) render(cached, null);
+    if (!UUID.test(token)) {
+      if (!cached) notFound("The link looks incomplete. Please open it again from where you found it, or ask us on WhatsApp with your order number.");
+      return;
+    }
+    var c = db();
+    if (!c) { if (!cached) notFound("The page didn't load properly. Please reload it."); return; }
+    if (!cached) root.innerHTML = '<p class="wish-empty" role="status">Loading your order…</p>';
+    limit(c.rpc("get_order_receipt", { p_token: token })).then(function (r) {
+      if (r.error || !r.data) {
+        if (!cached) notFound(r.error ? (isNetwork(r.error) ? "We couldn't connect. Check your internet connection and reload the page." : "Something went wrong. Please reload the page.")
+          : "This link may have expired (order pages are kept for 90 days). Ask us on WhatsApp with your order number.");
+        return;
+      }
+      render(cached || r.data, r.data);
+    }, function () {
+      if (!cached) notFound("We couldn't connect. Check your internet connection and reload the page.");
+    });
+  }
+
+  /* ==================================================================
+     MY ORDERS (a section on account.html, signed in only)
+     ================================================================== */
+  function initMyOrders() {
+    var box = $("[data-my-orders]");
+    if (!box || !ACC) return;
+    var forUser = null;
+
+    async function load(user) {
+      forUser = user.id;
+      box.innerHTML = '<p class="acct-section__intro" role="status">Loading your orders…</p>';
+      var r;
+      try {
+        r = await limit(db().from("orders").select("*").eq("user_id", user.id).order("created_at", { ascending: false }).limit(50));
+      } catch (e) { r = { error: e }; }
+      var now = accountUser();
+      if (!now || now.id !== user.id) return;
+      if (r.error) {
+        box.innerHTML = '<p class="acct-section__intro">' + (isNetwork(r.error) ? "We couldn't load your orders. Check your internet connection, then reload the page." : "Your orders couldn't be loaded right now. Please try again later.") + "</p>";
+        return;
+      }
+      var list = r.data || [];
+      if (!list.length) {
+        box.innerHTML = '<p class="acct-section__intro">No orders yet. When you order while you’re signed in, it appears here with its progress.</p>';
+        return;
+      }
+      box.innerHTML = '<ul class="my-orders">' + list.map(function (o) {
+        var d = new Date(o.created_at);
+        var count = (o.items || []).reduce(function (s, it) { return s + (it.qty || 1); }, 0);
+        var names = (o.items || []).map(function (it) { return it.name + " (" + it.size + ")"; }).join(", ");
+        var link = o.public_token ? "order.html?t=" + encodeURIComponent(o.public_token) : "";
+        return '<li class="my-order">' +
+          '<div class="my-order__head">' +
+            '<h3 class="my-order__num">' + (link ? '<a href="' + link + '">' + esc(o.order_number) + "</a>" : esc(o.order_number)) + "</h3>" +
+            '<span class="status-chip status-chip--' + esc(o.status) + '">' + esc(STATUS[o.status] || o.status) + "</span>" +
+          "</div>" +
+          '<p class="my-order__meta">' + esc(d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })) + " · " + plural(count, "piece", "pieces") +
+            " · " + (o.total === null || o.total === undefined ? "Total to be confirmed" : money(o.total)) +
+            (o.payment_status ? " · " + esc(PAY_STATUS[o.payment_status] || o.payment_status) : "") + "</p>" +
+          '<p class="my-order__items">' + esc(names) + "</p>" +
+          (has(o.customer_message) ? '<p class="my-order__msg"><strong>From us:</strong> ' + esc(o.customer_message) + "</p>" : "") +
+        "</li>";
+      }).join("") + "</ul>";
+    }
+
+    function check() {
+      var user = accountUser();
+      if (!user) { forUser = null; box.innerHTML = ""; return; }
+      if (forUser !== user.id) load(user);
+    }
+    ACC.onAuthChange(check);
+    check();
+  }
+
+  /* ==================================================================
+     START (called by app.js once the products and settings have loaded)
+     ================================================================== */
+  function start(o) {
+    if (started) return;
+    shop = o || {};
+    byId = {};
+    (shop.products || []).forEach(function (p) { if (p.uuid) byId[p.uuid] = p; });
+    started = true;
+    changed();
+    if (ACC) ACC.onAuthChange(onAuth);
+    onAuth();
+    initBagPage();
+    initCheckout();
+    initOrderPage();
+    initMyOrders();
+  }
+
+  /* the shop data couldn't load: these pages say so, with WhatsApp */
+  function loadFailed(box) {
+    var root = $("#bag") || $("#checkout") || $("#order");
+    if (!root || !box) return;
+    root.innerHTML = '<div class="load-error page-error" role="alert">' + box("h1", $("#order") ? "Your order didn't load." : "Your bag didn't load.",
+      "Please check your internet connection and try again. You can still order: message us on WhatsApp and tell us which pieces you'd like.",
+      "Hi Curvana & Co! I'd like to place an order.", "Order on WhatsApp") + "</div>";
+  }
+
+  window.CurvanaCart = {
+    start: start,
+    loadFailed: loadFailed,
+    add: add,
+    lines: lines,
+    summary: summary,
+    remove: remove,
+    clear: clearBag,
+    pulse: pulse,
+    lkMobile: lkMobile,
+    onChange: function (fn) { listeners.push(fn); }
+  };
+
+  renderCount();
+})();

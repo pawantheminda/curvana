@@ -38,11 +38,12 @@
   <symbol id="i-user" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c0-4.1 3.4-6.5 7.5-6.5s7.5 2.4 7.5 6.5"/></g></symbol>
   <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="1.5"/></symbol>
   <symbol id="i-phone" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5"><rect x="6.5" y="2.5" width="11" height="19" rx="1.5"/><path d="M10.5 18.5h3"/></g></symbol>
+  <symbol id="i-bag" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5"><path d="M5 8h14l-1.2 12.5H6.2L5 8Z"/><path d="M9 10V6.5a3 3 0 0 1 6 0V10"/></g></symbol>
 </svg>
 
 <a class="skip-link" href="#main">Skip to content</a>
 
-<!-- Header and footer are the same on every page (index, product, wishlist, account, privacy). If you change one, change them all. -->
+<!-- Header and footer are the same on every page (index, product, wishlist, bag, checkout, order, account, privacy). If you change one, change them all. -->
 <!-- ===================== Header (same on every page) ===================== -->
 <header class="site-header" data-header>
   <div class="container site-header__inner">
@@ -61,11 +62,15 @@
         <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-wa"/></svg><span><span class="site-nav__cta-long">Order on </span>WhatsApp</span>
       </a>
     </nav>
-    <!-- Wishlist (always) and Sign in / account menu (only when customer accounts are on): js/account.js -->
+    <!-- Wishlist and bag (always: js/account.js, js/cart.js) and Sign in / account menu (only when customer accounts are on) -->
     <div class="site-header__tools">
       <a class="header-icon" href="wishlist.html" aria-label="My wishlist" aria-current="page" data-wishlist-link>
         <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-heart"/></svg>
         <span class="header-icon__count" data-wishlist-count hidden></span>
+      </a>
+      <a class="header-icon" href="bag.html" aria-label="My bag" data-bag-link>
+        <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-bag"/></svg>
+        <span class="header-icon__count" data-bag-count hidden></span>
       </a>
       <div class="account-slot" data-account-slot hidden></div>
     </div>
@@ -126,6 +131,7 @@
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js" integrity="sha384-FwcSWLQVADltHPNUvAcFYVAWQOxfo21+ooyn1d4/w2k41CctUzs4Fn9o3nO11RE7" crossorigin="anonymous"></script>
 <script src="js/supabase-config.js"></script>
 <script src="js/account.js"></script>
+<script src="js/cart.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

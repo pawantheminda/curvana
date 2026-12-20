@@ -188,6 +188,8 @@ body.menu-open { overflow: hidden; }
   transition: color var(--duration-fast) var(--ease-standard);
 }
 .header-icon:hover { color: var(--text-accent); }
+.header-icon.is-bumped .header-icon__count { animation: bump var(--duration-base) var(--ease-standard); }
+@keyframes bump { 50% { transform: scale(1.35); } }
 .header-icon[aria-current="page"] { color: var(--text-accent); }
 .header-icon__count {
   position: absolute;

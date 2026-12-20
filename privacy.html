@@ -37,11 +37,12 @@
   <symbol id="i-user" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c0-4.1 3.4-6.5 7.5-6.5s7.5 2.4 7.5 6.5"/></g></symbol>
   <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="1.5"/></symbol>
   <symbol id="i-phone" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5"><rect x="6.5" y="2.5" width="11" height="19" rx="1.5"/><path d="M10.5 18.5h3"/></g></symbol>
+  <symbol id="i-bag" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5"><path d="M5 8h14l-1.2 12.5H6.2L5 8Z"/><path d="M9 10V6.5a3 3 0 0 1 6 0V10"/></g></symbol>
 </svg>
 
 <a class="skip-link" href="#main">Skip to content</a>
 
-<!-- Header and footer are the same on every page (index, product, wishlist, account, privacy). If you change one, change them all. -->
+<!-- Header and footer are the same on every page (index, product, wishlist, bag, checkout, order, account, privacy). If you change one, change them all. -->
 <!-- ===================== Header (same on every page) ===================== -->
 <header class="site-header" data-header>
   <div class="container site-header__inner">
@@ -60,11 +61,15 @@
         <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-wa"/></svg><span><span class="site-nav__cta-long">Order on </span>WhatsApp</span>
       </a>
     </nav>
-    <!-- Wishlist (always) and Sign in / account menu (only when customer accounts are on): js/account.js -->
+    <!-- Wishlist and bag (always: js/account.js, js/cart.js) and Sign in / account menu (only when customer accounts are on) -->
     <div class="site-header__tools">
       <a class="header-icon" href="wishlist.html" aria-label="My wishlist" data-wishlist-link>
         <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-heart"/></svg>
         <span class="header-icon__count" data-wishlist-count hidden></span>
+      </a>
+      <a class="header-icon" href="bag.html" aria-label="My bag" data-bag-link>
+        <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-bag"/></svg>
+        <span class="header-icon__count" data-bag-count hidden></span>
       </a>
       <div class="account-slot" data-account-slot hidden></div>
     </div>
@@ -85,7 +90,7 @@
     <header class="page__head">
       <p class="eyebrow">Privacy</p>
       <h1 class="page__title">Privacy policy.</h1>
-      <p class="page__lead">How Curvana &amp; Co looks after your personal information. Last updated: 19 December 2026.</p>
+      <p class="page__lead">How Curvana &amp; Co looks after your personal information. Last updated: 20 December 2026.</p>
     </header>
 
     <div class="prose">
@@ -95,34 +100,45 @@
       <p>Curvana &amp; Co is a plus-size clothing shop in Sri Lanka. We sell through this website and on WhatsApp. We're responsible for the information described here. <span class="placeholder">[To confirm: the business's registered name and address, if you'd like to show them here.]</span></p>
 
       <h2 id="what">What we store</h2>
-      <h3>If you just browse and order on WhatsApp</h3>
-      <p>You don't need an account. Our database doesn't store anything about you. If you tap the heart on a piece, your wishlist is saved <strong>in your own browser, on your device</strong>, not by us. When you message us on WhatsApp or email, we see your phone number or email address and what you write.</p>
+      <h3>If you just browse</h3>
+      <p>You don't need an account, and our database doesn't store anything about you. If you tap the heart on a piece or add it to your bag, your wishlist and bag are saved <strong>in your own browser, on your device</strong>, not by us. When you message us on WhatsApp or email, we see your phone number or email address and what you write.</p>
+
+      <h3>If you place an order on the website</h3>
+      <p>You can order without an account. To prepare and deliver your order, we store:</p>
+      <ul>
+        <li><strong>The order</strong>: its number, the pieces, sizes, quantities and prices, the delivery option and charge, the way you chose to pay, and whether it has been paid.</li>
+        <li><strong>Your contact and delivery details</strong>: your name, mobile number, delivery address, city, district and postal code, your email address if you give it, and any note you add.</li>
+        <li><strong>Its progress</strong>, and any message we send you about it.</li>
+        <li><strong>A scrambled code made from your internet (IP) address</strong> (not the address itself), only to stop people sending lots of fake orders. It's deleted after 2 days.</li>
+      </ul>
+      <p>After you order, you get a private link to your order page. Anyone who has that link can see the order's number, pieces, totals, progress, and the name and city on it (never your phone number, email or street address), so please don't share it. The link stops working after 90 days.</p>
+      <p>When you send your order to us on WhatsApp, WhatsApp handles that message like any other.</p>
 
       <h3>If you create an account</h3>
       <ul>
         <li><strong>Your name and email address</strong>, to run your account.</li>
         <li><strong>Your password</strong>, stored only as a scrambled code. Nobody can read it, including us.</li>
         <li><strong>Your phone number and delivery address</strong>, only if you add them in My account.</li>
-        <li><strong>Your wishlist</strong>: which pieces you've saved.</li>
-        <li><strong>Your orders</strong> (when ordering on the website opens): the pieces, sizes and prices, the name, phone number and delivery address you give for the order, its progress, and any message we send you about it.</li>
+        <li><strong>Your wishlist and bag</strong>: which pieces you've saved, and what's in your bag, so they're on all your devices.</li>
+        <li><strong>Your orders</strong>: the same order details as above, linked to your account so you can see them in My orders.</li>
       </ul>
 
       <h3>Small technical details</h3>
-      <p>Like every website, the companies that host ours keep short technical logs (for example your IP address and browser type) to keep the website running and secure. This website keeps two things in your browser: your wishlist when you're not signed in, and a sign-in key so you stay signed in. We don't use advertising or tracking cookies, and we don't use analytics. <span class="placeholder">[To confirm: if you ever add Google Analytics, a Meta Pixel or similar, this section must change.]</span></p>
+      <p>Like every website, the companies that host ours keep short technical logs (for example your IP address and browser type) to keep the website running and secure. This website keeps a few things in your browser: your wishlist and bag, a copy of your last order while you're on its page, and a sign-in key if you have an account. We don't use advertising or tracking cookies, and we don't use analytics. <span class="placeholder">[To confirm: if you ever add Google Analytics, a Meta Pixel or similar, this section must change.]</span></p>
 
       <h2 id="why">Why we use it</h2>
       <ul>
         <li>To run your account and keep you signed in.</li>
-        <li>To keep your wishlist on all your devices.</li>
+        <li>To keep your wishlist and bag on all your devices.</li>
         <li>To prepare and deliver your orders, and to contact you about them.</li>
         <li>To answer your questions.</li>
-        <li>To keep the website and your account secure.</li>
+        <li>To keep the website and your account secure, and to stop fake orders.</li>
       </ul>
       <p>We never sell or rent your information. We don't send marketing emails. <span class="placeholder">[To confirm: if you plan to send newsletters or offers, you'll ask for permission separately.]</span></p>
 
       <h2 id="who-sees">Who can see it</h2>
       <ul>
-        <li><strong>You</strong>, when you're signed in. Nobody else can see your account through the website.</li>
+        <li><strong>You</strong>, when you're signed in. Nobody else can see your account through the website. Orders placed without an account can't be seen through the website at all, except the short summary on the private order page described above.</li>
         <li><strong>The Curvana &amp; Co team</strong>, only to look after your account and orders.</li>
         <li><strong>The delivery company</strong> we use for an order gets the name, phone number and address on it. <span class="placeholder">[To confirm: the name of your delivery or courier company.]</span></li>
         <li><strong>The companies that run the website for us</strong>, only to provide their service: Supabase (our database, sign-in and account emails), Netlify (website hosting) and jsDelivr (delivers part of the website's code). If you message us, WhatsApp (Meta) or Google (Gmail) also handle that message. <span class="placeholder">[To confirm: the region where your Supabase database is stored, from Supabase → Project Settings → General.]</span></li>
@@ -135,13 +151,14 @@
         <li><strong>Your account, details and wishlist:</strong> until you delete your account, or ask us to.</li>
         <li><strong>Orders:</strong> kept for our business records for <span class="placeholder">[To confirm: how long, e.g. 6 years for tax and accounting]</span>, then deleted. They stay even if you delete your account, but they're no longer linked to it.</li>
         <li><strong>WhatsApp and email messages:</strong> <span class="placeholder">[To confirm: how long you keep chats and emails.]</span></li>
-        <li><strong>The wishlist in your browser:</strong> until you remove the pieces or clear your browser's data.</li>
+        <li><strong>The scrambled code used against fake orders:</strong> 2 days.</li>
+        <li><strong>The wishlist and bag in your browser:</strong> until you remove the pieces or clear your browser's data. When you sign out, the copy of your account's bag is removed from that browser.</li>
       </ul>
 
       <h2 id="your-rights">Seeing, changing or deleting your information</h2>
       <ul>
         <li><strong>See or change your details:</strong> sign in and open <a href="account.html">My account</a>.</li>
-        <li><strong>Delete your account:</strong> My account → <strong>Delete my account</strong>. Your sign-in, saved details and wishlist are deleted straight away. Order records are kept as explained above.</li>
+        <li><strong>Delete your account:</strong> My account → <strong>Delete my account</strong>. Your sign-in, saved details, wishlist and bag are deleted straight away. Order records are kept as explained above.</li>
         <li><strong>Anything else:</strong> email <a href="mailto:curvana.co@gmail.com">curvana.co@gmail.com</a> to ask for a copy of your information, to correct it, or to delete it (including order records we no longer need). We'll reply within <span class="placeholder">[To confirm: e.g. 30 days]</span>.</li>
       </ul>
       <p><span class="placeholder">[To confirm: whether Sri Lanka's Personal Data Protection Act, No. 9 of 2022 needs anything more here, for example a named contact person. If you're unsure, ask a lawyer.]</span></p>
@@ -198,6 +215,7 @@
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js" integrity="sha384-FwcSWLQVADltHPNUvAcFYVAWQOxfo21+ooyn1d4/w2k41CctUzs4Fn9o3nO11RE7" crossorigin="anonymous"></script>
 <script src="js/supabase-config.js"></script>
 <script src="js/account.js"></script>
+<script src="js/cart.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

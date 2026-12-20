@@ -105,9 +105,32 @@
 .sizes.nudge { animation: nudge 0.4s; }
 @keyframes nudge { 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
 
-.order-btn { width: 100%; margin-top: var(--space-5); }
+.order-btn,
+.add-btn { width: 100%; margin-top: var(--space-5); }
+.stock-note { min-height: 0; margin-top: var(--space-3); font-size: var(--font-size-sm); color: var(--text-accent); }
+.stock-note:empty { display: none; }
 .hint { min-height: 1.6em; margin-top: var(--space-2); font-size: var(--font-size-sm); color: var(--text-accent); }
-.wish-btn { width: 100%; margin-bottom: var(--space-6); }
+.hint--ok { color: var(--text-primary); }
+.hint a { color: var(--text-accent); border-bottom: var(--border-width-hairline) solid currentColor; }
+.wish-btn { width: 100%; }
+/* the small "Or order on WhatsApp" link under the main buttons */
+.wa-link {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: var(--space-2);
+  width: fit-content;
+  margin: var(--space-4) auto var(--space-6);
+  padding-block: var(--space-2);
+  font-size: var(--font-size-xs);
+  letter-spacing: var(--letter-spacing-wide);
+  text-transform: uppercase;
+  color: var(--text-secondary);
+  border-bottom: var(--border-width-hairline) solid currentColor;
+  transition: color var(--duration-fast) var(--ease-standard);
+}
+.wa-link:hover { color: var(--text-accent); }
+.wish-btn + .assure { margin-top: var(--space-6); }
 
 .assure { display: grid; gap: var(--space-2); font-size: var(--font-size-sm); color: var(--text-secondary); }
 .assure li { display: flex; gap: var(--space-3); }
