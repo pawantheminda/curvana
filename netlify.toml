@@ -18,8 +18,8 @@
 # then goes to the same page on curvanaco.lk (the ?id=… part is kept).
 # "301" tells browsers and Google the move is for good.
 # ---------------------------------------------------------------------
-# [[redirects]]
-#   from = "/*"
-#   to = "https://curvanaco.lk/:splat"
-#   status = 301
-#   force = true
+  [[redirects]]
+   from = "/*"
+   to = "https://curvanaco.lk/:splat"
+   status = 301
+   force = true
