@@ -39,6 +39,7 @@
   var MAX_WISHLIST = 100;
   var MIN_PASSWORD = 8;
   var UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  var COLOUR_ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;     // a colour id, e.g. "ivory-stripe"
   var EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
   /* ---------- helpers ---------- */
@@ -191,7 +192,8 @@
     user: null,
     profile: null,
     isAdmin: false,
-    products: []                 // published products from app.js (each has .uuid)
+    products: [],                // published products from app.js (each has .uuid)
+    colours: false               // the wishlist table remembers a colour (supabase/05_colour_variants.sql)
   };
   var loadSeq = 0;
   var authListeners = [];
@@ -210,13 +212,20 @@
     var list;
     try { list = JSON.parse(lsGet(WISHLIST_KEY) || "[]"); } catch (e) { list = []; }
     if (!Array.isArray(list)) list = [];
-    var seen = {};
-    return list.filter(function (id) {
-      if (typeof id !== "string" || !UUID.test(id) || seen[id]) return false;
+    var seen = {}, out = [];
+    localColours = {};
+    list.forEach(function (x) {
+      var id = x && typeof x === "object" ? x.id : x;
+      if (typeof id !== "string" || !UUID.test(id) || seen[id]) return;
       seen[id] = true;
-      return true;
-    }).slice(0, MAX_WISHLIST);
+      out.push(id);
+      if (x && typeof x === "object" && typeof x.c === "string" && COLOUR_ID.test(x.c)) localColours[id] = x.c;
+    });
+    return out.slice(0, MAX_WISHLIST);
   }
+  /* the colour each piece was saved in (only when one was picked): product uuid → colour id */
+  var localColours = {};
+  var remoteColours = {};
   var local = readLocal();       // this browser's list, newest first
   var remote = null;             // the account's list once loaded (signed in only)
   var listListeners = [];
@@ -224,7 +233,8 @@
   var storageWarned = false;
 
   function writeLocal() {
-    if (lsSet(WISHLIST_KEY, JSON.stringify(local.slice(0, MAX_WISHLIST)))) return;
+    var list = local.slice(0, MAX_WISHLIST).map(function (id) { return localColours[id] ? { id: id, c: localColours[id] } : id; });
+    if (lsSet(WISHLIST_KEY, JSON.stringify(list))) return;
     if (!storageWarned) {
       storageWarned = true;
       toast("Your browser isn't letting this website save your wishlist (private browsing?). It's kept until you close this page.", "error");
@@ -233,6 +243,7 @@
   function accountMode() { return state.enabled && !!state.user; }
   function ids() { return accountMode() ? (remote || []) : local; }
   function isSaved(id) { return ids().indexOf(id) > -1; }
+  function savedColour(id) { return (accountMode() ? remoteColours[id] : localColours[id]) || ""; }
   function listLoading() { return accountMode() && remote === null; }
 
   function publishedIds() {
@@ -264,9 +275,12 @@
     var onWishlistPage = !!$("#wishlist");
     var link = onWishlistPage ? null : { href: "wishlist.html", text: "See my wishlist" };
 
+    var colour = typeof opts.colour === "string" && COLOUR_ID.test(opts.colour) ? opts.colour : "";
+
     if (!accountMode()) {
       var add = local.indexOf(id) < 0;
       local = add ? [id].concat(local) : local.filter(function (x) { return x !== id; });
+      if (add && colour) localColours[id] = colour; else delete localColours[id];
       writeLocal();
       changed();
       if (!opts.quiet) toast(add ? "Saved " + name + " to your wishlist." : "Removed " + name + " from your wishlist.", null, add ? link : null);
@@ -282,13 +296,16 @@
       if (state.user === user) toast("We couldn't reach your wishlist. Check your internet connection and try again.", "error");
       return;
     }
-    var on = remote.indexOf(id) < 0;
+    var on = remote.indexOf(id) < 0, hadColour = remoteColours[id];
     remote = on ? [id].concat(remote) : remote.filter(function (x) { return x !== id; });
+    if (on && colour) remoteColours[id] = colour; else delete remoteColours[id];
     changed();
+    var row = { user_id: user.id, product_id: id };
+    if (state.colours) row.colour_id = colour;
     var r;
     try {
       r = await limit(on
-        ? sb.from("wishlists").insert({ user_id: user.id, product_id: id })
+        ? sb.from("wishlists").insert(row)
         : sb.from("wishlists").delete().eq("user_id", user.id).eq("product_id", id));
     } catch (e) { r = { error: e }; }
     busy[id] = false;
@@ -296,6 +313,7 @@
     if (state.user !== user || remote === null) return;
     if (r.error && !(on && errCode(r.error) === "23505")) {       // 23505: it was already saved, that's fine
       remote = on ? remote.filter(function (x) { return x !== id; }) : [id].concat(remote);
+      if (on) delete remoteColours[id]; else if (hadColour) remoteColours[id] = hadColour;
       changed();
       toast(errCode(r.error) === "23503"
         ? "This piece is no longer available, so it can't be saved."
@@ -309,7 +327,7 @@
   }
 
   function listQuery(user) {
-    return sb.from("wishlists").select("product_id, created_at")
+    return sb.from("wishlists").select("*")
       .eq("user_id", user.id)
       .order("created_at", { ascending: false })
       .limit(MAX_WISHLIST * 2);
@@ -318,7 +336,14 @@
     var r;
     try { r = await limit(listQuery(user)); } catch (e) { r = { error: e }; }
     if (state.user !== user) return;
-    if (!r.error) remote = (r.data || []).map(function (x) { return x.product_id; });
+    if (!r.error) remote = remoteList(r.data);
+  }
+  function remoteList(rows) {
+    remoteColours = {};
+    return (rows || []).map(function (x) {
+      if (typeof x.colour_id === "string" && x.colour_id) remoteColours[x.product_id] = x.colour_id;
+      return x.product_id;
+    });
   }
 
   /* after signing in: add what was saved in this browser to the account, then clear the browser's copy */
@@ -330,7 +355,11 @@
       var r;
       try {
         r = await limit(sb.from("wishlists").upsert(
-          add.map(function (id) { return { user_id: user.id, product_id: id }; }),
+          add.map(function (id) {
+            var row = { user_id: user.id, product_id: id };
+            if (state.colours) row.colour_id = localColours[id] || "";
+            return row;
+          }),
           { onConflict: "user_id,product_id", ignoreDuplicates: true }
         ));
       } catch (e) { r = { error: e }; }
@@ -340,11 +369,13 @@
         return;
       }
       remote = add.concat(remote);
+      add.forEach(function (id) { if (localColours[id]) remoteColours[id] = localColours[id]; });
       toast(add.length === 1
         ? "We've added 1 piece you saved on this device to your wishlist."
         : "We've added " + add.length + " pieces you saved on this device to your wishlist.");
     }
     local = [];
+    localColours = {};
     writeLocal();
   }
 
@@ -358,7 +389,8 @@
     var b = e.target.closest ? e.target.closest("[data-heart]") : null;
     if (!b) return;
     e.preventDefault();
-    toggle(b.getAttribute("data-heart"));
+    // the product page's heart carries the colour being looked at
+    toggle(b.getAttribute("data-heart"), { colour: b.getAttribute("data-heart-colour") || "" });
   });
 
   /* HTML for a heart. variant "button" = the big one on the product page */
@@ -404,11 +436,13 @@
       return;
     }
     var name = firstName();
+    // a short first name fits in the header; a long one (or none) shows "Account"
+    var label = name && name.length <= 10 ? name : "Account";
     var open = $("[data-account-menu] [aria-expanded=true]", slot);
     slot.innerHTML =
       '<div class="account-menu" data-account-menu>' +
         '<button class="header-link" type="button" aria-expanded="false" aria-controls="account-menu-list" data-account-btn>' +
-          icon("user") + '<span class="account-menu__name">' + esc(name || "Account") + "</span>" +
+          icon("user") + '<span class="account-menu__name">' + esc(label) + "</span>" +
           '<span class="visually-hidden">: account menu</span>' + icon("chevron", "icon--chevron") +
         "</button>" +
         '<ul class="account-menu__list" id="account-menu-list" hidden>' +
@@ -552,7 +586,7 @@
     state.profile = res[0].data || null;
     state.isAdmin = res[1].data === true;
     if (!res[2].error) {
-      remote = (res[2].data || []).map(function (x) { return x.product_id; });
+      remote = remoteList(res[2].data);
       await mergeLocal(user, seq);
       if (seq !== loadSeq) return;
     } else {
@@ -579,6 +613,7 @@
     if (state.started) return;
     state.started = true;
     state.products = o.products || [];
+    state.colours = o.colours === true;
     state.switchOn = !!(o.settings && o.settings.customer_accounts === true);
     state.preview = lsGet(PREVIEW_KEY) === "1";
     state.enabled = state.switchOn || state.preview;
@@ -1090,6 +1125,7 @@
     wishlist: {
       ids: function () { return ids().slice(); },
       has: isSaved,
+      colourOf: savedColour,
       toggle: toggle,
       loading: listLoading,
       onChange: function (fn) { listListeners.push(fn); }

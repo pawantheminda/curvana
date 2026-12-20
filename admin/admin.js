@@ -539,11 +539,79 @@
     }
     data.products = res[0].data || [];
     data.settings = res[1].data || null;
+    if (data.colourDb === undefined) {
+      if (data.products.length) data.colourDb = data.products.some(function (p) { return Object.prototype.hasOwnProperty.call(p, "colours"); });
+      else {
+        // no products to look at: ask for the column itself
+        var probe;
+        try { probe = await withSignal(sb.from("products").select("colours").limit(1)); } catch (e) { probe = { error: e }; }
+        if (!currentUser) return;
+        data.colourDb = !(probe.error && /^(42703|PGRST204)$/.test(String(probe.error.code)));    // 42703: no such column
+      }
+    }
     data.loaded = true;
     sortProducts();
     if (!productEd) renderProductList();
     if (!settingsEd || !settingsEd.dirty()) openSettings();
     loadOrders(orders.loaded);
+  }
+
+  /* ------------------------------------------------------------------
+     Colours (supabase/05_colour_variants.sql): each product has one or
+     more colours, each with its own photos, sizes and stock counts.
+     ------------------------------------------------------------------ */
+  var MAX_COLOURS = 12;
+  var MAX_COLOUR_PHOTOS = 20;
+  /* true once 05 has been run (products have a "colours" column) */
+  function colourDb() { return data.colourDb === true; }
+  /* a product's colours; before 05 (or an odd row), one made from the old columns */
+  function productColours(p) {
+    if (p && Array.isArray(p.colours) && p.colours.length) return clone(p.colours);
+    return [{ id: "", name: (p && p.colour) || "", hex: "", photos: (p && p.photos) || [], sizes: (p && p.sizes) || [], stock: (p && p.stock) || {} }];
+  }
+  /* every photo a product uses: all its colours' photos (and the main list, the same as the first colour's) */
+  function productPhotos(p) {
+    var out = ((p && p.photos) || []).slice();
+    ((p && p.colours) || []).forEach(function (c) { (c.photos || []).forEach(function (ph) { out.push(ph); }); });
+    return out;
+  }
+  function photoPaths(list) {
+    var seen = new Set();
+    list.forEach(function (ph) { var p = ph && storagePath(ph.src); if (p) seen.add(p); });
+    return Array.from(seen);
+  }
+  /* "Ivory stripe" → "ivory-stripe" (the same rule as the database's colour_slug) */
+  function colourSlug(name) {
+    var s = String(name || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40).replace(/-+$/, "");
+    return s || "main";
+  }
+  /* a swatch for common colour names, so most colours need no picking (the same list as the database's guess_hex) */
+  var COLOUR_HEX = {
+    black: "#1F1D1D", white: "#F7F5F0", ivory: "#F1EADB", cream: "#EFE6D2", offwhite: "#F2EEE4", "off white": "#F2EEE4",
+    beige: "#D9C4A5", nude: "#D8B49A", sand: "#D6C29E", brown: "#6B4A32", chocolate: "#4A2C20", tan: "#B08158",
+    camel: "#C19A6B", khaki: "#B5A77A", olive: "#6B6B3A", green: "#3F6B47", emerald: "#1F6F54", sage: "#9CAF88",
+    mint: "#B6DCC4", teal: "#2A7B7B", navy: "#1F2A44", blue: "#3A5F9E", denim: "#4F6D8F", grey: "#8A8A8A",
+    gray: "#8A8A8A", charcoal: "#3B3B3B", red: "#B3261E", maroon: "#6D1A2A", wine: "#5E1A2B", burgundy: "#6B1F2E",
+    pink: "#E7A1B0", blush: "#EAC4C0", rose: "#C9737F", purple: "#6A4C93", lilac: "#C8A2C8", lavender: "#B9A7D6",
+    mustard: "#C9A227", yellow: "#E8C547", orange: "#E07B39", rust: "#A5482A", coral: "#E8796B", peach: "#F2B8A0",
+    gold: "#C5A253", silver: "#BFC1C2"
+  };
+  function guessHex(name) {
+    var whole = String(name || "").trim().toLowerCase(), words = whole.split(/[^a-z]+/).filter(Boolean);
+    for (var i = words.length - 1; i >= 0; i--) if (COLOUR_HEX[words[i]]) return COLOUR_HEX[words[i]];
+    return COLOUR_HEX[whole] || "";
+  }
+  /* "#abc", "6b6b3a" … → "#6B6B3A"; "" stays ""; null if it isn't a colour code */
+  function normHex(v) {
+    v = String(v || "").trim();
+    if (!v) return "";
+    if (v.charAt(0) !== "#") v = "#" + v;
+    if (/^#[0-9a-f]{3}$/i.test(v)) v = "#" + v.charAt(1) + v.charAt(1) + v.charAt(2) + v.charAt(2) + v.charAt(3) + v.charAt(3);
+    return /^#[0-9a-f]{6}$/i.test(v) ? v.toUpperCase() : null;
+  }
+  /* a small round swatch for the lists (decorative: the name is always written beside it) */
+  function cdot(hex) {
+    return '<span class="cdot' + (has(hex) ? "" : " cdot--none") + '"' + (has(hex) ? ' style="--sw:' + esc(hex) + '"' : "") + ' aria-hidden="true"></span>';
   }
 
   /* every storage photo used by the shop, except the ones in "skip" */
@@ -552,7 +620,7 @@
     var used = new Set();
     function add(ph) { var p = ph && storagePath(ph.src); if (p) used.add(p); }
     data.products.forEach(function (p) {
-      if (p.id !== skip.productId) (p.photos || []).forEach(add);
+      if (p.id !== skip.productId) productPhotos(p).forEach(add);
     });
     if (!skip.settings && data.settings) {
       HOME_PHOTOS.forEach(function (h) { add(data.settings[h.key]); });
@@ -882,7 +950,7 @@
         '<div class="panel-actions"><button class="btn btn--solid" type="button" data-act="new">' + icon("i-plus") + "Add product</button></div>" +
       "</div>" +
       '<div class="list-tools">' +
-        '<div class="field"><label for="p-search">Search</label><input id="p-search" type="search" placeholder="Name, colour…" data-list-q value="' + esc(listFilter.q) + '" autocomplete="off"></div>' +
+        '<div class="field"><label for="p-search">Search</label><input id="p-search" type="search" placeholder="Name, colour, code…" data-list-q value="' + esc(listFilter.q) + '" autocomplete="off"></div>' +
         '<div class="field"><label for="p-cat">Category</label><select id="p-cat" data-list-cat>' +
           '<option value="">All categories</option>' +
           CATEGORIES.map(function (c) { return '<option' + (listFilter.cat === c ? " selected" : "") + ">" + esc(c) + "</option>"; }).join("") +
@@ -899,15 +967,21 @@
     return data.products.filter(function (p) {
       if (cat && p.category !== cat) return false;
       if (!q) return true;
-      return [p.name, p.colour, p.slug, p.category].join(" ").toLowerCase().indexOf(q) >= 0;
+      return [p.name, p.colour, p.slug, p.category, p.product_code || ""].join(" ").toLowerCase().indexOf(q) >= 0;
     });
   }
 
   function rowHtml(p, i, total, canMove) {
-    var first = p.photos && p.photos[0] ? photoUrl(p.photos[0].src) : "";
-    var inStock = p.sizes || [];
+    var all = productPhotos(p);
+    var first = all[0] ? photoUrl(all[0].src) : "";
+    var inStock = p.sizes || [];            // in stock in any colour
+    var cols = Array.isArray(p.colours) ? p.colours : [];
+    var counts = cols.length > 1 ? {} : (cols[0] ? cols[0].stock : p.stock) || {};   // counts only shown for one colour
+    var colourText = cols.length > 1
+      ? '<span class="prow__colours">' + cols.map(function (c) { return cdot(c.hex) + esc(c.name); }).join(", ") + "</span>"
+      : has(p.colour) ? (cols[0] ? cdot(cols[0].hex) : "") + esc(p.colour) : "";
     var chips = SIZES.map(function (s) {
-      var on = inStock.indexOf(s) >= 0, n = p.stock && typeof p.stock[s] === "number" ? p.stock[s] : null;
+      var on = inStock.indexOf(s) >= 0, n = typeof counts[s] === "number" ? counts[s] : null;
       return '<span class="size-chip' + (on ? "" : " size-chip--out") + '">' + s + (on ? "" : '<span class="visually-hidden"> sold out</span>') +
         (n !== null && on ? '<span class="size-chip__n" title="' + n + ' left">' + n + '<span class="visually-hidden"> left</span></span>' : "") + "</span>";
     }).join("") + (inStock.length ? "" : '<span class="size-chip size-chip--soldout">Sold out</span>');
@@ -920,7 +994,8 @@
       '<div class="prow__thumb">' + (first ? '<img src="' + esc(first) + '" alt="" loading="lazy" decoding="async">' : "") + "</div>" +
       '<div class="prow__main">' +
         '<button class="prow__name" type="button" data-act="edit">' + name + "</button>" +
-        '<p class="prow__meta">' + esc(p.category) + (has(p.colour) ? " · " + esc(p.colour) : "") + " · " + esc(formatPrice(p.price)) +
+        '<p class="prow__meta">' + esc(p.category) + (colourText ? " · " + colourText : "") + " · " + esc(formatPrice(p.price)) +
+          (has(p.product_code) ? " · " + esc(p.product_code) : "") +
           (p.is_new ? ' <span class="badge badge--new">New</span>' : "") +
           (p.published ? "" : ' <span class="badge badge--hidden">Hidden</span>') + "</p>" +
         '<p class="prow__sizes"><span class="visually-hidden">Sizes in stock: </span>' + chips + "</p>" +
@@ -1058,29 +1133,52 @@
     if (listBusy) return;
     listBusy = true;
     var t = toast("Making a copy of “" + p.name + "”…");
-    var id = uuid(), copied = [], photos = [];
-    try {
-      // copy the photo files too, so deleting one product never breaks the other
-      for (var i = 0; i < (p.photos || []).length; i++) {
-        var ph = p.photos[i], from = storagePath(ph.src);
-        if (!from) { photos.push({ src: ph.src, alt: ph.alt || "" }); continue; }
-        var to = "products/" + id + "/" + randomName();
-        var c = await timeout(sb.storage.from(BUCKET).copy(from, to), REQUEST_TIMEOUT_MS);
-        if (c.error) throw c.error;
-        copied.push(to);
-        photos.push({ src: to, alt: ph.alt || "" });
+    var id = uuid(), copied = [], done = {};
+    // copy the photo files too, so deleting one product never breaks the other
+    async function copyPhotos(list) {
+      var out = [];
+      for (var i = 0; i < (list || []).length; i++) {
+        var ph = list[i], from = storagePath(ph.src);
+        if (!from) { out.push({ src: ph.src, alt: ph.alt || "" }); continue; }
+        if (!done[from]) {                       // the same file in two places is copied once
+          var to = "products/" + id + "/" + randomName();
+          var c = await timeout(sb.storage.from(BUCKET).copy(from, to), REQUEST_TIMEOUT_MS);
+          if (c.error) throw c.error;
+          copied.push(to);
+          done[from] = to;
+        }
+        out.push({ src: done[from], alt: ph.alt || "" });
       }
+      return out;
+    }
+    try {
       var row = {
         id: id,
         slug: uniqueSlug(p.slug + "-copy"),
         name: (p.name + " (copy)").slice(0, 120),
-        category: p.category, colour: p.colour, price: p.price, sizes: p.sizes,
+        category: p.category, price: p.price,
         description: p.description, fabric: p.fabric, care: p.care,
         model_height: p.model_height, model_size: p.model_size,
         measurements: p.measurements, is_new: p.is_new,
-        position: nextPosition(), photos: photos,
+        position: nextPosition(),
         published: false
       };
+      if (colourDb()) {
+        // every colour, with its photos and sizes; stock counts start empty (they belong to the original)
+        var cols = productColours(p);
+        for (var k = 0; k < cols.length; k++) {
+          cols[k].photos = await copyPhotos(cols[k].photos);
+          cols[k].stock = {};
+          if (!cols[k].id) cols[k].id = colourSlug(cols[k].name);
+        }
+        row.colours = cols;
+        row.fit = p.fit || "";
+        row.product_code = "";                  // a copy needs its own code
+      } else {
+        row.colour = p.colour;
+        row.sizes = p.sizes;
+        row.photos = await copyPhotos(p.photos);
+      }
       var r = await withSignal(sb.from("products").insert(row).select("*").single());
       if (r.error) throw r.error;
       data.products.push(r.data);
@@ -1099,8 +1197,7 @@
 
   async function deleteProduct(p) {
     var inUse = pathsInUse({ productId: p.id });
-    var own = (p.photos || []).map(function (ph) { return storagePath(ph.src); })
-      .filter(function (x) { return x && !inUse.has(x); });
+    var own = photoPaths(productPhotos(p)).filter(function (x) { return !inUse.has(x); });
     var ok = await confirmBox({
       title: "Delete “" + p.name + "”?",
       html: "<p>It disappears from the shop straight away. Links people have shared will show “This piece isn't available.”</p>" +
@@ -1134,9 +1231,11 @@
       measurements: ["Bust", "Waist", "Hip", "Length"].map(function (n) {
         var m = { name: n }; SIZES.forEach(function (s) { m[s] = ""; }); return m;
       }),
-      is_new: false, photos: [], published: false
+      is_new: false, photos: [], published: false, fit: "", product_code: ""
     };
   }
+  /* how a piece fits: suggestions, our own words (any text is fine) */
+  var FIT_OPTIONS = ["True to size", "Relaxed fit", "Regular fit", "Fitted", "Oversized", "Runs small: choose one size up", "Runs large: choose one size down"];
 
   function input(id, name, label, value, extra) {
     extra = extra || {};
@@ -1147,6 +1246,7 @@
         (extra.required ? " required" : "") + (extra.max ? ' maxlength="' + extra.max + '"' : "") +
         (extra.inputmode ? ' inputmode="' + extra.inputmode + '"' : "") +
         (extra.placeholder ? ' placeholder="' + esc(extra.placeholder) + '"' : "") +
+        (extra.list ? ' list="' + extra.list + '"' : "") +
         ' aria-describedby="' + id + '-err' + (extra.hint ? " " + id + "-hint" : "") + '" autocomplete="off">' +
       (extra.prefix ? "</div>" : "") +
       '<p class="field__error" id="' + id + '-err"></p>' +
@@ -1170,9 +1270,10 @@
     var panel = $("[data-panel=products]");
     var ed = productEd = {
       isNew: isNew, id: src.id, original: isNew ? null : clone(p),
-      sizes: (src.sizes || []).slice(), measurements: clone(src.measurements || []), stock: clone(src.stock || {}),
+      measurements: clone(src.measurements || []), colours: [],
       slugTouched: !isNew, uploads: new Set(), closed: false, saving: false, snapshot: ""
     };
+    var multiOk = colourDb();
 
     panel.innerHTML =
       '<div class="editor">' +
@@ -1188,11 +1289,7 @@
               '<div class="field"><label for="pe-category">Category <span class="field__req" aria-hidden="true">*</span></label><select id="pe-category" name="category">' +
                 CATEGORIES.map(function (c) { return "<option" + (src.category === c ? " selected" : "") + ">" + esc(c) + "</option>"; }).join("") +
               "</select></div>" +
-              input("pe-colour", "colour", "Colour", src.colour, { required: true, max: 60, placeholder: "e.g. Olive", hint: "Same style in two colours? Add it twice (Duplicate makes this quick)." }) +
-            "</div>" +
-            '<div class="grid-2">' +
               input("pe-price", "price", "Price (Rs.)", src.price == null ? "" : String(src.price), { inputmode: "numeric", max: 9, placeholder: "e.g. 4950", hint: "Numbers only. Leave empty to show “Price on request”." }) +
-              "<div></div>" +
             "</div>" +
             textarea("pe-description", "description", "Description", src.description, "1–3 sentences about the piece.", 4) +
             '<div class="field"><span class="field__label">On the website</span>' +
@@ -1203,18 +1300,26 @@
             input("pe-slug", "slug", "Web address", src.slug, { required: true, max: 80, prefix: "product.html?id=", placeholder: "wrap-midi",
               hint: "Made from the name. Lowercase letters, numbers and dashes. <span data-slug-warn></span>" })
           ) +
-          section(2, "2 · Photos", "The first photo is the main one, shown on the shop page. Tall photos look best.",
-            '<div data-ed-photos></div>') +
-          section(3, "3 · Sizes &amp; measurements", "Switch a size off when it sells out. It shows crossed out on the website. All sizes off shows “Sold out”." +
+          section(2, multiOk ? "2 · Colours, photos &amp; sizes" : "2 · Colour, photos &amp; sizes",
+            (multiOk ? "Each colour has its own photos and sizes. The first colour is the main one, shown on the shop page. " : "") +
+              "Tall photos look best; the first photo is the main one. Switch a size off when it sells out: it shows crossed out on the website." +
               (stockColumn() ? " To count stock, type how many you have of a size: confirmed orders take pieces off, and at 0 the size switches off by itself. Leave it empty to not count." : ""),
-            '<div class="size-toggles" role="group" aria-label="Sizes in stock" data-ed-sizes></div>' +
+            '<div class="ccards" data-ed-colours></div>' +
+            (multiOk ? '<div class="ccards__add"><button class="btn btn--outline btn--sm" type="button" data-ed="cadd">' + icon("i-plus") + "Add another colour</button>" +
+              '<p class="field__hint" data-cadd-hint></p></div>' : "")) +
+          section(3, "3 · Measurements", "",
             '<div class="field"><span class="field__label">Garment measurements (inches)</span>' +
               '<p class="field__hint">Measure the clothing, not the body. Leave a box empty if you don’t know it yet.</p></div>' +
             '<div data-ed-measure></div>' +
             '<div><button class="btn btn--outline btn--sm" type="button" data-ed="madd">' + icon("i-plus") + "Add measurement</button></div>") +
-          section(4, "4 · Fabric &amp; care", "Empty boxes show a polite “coming soon” note on the website.",
+          section(4, "4 · Details &amp; care", "Shown on the product page under “Details &amp; care” and “Size &amp; fit”. Empty boxes are left off the website.",
+            (multiOk ? '<div class="grid-2">' +
+              input("pe-code", "product_code", "Product code", src.product_code || "", { max: 40, placeholder: "e.g. CV-1042", hint: "Your own reference. It’s shown on the product page and in orders." }) +
+              input("pe-fit", "fit", "Fit", src.fit || "", { max: 60, list: "pe-fit-list", placeholder: "e.g. Relaxed fit", hint: "Pick a suggestion or type your own." }) +
+              '<datalist id="pe-fit-list">' + FIT_OPTIONS.map(function (o) { return '<option value="' + esc(o) + '">'; }).join("") + "</datalist>" +
+            "</div>" : "") +
             textarea("pe-fabric", "fabric", "Fabric", src.fabric, "e.g. 100% linen, lightweight and breathable", 3) +
-            textarea("pe-care", "care", "Care", src.care, "e.g. Machine wash cold, hang to dry", 3)) +
+            textarea("pe-care", "care", "Wash &amp; care", src.care, "e.g. Machine wash cold, hang to dry", 3)) +
           section(5, "5 · Model details", "Helps customers choose a size, e.g. “Model is 5′5″ and wears XL”.",
             '<div class="grid-2">' +
               input("pe-model-height", "model_height", "Model height", src.model_height, { max: 20, placeholder: "e.g. 5'5\"" }) +
@@ -1235,15 +1340,12 @@
 
     var form = $("[data-ed-form]", panel);
     ed.form = form;
-    ed.photos = new PhotoList({
-      root: $("[data-ed-photos]", panel),
-      items: src.photos || [],
-      folder: function () { return "products/" + ed.id; },
-      owner: ed, main: true,
-      altPlaceholder: "e.g. " + (src.name || "The Wrap Midi") + " in " + (src.colour || "olive").toLowerCase() + ", back view",
-      onChange: function () { refreshEditorState(); }
-    });
-    renderSizes();
+    var startColours = isNew
+      ? [{ id: "", name: "", hex: "", photos: [], sizes: SIZES.slice(), stock: {} }]
+      : productColours(src);
+    if (!multiOk) startColours = startColours.slice(0, 1);
+    startColours.forEach(function (c) { addColourCard(c, !isNew && has(c.id)); });
+    renderColourTools();
     renderMeasurements();
     ed.snapshot = JSON.stringify(collectProduct());
     refreshEditorHead();
@@ -1252,35 +1354,163 @@
     $("[data-ed-title]", panel).focus({ preventScroll: true });
   }
 
+  /* ---------- colour cards (each colour: name, swatch, photos, sizes) ----------
+     The cards stay in the page while editing (moving one moves its box), so
+     photos being uploaded and typing aren't lost. */
+  var colourKey = 0;
+  function colourLabel(c) {
+    var name = c.el ? $("[data-c-name]", c.el).value.trim() : c.name;
+    return has(name) ? name : "colour " + (productEd.colours.indexOf(c) + 1);
+  }
+  function addColourCard(src, saved) {
+    var ed = productEd, multiOk = colourDb(), key = "c" + (++colourKey);
+    var hex = normHex(src.hex) || "";
+    var c = {
+      key: key, id: src.id || "", saved: !!saved,
+      sizes: (src.sizes || []).slice(), stock: clone(src.stock || {}),
+      // a saved swatch (or a new colour) keeps what's typed; an empty one follows the name
+      hexTouched: has(hex)
+    };
+    if (!has(hex) && !saved && has(src.name)) hex = guessHex(src.name);
+    var el = document.createElement("section");
+    el.className = "ccard";
+    el.setAttribute("data-ckey", key);
+    el.setAttribute("aria-labelledby", "cc-" + key + "-title");
+    el.innerHTML =
+      '<div class="ccard__head">' +
+        '<h3 class="ccard__title" id="cc-' + key + '-title"><span data-c-dot>' + cdot(hex) + '</span><span data-c-title></span></h3>' +
+        (multiOk ? '<div class="ccard__tools">' +
+          '<button class="mini-btn mini-btn--icon" type="button" data-ed="cup">' + icon("i-up") + "</button>" +
+          '<button class="mini-btn mini-btn--icon" type="button" data-ed="cdown">' + icon("i-down") + "</button>" +
+          '<button class="mini-btn mini-btn--danger" type="button" data-ed="cremove">Remove</button>' +
+        "</div>" : "") +
+      "</div>" +
+      '<div class="grid-2">' +
+        '<div class="field"><label for="pc-' + key + '-name">' + (multiOk ? "Colour name" : "Colour") + ' <span class="field__req" aria-hidden="true">*</span></label>' +
+          '<input id="pc-' + key + '-name" type="text" maxlength="60" data-c-name value="' + esc(src.name || "") + '" placeholder="e.g. Olive" aria-describedby="pc-' + key + '-name-err" autocomplete="off">' +
+          '<p class="field__error" id="pc-' + key + '-name-err"></p>' +
+          (multiOk ? "" : '<p class="field__hint">Same style in two colours? Add it twice (Duplicate makes this quick).</p>') +
+        "</div>" +
+        (multiOk ? '<div class="field"><label for="pc-' + key + '-hex">Swatch</label>' +
+          '<div class="hex-input">' +
+            '<input type="color" data-c-pick value="' + esc(hex || "#FFFFFF") + '" aria-label="Choose the swatch colour">' +
+            '<input id="pc-' + key + '-hex" type="text" maxlength="7" data-c-hex value="' + esc(hex) + '" placeholder="#6B6B3A" aria-describedby="pc-' + key + '-hex-err pc-' + key + '-hex-hint" autocomplete="off" spellcheck="false">' +
+          "</div>" +
+          '<p class="field__error" id="pc-' + key + '-hex-err"></p>' +
+          '<p class="field__hint" id="pc-' + key + '-hex-hint">The round dot customers tap. Filled in from the name for common colours; pick one to match the fabric. Empty = a plain ring.</p>' +
+        "</div>" : "") +
+      "</div>" +
+      '<div class="field"><span class="field__label" data-c-photos-label></span></div>' +
+      '<div data-c-photos></div>' +
+      '<div class="field"><span class="field__label" data-c-sizes-label></span></div>' +
+      '<div class="size-toggles" role="group" data-c-sizes></div>';
+    c.el = el;
+    $("[data-ed-colours]", ed.form).appendChild(el);
+    ed.colours.push(c);
+    c.photos = new PhotoList({
+      root: $("[data-c-photos]", el),
+      items: src.photos || [],
+      folder: function () { return "products/" + ed.id; },
+      owner: ed, main: true, max: MAX_COLOUR_PHOTOS,
+      altPlaceholder: "e.g. " + (ed.form.name.value.trim() || "The Wrap Midi") + " in " + (has(src.name) ? src.name.toLowerCase() : "olive") + ", back view",
+      onChange: function () { refreshEditorState(); }
+    });
+    renderColourSizes(c);
+    return c;
+  }
+  /* the titles, labels and buttons that mention a colour's name or place */
+  function renderColourTools() {
+    var ed = productEd, n = ed.colours.length, multi = n > 1;
+    ed.colours.forEach(function (c, i) {
+      var label = colourLabel(c), el = c.el;
+      $("[data-c-title]", el).textContent = colourDb()
+        ? (multi ? "Colour " + (i + 1) + (i === 0 ? " · main" : "") + ": " : "Colour: ") + (has($("[data-c-name]", el).value.trim()) ? label : "not named yet")
+        : "Colour";
+      $("[data-c-photos-label]", el).textContent = multi ? "Photos of " + label : "Photos";
+      $("[data-c-sizes-label]", el).textContent = multi ? "Sizes in " + label : "Sizes";
+      $("[data-c-sizes]", el).setAttribute("aria-label", "Sizes in stock" + (multi ? " in " + label : ""));
+      var up = $('[data-ed="cup"]', el), down = $('[data-ed="cdown"]', el), rm = $('[data-ed="cremove"]', el);
+      if (up) { up.disabled = i === 0; up.setAttribute("aria-label", "Move " + label + " earlier"); }
+      if (down) { down.disabled = i === n - 1; down.setAttribute("aria-label", "Move " + label + " later"); }
+      if (rm) { rm.hidden = !multi; rm.setAttribute("aria-label", "Remove " + label); }
+      $$(".ccard__tools", el).forEach(function (t) { t.hidden = !multi; });
+    });
+    var add = $('[data-ed="cadd"]', ed.form), hint = $("[data-cadd-hint]", ed.form);
+    if (add) add.disabled = n >= MAX_COLOURS;
+    if (hint) hint.textContent = n >= MAX_COLOURS ? "That’s the most colours one product can have (" + MAX_COLOURS + ")." :
+      n === 1 ? "Same style in another colour? Add it here: customers pick the colour on one product page." : "";
+  }
+  function colourOfEl(el) {
+    var card = el && el.closest && el.closest("[data-ckey]");
+    if (!card || !productEd) return null;
+    var key = card.getAttribute("data-ckey");
+    return productEd.colours.filter(function (c) { return c.key === key; })[0] || null;
+  }
+  function setSwatch(c, hex) {
+    $("[data-c-dot]", c.el).innerHTML = cdot(hex);
+    var pick = $("[data-c-pick]", c.el);
+    if (pick && hex) pick.value = hex.toLowerCase();
+  }
+
   /* true once supabase/04_cart_checkout_orders.sql has added stock counts */
   function stockColumn() {
     return data.products.some(function (p) { return Object.prototype.hasOwnProperty.call(p, "stock"); }) || checkoutSettings();
   }
-  function renderSizes() {
-    var ed = productEd, box = $("[data-ed-sizes]"), counts = stockColumn();
+  function renderColourSizes(c) {
+    var box = $("[data-c-sizes]", c.el), counts = stockColumn();
     box.innerHTML = SIZES.map(function (s) {
-      var on = ed.sizes.indexOf(s) >= 0, n = typeof ed.stock[s] === "number" ? String(ed.stock[s]) : "";
+      var on = c.sizes.indexOf(s) >= 0, n = typeof c.stock[s] === "number" ? String(c.stock[s]) : "";
+      var id = "pe-stock-" + c.key + "-" + s;
       var toggle = '<label class="size-toggle' + (on ? "" : " is-out") + '">' +
         '<span><span class="size-toggle__size">' + s + '</span><span class="size-toggle__state">' + (on ? "In stock" : "Sold out") + "</span></span>" +
         '<span class="switch switch--bare"><input type="checkbox" data-size="' + s + '"' + (on ? " checked" : "") + ' aria-label="Size ' + s + ' in stock"></span>' +
       "</label>";
       if (!counts) return toggle;
       return '<div class="size-cell">' + toggle +
-        '<div class="size-count"><label for="pe-stock-' + s + '">How many</label>' +
-          '<input id="pe-stock-' + s + '" type="text" inputmode="numeric" maxlength="4" data-stock="' + s + '" value="' + esc(n) + '" placeholder="Not counted" aria-describedby="pe-stock-' + s + '-err">' +
-          '<p class="field__error" id="pe-stock-' + s + '-err"></p></div>' +
+        '<div class="size-count"><label for="' + id + '">How many</label>' +
+          '<input id="' + id + '" type="text" inputmode="numeric" maxlength="4" data-stock="' + s + '" value="' + esc(n) + '" placeholder="Not counted" aria-describedby="' + id + '-err">' +
+          '<p class="field__error" id="' + id + '-err"></p></div>' +
       "</div>";
     }).join("");
   }
-  function setSizeOn(s, on) {
-    var ed = productEd, input = $('[data-size="' + s + '"]');
-    if (on) { if (ed.sizes.indexOf(s) < 0) ed.sizes.push(s); }
-    else ed.sizes = ed.sizes.filter(function (x) { return x !== s; });
+  function setSizeOn(c, s, on) {
+    var input = $('[data-size="' + s + '"]', c.el);
+    if (on) { if (c.sizes.indexOf(s) < 0) c.sizes.push(s); }
+    else c.sizes = c.sizes.filter(function (x) { return x !== s; });
     if (!input) return;
     input.checked = on;
     var lab = input.closest(".size-toggle");
     lab.classList.toggle("is-out", !on);
     $(".size-toggle__state", lab).textContent = on ? "In stock" : "Sold out";
+  }
+  function photosBusy(ed) {
+    return (ed.colours || []).reduce(function (n, c) { return n + (c.photos ? c.photos.busy : 0); }, 0);
+  }
+  /* the colours as the database stores them. New colours get an id made from
+     their name; a saved colour keeps its id when renamed, so links, bags and
+     wishlists that point to it still work. */
+  function collectColours() {
+    var ed = productEd, taken = {};
+    ed.colours.forEach(function (c) { if (c.saved && c.id) taken[c.id] = true; });
+    return ed.colours.map(function (c) {
+      var name = $("[data-c-name]", c.el).value.trim().replace(/\s+/g, " ");
+      var hexBox = $("[data-c-hex]", c.el), hexRaw = hexBox ? hexBox.value.trim() : "";
+      var id = c.saved && c.id ? c.id : null;
+      if (!id) {
+        var base = colourSlug(name), n = 2;
+        id = base;
+        while (taken[id]) id = base.slice(0, 37).replace(/-+$/, "") + "-" + n++;
+        taken[id] = true;
+      }
+      var hex = normHex(hexRaw);
+      return {
+        id: id, name: name,
+        hex: hex === null ? hexRaw : hex,
+        photos: c.photos.value(),
+        sizes: SIZES.filter(function (s) { return c.sizes.indexOf(s) >= 0; }),
+        stock: readStock(c)
+      };
+    });
   }
 
   function readMeasurements() {
@@ -1316,18 +1546,15 @@
     var ed = productEd, f = ed.form;
     readMeasurements();
     var price = f.price.value.replace(/[\s,]/g, "").replace(/^rs\.?/i, "");
-    return {
+    var cols = collectColours();
+    var d = {
       name: f.name.value.trim(),
       category: f.category.value,
-      colour: f.colour.value.trim(),
       price: price === "" ? null : (/^\d+$/.test(price) ? Number(price) : f.price.value.trim()),
       description: f.description.value.trim(),
       published: f.published.checked,
       is_new: f.is_new.checked,
       slug: f.slug.value.trim(),
-      photos: ed.photos.value(),
-      sizes: SIZES.filter(function (s) { return ed.sizes.indexOf(s) >= 0; }),
-      stock: readStock(),
       measurements: ed.measurements
         .map(function (m) {
           var o = { name: String(m.name || "").trim() };
@@ -1340,11 +1567,23 @@
       model_height: f.model_height.value.trim(),
       model_size: f.model_size.value
     };
+    if (colourDb()) {
+      // the database fills in the old colour, photos, sizes and stock columns from these
+      d.colours = cols.map(function (c) { if (!c.stock) c.stock = {}; return c; });
+      d.fit = f.fit ? f.fit.value.trim() : "";
+      d.product_code = f.product_code ? f.product_code.value.trim() : "";
+    } else {
+      d.colour = cols[0].name;
+      d.photos = cols[0].photos;
+      d.sizes = cols[0].sizes;
+      d.stock = cols[0].stock;
+    }
+    return d;
   }
 
-  /* the "How many" boxes → {"XL": 3}; empty boxes aren't counted. undefined before 04 is run */
-  function readStock() {
-    var boxes = $$("[data-stock]");
+  /* one colour's "How many" boxes → {"XL": 3}; empty boxes aren't counted. undefined before 04 is run */
+  function readStock(c) {
+    var boxes = $$("[data-stock]", c.el);
     if (!boxes.length) return undefined;
     var out = {};
     boxes.forEach(function (i) {
@@ -1356,7 +1595,7 @@
 
   function productDirty() {
     if (!productEd) return false;
-    return productEd.photos.busy > 0 || JSON.stringify(collectProduct()) !== productEd.snapshot;
+    return photosBusy(productEd) > 0 || JSON.stringify(collectProduct()) !== productEd.snapshot;
   }
   function isDirty() {
     return productDirty() || !!(settingsEd && settingsEd.dirty()) || orderDirty();
@@ -1389,7 +1628,7 @@
       if (!el) return;
       var dirty = productDirty();
       el.classList.toggle("is-dirty", dirty);
-      el.textContent = ed.photos.busy ? "Photos are still uploading…" :
+      el.textContent = photosBusy(ed) ? "Photos are still uploading…" :
         dirty ? "You have unsaved changes." :
         ed.isNew ? "Not saved yet." :
         ed.original.published ? "All changes saved. This product is on the shop." : "All changes saved. Hidden from the shop.";
@@ -1401,10 +1640,33 @@
   productsPanel.addEventListener("input", function (e) {
     var ed = productEd;
     if (!ed || !ed.form || !ed.form.contains(e.target)) return;
-    var n = e.target.name;
+    var n = e.target.name, c = colourOfEl(e.target);
     if (n === "slug") ed.slugTouched = true;
-    if ((n === "name" || n === "colour") && !ed.slugTouched) {
-      ed.form.slug.value = slugify(ed.form.name.value + (has(ed.form.colour.value) ? "-" + ed.form.colour.value : ""));
+    if (c && e.target.matches("[data-c-name]")) {
+      // the swatch follows the name ("Olive" → olive green) until one is chosen
+      if (!c.hexTouched && colourDb()) {
+        var g = guessHex(e.target.value);
+        $("[data-c-hex]", c.el).value = g;
+        setSwatch(c, g);
+      }
+      renderColourTools();
+    }
+    if (c && e.target.matches("[data-c-hex]")) {
+      c.hexTouched = has(e.target.value);
+      var hx = normHex(e.target.value);
+      if (hx !== null) setSwatch(c, hx);
+    }
+    if (c && e.target.matches("[data-c-pick]")) {
+      c.hexTouched = true;
+      var box = $("[data-c-hex]", c.el);
+      box.value = e.target.value.toUpperCase();
+      clearFieldError(box);
+      setSwatch(c, box.value);
+    }
+    if ((n === "name" || (c && e.target.matches("[data-c-name]"))) && !ed.slugTouched) {
+      // one colour: "wrap-midi-olive"; several: just "wrap-midi"
+      var first = ed.colours.length === 1 ? $("[data-c-name]", ed.colours[0].el).value : "";
+      ed.form.slug.value = slugify(ed.form.name.value + (has(first) ? "-" + first : ""));
     }
     if (e.target.getAttribute("aria-invalid") === "true") clearFieldError(e.target);
     refreshEditorState();
@@ -1412,14 +1674,20 @@
   productsPanel.addEventListener("change", function (e) {
     var ed = productEd;
     if (!ed || !ed.form) return;
+    var c = colourOfEl(e.target);
+    if (!c) { refreshEditorState(); return; }
     var s = e.target.getAttribute("data-size");
-    if (s) setSizeOn(s, e.target.checked);
+    if (s) setSizeOn(c, s, e.target.checked);
     var st = e.target.getAttribute("data-stock");
     if (st) {
       // a count of 0 means sold out; typing more switches the size back on
       var v = e.target.value.replace(/\s/g, "");
-      if (v === "0") setSizeOn(st, false);
-      else if (/^[1-9]\d{0,3}$/.test(v)) setSizeOn(st, true);
+      if (v === "0") setSizeOn(c, st, false);
+      else if (/^[1-9]\d{0,3}$/.test(v)) setSizeOn(c, st, true);
+    }
+    if (e.target.matches("[data-c-hex]")) {
+      var hx = normHex(e.target.value);
+      if (hx) e.target.value = hx;          // tidy "6b6b3a" → "#6B6B3A"
     }
     refreshEditorState();
   });
@@ -1429,6 +1697,50 @@
     if (!ed || !b) return;
     var act = b.getAttribute("data-ed");
     if (act === "back" || act === "cancel") { closeProduct(); return; }
+    if (act === "cadd") {
+      if (ed.colours.length >= MAX_COLOURS) return;
+      var nc = addColourCard({ id: "", name: "", hex: "", photos: [], sizes: SIZES.slice(), stock: {} }, false);
+      renderColourTools();
+      $("[data-c-name]", nc.el).focus();
+      refreshEditorState();
+      return;
+    }
+    if (act === "cup" || act === "cdown" || act === "cremove") {
+      var c = colourOfEl(b);
+      if (!c) return;
+      var at = ed.colours.indexOf(c), box = $("[data-ed-colours]", ed.form);
+      if (act === "cremove") {
+        if (ed.colours.length < 2) return;
+        if (c.photos.busy) { toast("Wait for this colour’s photos to finish uploading first.", "error"); return; }
+        var count = c.photos.value().length, label = colourLabel(c);
+        if (count && !(await confirmBox({
+          title: "Remove " + label + "?",
+          html: "<p>Its " + plural(count, "photo") + " and sizes go with it when you save. Cancel puts everything back.</p>" +
+            (c.saved ? "<p>Bags and wishlists with this colour will show it as no longer available.</p>" : ""),
+          plain: "Its photos and sizes go with it when you save.",
+          ok: "Remove colour", cancel: "Keep it", danger: true
+        }))) return;
+        if (productEd !== ed) return;
+        ed.colours.splice(at, 1);
+        c.el.remove();
+        renderColourTools();
+        var next = ed.colours[Math.min(at, ed.colours.length - 1)];
+        $("[data-c-name]", next.el).focus();
+        toast("“" + label + "” removed. Save to make it final, or Cancel to undo.");
+        refreshEditorState();
+        return;
+      }
+      var to = act === "cup" ? at - 1 : at + 1;
+      if (to < 0 || to >= ed.colours.length) return;
+      ed.colours.splice(to, 0, ed.colours.splice(at, 1)[0]);
+      ed.colours.forEach(function (x) { box.appendChild(x.el); });      // moves the boxes, keeps what's in them
+      renderColourTools();
+      var again = $('[data-ed="' + act + '"]', c.el);
+      if (again && !again.disabled) again.focus();
+      else { var other = $('[data-ed="' + (act === "cup" ? "cdown" : "cup") + '"]', c.el); if (other) other.focus(); }
+      refreshEditorState();
+      return;
+    }
     if (act === "madd") {
       readMeasurements();
       var m = { name: "" }; SIZES.forEach(function (s2) { m[s2] = ""; });
@@ -1473,7 +1785,7 @@
 
   async function discardUploads(ed) {
     var keep = new Set();
-    (ed.original && ed.original.photos || []).forEach(function (ph) { var p = storagePath(ph.src); if (p) keep.add(p); });
+    photoPaths(productPhotos(ed.original)).forEach(function (p) { keep.add(p); });
     var gone = Array.from(ed.uploads).filter(function (p) { return !keep.has(p); });
     ed.uploads.clear();
     if (gone.length) await removeFiles(gone, true);
@@ -1504,14 +1816,24 @@
     var ed = productEd, f = ed.form, bad = [];
     $$("[aria-invalid]", f).forEach(clearFieldError);
     if (!d.name) bad.push([f.name, "Type a name for the product."]);
-    if (!d.colour) bad.push([f.colour, "Type the colour, e.g. Olive."]);
+    // each colour: a name (different from the others), a swatch code if typed, whole-number counts
+    var cols = d.colours || [{ name: d.colour, hex: "", stock: d.stock }], seenNames = {};
+    cols.forEach(function (c, i) {
+      var el = ed.colours[i].el, nameBox = $("[data-c-name]", el), key = ed.colours[i].key;
+      var low = c.name.toLowerCase();
+      if (!c.name) bad.push([nameBox, cols.length > 1 ? "Type a name for this colour, e.g. Olive." : "Type the colour, e.g. Olive."]);
+      else if (seenNames[low]) bad.push([nameBox, "Two colours can’t have the same name. Change one a little, e.g. “Olive stripe”."]);
+      seenNames[low] = true;
+      if (has(c.hex) && !/^#[0-9A-F]{6}$/.test(c.hex)) bad.push([$("[data-c-hex]", el), "A colour code like #6B6B3A (or use the colour picker). Leave it empty for no swatch."]);
+      if (c.stock) Object.keys(c.stock).forEach(function (s) {
+        if (typeof c.stock[s] !== "number") bad.push([document.getElementById("pe-stock-" + key + "-" + s), "A whole number, e.g. 3. Leave it empty to not count this size."]);
+      });
+    });
     if (d.price !== null && typeof d.price !== "number") bad.push([f.price, "Numbers only, e.g. 4950. Leave it empty for “Price on request”."]);
     if (!d.slug) bad.push([f.slug, "Type a web address, e.g. wrap-midi."]);
     else if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(d.slug)) bad.push([f.slug, "Use only lowercase letters, numbers and single dashes, e.g. wrap-midi-olive."]);
     else if (data.products.some(function (p) { return p.slug === d.slug && p.id !== ed.id; })) bad.push([f.slug, "Another product already uses this web address. Change it a little, e.g. add the colour."]);
-    if (d.stock) Object.keys(d.stock).forEach(function (s) {
-      if (typeof d.stock[s] !== "number") bad.push([document.getElementById("pe-stock-" + s), "A whole number, e.g. 3. Leave it empty to not count this size."]);
-    });
+    bad = bad.filter(function (x) { return x[0]; });
     bad.forEach(function (x) { setFieldError(x[0], x[1]); });
     var unnamed = d.measurements.some(function (m) { return !m.name; });
     if (!bad.length && unnamed) {
@@ -1531,7 +1853,7 @@
   async function saveProduct() {
     var ed = productEd;
     if (!ed || ed.saving) return;
-    if (ed.photos.busy) { toast("Wait for the photos to finish uploading, then save.", "error"); return; }
+    if (photosBusy(ed)) { toast("Wait for the photos to finish uploading, then save.", "error"); return; }
     var d = collectProduct();
     if (!validateProduct(d)) return;
     ed.saving = true;
@@ -1572,13 +1894,17 @@
     sortProducts();
     // photos taken out of this product: delete their files (unless used elsewhere)
     var nowUsed = pathsInUse();
-    var gone = [];
-    (before && before.photos || []).forEach(function (ph) { var p = storagePath(ph.src); if (p && !nowUsed.has(p)) gone.push(p); });
-    ed.uploads.forEach(function (p) { if (!nowUsed.has(p)) gone.push(p); });
+    var gone = new Set();
+    photoPaths(productPhotos(before)).forEach(function (p) { if (!nowUsed.has(p)) gone.add(p); });
+    ed.uploads.forEach(function (p) { if (!nowUsed.has(p)) gone.add(p); });
     ed.uploads.clear();
-    removeFiles(gone);
+    removeFiles(Array.from(gone));
     ed.original = clone(row);
     ed.isNew = false;
+    // the colours are saved now: they keep these ids from here on, even if renamed
+    if (Array.isArray(row.colours)) {
+      ed.colours.forEach(function (c, i) { if (row.colours[i]) { c.id = row.colours[i].id; c.saved = true; } });
+    }
     ed.snapshot = JSON.stringify(collectProduct());
     refreshEditorState();
     toast(row.published ? "Saved. The changes are live on the shop." : "Saved. It's hidden from the shop until you switch “On the shop” on.");
@@ -2008,7 +2334,8 @@
   function orderPieces(o) { return (o.items || []).reduce(function (n, it) { return n + (Number(it.qty) || 1); }, 0); }
   function itemsText(o, sep) {
     return (o.items || []).map(function (it) {
-      return it.name + (has(it.colour) ? " (" + it.colour + ")" : "") + ", size " + it.size + " × " + (it.qty || 1);
+      return it.name + (has(it.code) ? " [" + it.code + "]" : "") + (has(it.colour) ? ", colour " + it.colour : "") +
+        ", size " + it.size + " × " + (it.qty || 1);
     }).join(sep || "; ");
   }
   function waNumberOf(phone) {
@@ -2148,7 +2475,7 @@
           (fresh ? ' <span class="badge badge--new">New</span>' : "") + "</p>" +
         '<p class="orow__meta">' + esc(when(o.created_at, true)) + " · " + esc(o.customer_name) +
           (has(o.city) ? " · " + esc(o.city) + (has(o.district) && o.district !== o.city ? ", " + esc(o.district) : "") : "") + "</p>" +
-        '<p class="orow__items">' + esc(plural(orderPieces(o), "piece")) + ": " + esc((o.items || []).map(function (it) { return it.name + " (" + it.size + ")" + (it.qty > 1 ? " × " + it.qty : ""); }).join(", ")) + "</p>" +
+        '<p class="orow__items">' + esc(plural(orderPieces(o), "piece")) + ": " + esc((o.items || []).map(function (it) { return it.name + " (" + (has(it.colour) ? it.colour + ", " : "") + it.size + ")" + (it.qty > 1 ? " × " + it.qty : ""); }).join(", ")) + "</p>" +
       "</div>" +
       '<div class="orow__side">' +
         '<p class="orow__total">' + (o.total == null ? "Total to be confirmed" : esc(money(o.total))) + "</p>" +
@@ -2241,8 +2568,10 @@
             section("o1", "Pieces", "",
               '<div class="mtable-box"><table class="otable"><thead><tr><th scope="col">Piece</th><th scope="col">Size</th><th scope="col">Qty</th><th scope="col">Price</th><th scope="col">Total</th></tr></thead><tbody>' +
                 (o.items || []).map(function (it) {
-                  var name = esc(it.name) + (has(it.colour) ? '<span class="otable__sub">' + esc(it.colour) + "</span>" : "");
-                  return "<tr><td>" + (it.slug ? '<a class="text-link" href="/product.html?id=' + encodeURIComponent(it.slug) + '" target="_blank" rel="noopener">' + name + "</a>" : name) + "</td>" +
+                  var sub = [has(it.colour) ? "Colour: " + it.colour : "", has(it.code) ? "Code: " + it.code : ""].filter(Boolean).join(" · ");
+                  var name = esc(it.name) + (sub ? '<span class="otable__sub">' + esc(sub) + "</span>" : "");
+                  var href = it.slug ? "/product.html?id=" + encodeURIComponent(it.slug) + (has(it.colour_id) ? "&colour=" + encodeURIComponent(it.colour_id) : "") : "";
+                  return "<tr><td>" + (href ? '<a class="text-link" href="' + href + '" target="_blank" rel="noopener">' + name + "</a>" : name) + "</td>" +
                     "<td>" + esc(it.size) + "</td><td>" + esc(it.qty) + "</td>" +
                     "<td>" + (it.price == null ? "On request" : esc(money(it.price))) + "</td>" +
                     "<td>" + (it.price == null ? "—" : esc(money(it.price * (it.qty || 1)))) + "</td></tr>";

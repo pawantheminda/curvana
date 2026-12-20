@@ -220,3 +220,81 @@
   .track { scroll-behavior: auto; }
   .sizes.nudge { animation: none; }
 }
+
+/* ---------- Colour (swatches) ----------
+   Real radio buttons (hidden, but still focusable), so arrow keys move
+   between colours and screen readers say "Colour, Olive, 2 of 3". */
+.colour-pick { margin-top: var(--space-7); }
+.colour-pick:empty { display: none; }
+.colour-pick + .pick { margin-top: var(--space-6); }
+.pick-label {
+  margin-bottom: var(--space-3);
+  padding: 0;
+  font-size: var(--font-size-2xs);
+  letter-spacing: var(--letter-spacing-wider);
+  text-transform: uppercase;
+}
+.pick-label__value { color: var(--text-accent); letter-spacing: var(--letter-spacing-wide); }
+.swatches { margin: 0; padding: 0; border: 0; min-width: 0; }
+.swatch-row { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+.swatch {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 2.75rem;                 /* a comfortable tap target */
+  height: 2.75rem;
+  border-radius: 50%;
+  border: var(--border-width-hairline) solid transparent;
+  cursor: pointer;
+  transition: border-color var(--duration-fast) var(--ease-standard);
+}
+.swatch:hover { border-color: var(--border-subtle); }
+.swatch__input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.swatch__dot {
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  background: var(--sw, transparent);
+  box-shadow: inset 0 0 0 1px rgba(43, 35, 38, 0.22);
+  pointer-events: none;
+}
+.swatch__dot.swatch-dot--none { background: linear-gradient(135deg, transparent 47%, var(--border-subtle) 47% 53%, transparent 53%); }
+.swatch:has(.swatch__input:checked) { border-color: var(--border-strong); }
+.swatch:has(.swatch__input:focus-visible) { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+/* sold out in every size: still choosable (to see it, or ask about a restock), crossed through */
+.swatch.is-out .swatch__dot { opacity: 0.45; }
+.swatch.is-out::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 18%;
+  width: var(--border-width-hairline, 1px);
+  height: 64%;
+  background: var(--text-primary);
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+
+/* ---------- Quantity + Add to bag, side by side ---------- */
+.buy-row { display: flex; gap: var(--space-3); margin-top: var(--space-5); }
+.buy-row .add-btn { flex: 1; min-width: 0; margin-top: 0; }
+.qty--pdp .qty__btn { width: 3rem; }
+.qty--pdp .qty__n { min-width: 2.75rem; font-size: var(--font-size-md); }
+@media (max-width: 23.99em) {
+  .qty--pdp .qty__btn { width: 2.5rem; }
+  .qty--pdp .qty__n { min-width: 2rem; }
+}
+
+.buy-row[hidden] { display: none; }
+/* the chosen colour is sold out: "Ask about … on WhatsApp" takes Add to bag's place */
+.wa-link.wa-link--main {
+  width: 100%;
+  min-height: 3.5rem;
+  margin: var(--space-5) 0 var(--space-4);
+  border: var(--border-width-hairline) solid var(--surface-accent);
+  background: var(--surface-accent);
+  color: var(--text-inverse);
+}
+.wa-link.wa-link--main:hover { background: var(--surface-inverse); border-color: var(--surface-inverse); color: var(--text-inverse); }
+/* no description: keep the same space above the sections */
+.desc--empty { display: block; margin: var(--space-7) 0 0; }

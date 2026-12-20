@@ -3,7 +3,7 @@
    You don't need to edit this file.
 
    THE BAG
-     "Add to bag" on a product page saves the piece and size here.
+     "Add to bag" on a product page saves the piece, colour and size here.
      Signed out (or while customer accounts are off) the bag is kept in
      this browser (localStorage). Signed in, it's also saved to the
      account (table cart_items), so it's there on every device. Pieces
@@ -11,9 +11,9 @@
      can't be ordered.
 
    CHECKOUT (checkout.html) — no account needed
-     The browser sends only the pieces, sizes and quantities, the
+     The browser sends only the pieces, colours, sizes and quantities, the
      customer's details and their choices. The database function
-     place_order() (supabase/04_cart_checkout_orders.sql) checks
+     place_order() (supabase/05_colour_variants.sql) checks
      everything again, prices it from the products table, saves the order
      and gives it a number (CUR-0001 …). Prices shown here are only a
      preview.
@@ -37,6 +37,7 @@
   var MAX_LINES = 20;         // per order (the database's limit)
   var REQUEST_TIMEOUT_MS = 20000;
   var UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  var COLOUR_ID = /^([a-z0-9]+(-[a-z0-9]+)*)?$/;      // the same rule as the database
   var EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   var DISTRICTS = ["Ampara", "Anuradhapura", "Badulla", "Batticaloa", "Colombo", "Galle", "Gampaha", "Hambantota",
     "Jaffna", "Kalutara", "Kandy", "Kegalle", "Kilinochchi", "Kurunegala", "Mannar", "Matale", "Matara",
@@ -130,22 +131,45 @@
   var started = false;
 
   /* ==================================================================
-     THE BAG: [{id: product uuid, size, qty}], newest first.
+     THE BAG: [{id: product uuid, colour: colour id, size, qty}], newest first.
+     colour "" (a bag saved before colours) means the piece's first colour.
      owner: null = this browser's own bag; a user id = a copy of that
      account's bag (thrown away on sign out, so a shared computer doesn't
      show the next person someone else's bag).
      ================================================================== */
+  /* a colour's id: "ivory-stripe"; "" = the piece's first colour (bags saved before colours existed) */
+  function cleanColour(v) {
+    v = String(v == null ? "" : v);
+    return v.length <= 40 && COLOUR_ID.test(v) ? v : null;
+  }
+  function lineKey(id, colour, size) { return id + "|" + colour + "|" + size; }
   function cleanLines(list) {
     var seen = {}, out = [];
     (Array.isArray(list) ? list : []).forEach(function (l) {
       if (!l || !UUID.test(String(l.id)) || SIZES.indexOf(l.size) < 0) return;
-      var k = l.id + "|" + l.size;
+      var colour = cleanColour(l.colour);
+      if (colour === null) return;
+      var k = lineKey(l.id, colour, l.size);
       if (seen[k]) return;
       seen[k] = true;
       var q = Math.floor(Number(l.qty));
-      out.push({ id: l.id, size: l.size, qty: isFinite(q) ? Math.min(MAX_QTY, Math.max(1, q)) : 1 });
+      out.push({ id: l.id, colour: colour, size: l.size, qty: isFinite(q) ? Math.min(MAX_QTY, Math.max(1, q)) : 1 });
     });
     return out.slice(0, 30);
+  }
+  /* once the products are known: "" → the piece's first colour, and lines that
+     became the same line are added together */
+  function normaliseLines(list) {
+    var out = [], at = {};
+    list.forEach(function (l) {
+      var p = byId[l.id];
+      var colour = l.colour === "" && p && p.colours && p.colours[0] ? p.colours[0].id : l.colour;
+      var k = lineKey(l.id, colour, l.size);
+      if (at[k] !== undefined) { out[at[k]].qty = Math.min(MAX_QTY, out[at[k]].qty + l.qty); return; }
+      at[k] = out.length;
+      out.push({ id: l.id, colour: colour, size: l.size, qty: l.qty });
+    });
+    return out;
   }
   function readBag() {
     var v;
@@ -170,36 +194,50 @@
     listeners.forEach(function (fn) { try { fn(); } catch (e) { console.error(e); } });
   }
   window.addEventListener("storage", function (e) {
-    if (e.key === BAG_KEY) { bag = readBag(); changed(); }
+    if (e.key === BAG_KEY) { bag = readBag(); if (started) bag.items = normaliseLines(bag.items); changed(); }
   });
 
-  function findLine(id, size) {
-    for (var i = 0; i < bag.items.length; i++) if (bag.items[i].id === id && bag.items[i].size === size) return bag.items[i];
+  function findLine(id, colour, size) {
+    for (var i = 0; i < bag.items.length; i++) {
+      var l = bag.items[i];
+      if (l.id === id && l.colour === colour && l.size === size) return l;
+    }
     return null;
   }
 
-  /* the most of one piece and size someone can have in the bag */
-  function maxFor(p, size) {
+  /* a piece's colour by id ("" = the first colour); null if it's gone */
+  function colourOf(p, colour) {
+    var cs = (p && p.colours) || [];
+    if (!colour) return cs[0] || null;
+    for (var i = 0; i < cs.length; i++) if (cs[i].id === colour) return cs[i];
+    return null;
+  }
+
+  /* the most of one colour and size someone can have in the bag */
+  function maxFor(c, size) {
     var n = MAX_QTY;
-    if (p && p.stock && typeof p.stock[size] === "number") n = Math.min(n, p.stock[size]);
+    if (c && c.stock && typeof c.stock[size] === "number") n = Math.min(n, c.stock[size]);
     return n;
   }
 
-  /* each line with its product and whether it can be ordered */
+  /* each line with its product, its colour and whether it can be ordered */
   function lines() {
     return bag.items.map(function (l) {
-      var p = byId[l.id] || null;
+      var p = byId[l.id] || null, c = p ? colourOf(p, l.colour) : null;
       var status = "ok", max = MAX_QTY;
       if (started && !p) status = "unavailable";
-      else if (p && (p.sizes || []).indexOf(l.size) < 0) status = "sold_out";
-      else if (p) {
-        max = maxFor(p, l.size);
+      else if (p && !c) status = "no_colour";
+      else if (c && (c.sizes || []).indexOf(l.size) < 0) status = "sold_out";
+      else if (c) {
+        max = maxFor(c, l.size);
         if (l.qty > max) status = "low";
       }
-      return { id: l.id, size: l.size, qty: l.qty, product: p, status: status, max: max,
+      return { id: l.id, colour: l.colour, size: l.size, qty: l.qty, product: p, col: c, status: status, max: max,
         price: p && has(p.price) ? Number(p.price) : null };
     });
   }
+  /* "Olive" for a piece in more than one colour or with a named colour; "" otherwise */
+  function colourName(l) { return l.col && has(l.col.name) ? l.col.name : ""; }
   function summary() {
     var all = lines(), ok = all.filter(function (l) { return l.status === "ok"; });
     var unknown = ok.some(function (l) { return l.price === null; });
@@ -213,14 +251,17 @@
     };
   }
 
-  /* add a piece; returns {ok, qty, max, reason} */
-  function add(id, size, qty) {
-    qty = Math.max(1, Math.floor(Number(qty) || 1));
-    if (!UUID.test(String(id)) || SIZES.indexOf(size) < 0) return { ok: false, reason: "invalid" };
-    var p = byId[id];
-    if (p && (p.sizes || []).indexOf(size) < 0) return { ok: false, reason: "sold_out" };
-    var max = maxFor(p, size);
-    var line = findLine(id, size);
+  /* add a piece in one colour and size; returns {ok, qty (now in the bag), added, max, capped, reason} */
+  function add(id, colour, size, qty) {
+    qty = Math.max(1, Math.min(MAX_QTY, Math.floor(Number(qty) || 1)));
+    colour = cleanColour(colour);
+    if (!UUID.test(String(id)) || colour === null || SIZES.indexOf(size) < 0) return { ok: false, reason: "invalid" };
+    var p = byId[id], c = p ? colourOf(p, colour) : null;
+    if (p && !c) return { ok: false, reason: "sold_out" };
+    if (c) colour = c.id;
+    if (c && (c.sizes || []).indexOf(size) < 0) return { ok: false, reason: "sold_out" };
+    var max = maxFor(c, size);
+    var line = findLine(id, colour, size);
     if (!line && bag.items.length >= MAX_LINES) return { ok: false, reason: "full" };
     var before = line ? line.qty : 0;
     if (before >= max) return { ok: false, reason: "max", max: max, qty: before };
@@ -229,30 +270,30 @@
       line.qty = after;
       bag.items = [line].concat(bag.items.filter(function (x) { return x !== line; }));   // to the top
     } else {
-      bag.items.unshift({ id: id, size: size, qty: after });
+      bag.items.unshift({ id: id, colour: colour, size: size, qty: after });
     }
     save();
     changed();
-    pushLine(id, size, after);
-    return { ok: true, qty: after, max: max, capped: after < before + qty };
+    pushLine(id, colour, size, after);
+    return { ok: true, qty: after, added: after - before, max: max, capped: after < before + qty };
   }
-  function setQty(id, size, qty) {
-    var line = findLine(id, size);
+  function setQty(id, colour, size, qty) {
+    var line = findLine(id, colour, size);
     if (!line) return;
     qty = Math.max(1, Math.min(MAX_QTY, Math.floor(Number(qty) || 1)));
     if (qty === line.qty) return;
     line.qty = qty;
     save();
     changed();
-    pushLine(id, size, qty);
+    pushLine(id, colour, size, qty);
   }
-  function remove(id, size) {
+  function remove(id, colour, size) {
     var before = bag.items.length;
-    bag.items = bag.items.filter(function (l) { return !(l.id === id && l.size === size); });
+    bag.items = bag.items.filter(function (l) { return !(l.id === id && l.colour === colour && l.size === size); });
     if (bag.items.length === before) return;
     save();
     changed();
-    pushLine(id, size, 0);
+    pushLine(id, colour, size, 0);
   }
   function clearBag() {
     bag.items = [];
@@ -269,14 +310,27 @@
     return st.signedIn ? ACC.user() : null;
   }
 
-  async function pushLine(id, size, qty) {
+  /* the bag table remembers the colour once supabase/05_colour_variants.sql has been run */
+  function colourDb() { return !!(shop && shop.colours); }
+  function cartRow(user, l) {
+    var row = { user_id: user.id, product_id: l.id, size: l.size, qty: l.qty };
+    if (colourDb()) row.colour_id = l.colour;
+    return row;
+  }
+  function cartConflict() { return colourDb() ? "user_id,product_id,colour_id,size" : "user_id,product_id,size"; }
+
+  async function pushLine(id, colour, size, qty) {
     var user = accountUser();
     if (!user || !remote.ready || remote.user !== user.id || bag.owner !== user.id) return;
     var c = db(), r;
     try {
-      r = await limit(qty > 0
-        ? c.from("cart_items").upsert({ user_id: user.id, product_id: id, size: size, qty: qty }, { onConflict: "user_id,product_id,size" })
-        : c.from("cart_items").delete().eq("user_id", user.id).eq("product_id", id).eq("size", size));
+      if (qty > 0) {
+        r = await limit(c.from("cart_items").upsert(cartRow(user, { id: id, colour: colour, size: size, qty: qty }), { onConflict: cartConflict() }));
+      } else {
+        var del = c.from("cart_items").delete().eq("user_id", user.id).eq("product_id", id).eq("size", size);
+        if (colourDb()) del = del.eq("colour_id", colour);
+        r = await limit(del);
+      }
     } catch (e) { r = { error: e }; }
     if (r.error && !(String(r.error.code) === "23503")) {      // 23503: the piece was deleted; nothing to save
       toast(isNetwork(r.error)
@@ -291,7 +345,7 @@
     remote.ready = false;
     var c = db(), r;
     try {
-      r = await limit(c.from("cart_items").select("product_id, size, qty, added_at")
+      r = await limit(c.from("cart_items").select("*")
         .eq("user_id", user.id).order("added_at", { ascending: false }).limit(60));
     } catch (e) { r = { error: e }; }
     var now = accountUser();
@@ -301,15 +355,24 @@
       toast("We couldn't load the bag saved to your account. Your bag on this device is still here.", "error");
       return;
     }
-    var theirs = cleanLines((r.data || []).map(function (x) { return { id: x.product_id, size: x.size, qty: x.qty }; }));
+    var raw = cleanLines((r.data || []).map(function (x) {
+      return { id: x.product_id, colour: x.colour_id || "", size: x.size, qty: x.qty };
+    }));
+    var theirs = normaliseLines(raw);
     var merged = theirs.slice(), added = 0, toPush = [];
+    /* rows saved before colours (colour_id ""): saved again under the piece's first colour */
+    var oldRows = colourDb() ? raw.filter(function (l) { return l.colour === "" && byId[l.id] && byId[l.id].colours[0]; }) : [];
+    oldRows.forEach(function (l) {
+      var now = merged.filter(function (m) { return m.id === l.id && m.size === l.size && m.colour === byId[l.id].colours[0].id; })[0];
+      if (now && toPush.indexOf(now) < 0) toPush.push(now);
+    });
     if (bag.owner === null && bag.items.length) {
       bag.items.forEach(function (l) {
-        var same = merged.filter(function (m) { return m.id === l.id && m.size === l.size; })[0];
+        var same = merged.filter(function (m) { return m.id === l.id && m.colour === l.colour && m.size === l.size; })[0];
         if (!same) {
-          if (byId[l.id]) { merged.unshift({ id: l.id, size: l.size, qty: l.qty }); toPush.push(merged[0]); added++; }
+          if (byId[l.id]) { merged.unshift({ id: l.id, colour: l.colour, size: l.size, qty: l.qty }); toPush.push(merged[0]); added++; }
         } else if (l.qty > same.qty) {
-          same.qty = l.qty; toPush.push(same);
+          same.qty = l.qty; if (toPush.indexOf(same) < 0) toPush.push(same);
         }
       });
     }
@@ -320,12 +383,16 @@
     if (toPush.length) {
       var up;
       try {
-        up = await limit(c.from("cart_items").upsert(toPush.map(function (l) {
-          return { user_id: user.id, product_id: l.id, size: l.size, qty: l.qty };
-        }), { onConflict: "user_id,product_id,size" }));
+        up = await limit(c.from("cart_items").upsert(toPush.map(function (l) { return cartRow(user, l); }), { onConflict: cartConflict() }));
       } catch (e) { up = { error: e }; }
-      if (up.error) toast("We couldn't add the pieces from this device to the bag in your account. They're still in your bag here.", "error");
-      else if (added) toast(added === 1 ? "We've added 1 piece from this device to your bag." : "We've added " + added + " pieces from this device to your bag.");
+      if (up.error) {
+        toast("We couldn't add the pieces from this device to the bag in your account. They're still in your bag here.", "error");
+        return;                     // the rows saved before colours stay as they are until next time
+      }
+      if (added) toast(added === 1 ? "We've added 1 piece from this device to your bag." : "We've added " + added + " pieces from this device to your bag.");
+    }
+    if (oldRows.length) {
+      try { await limit(c.from("cart_items").delete().eq("user_id", user.id).eq("colour_id", "")); } catch (e) { /* tidied next time */ }
     }
   }
 
@@ -377,10 +444,20 @@
     try { return new URL(path, /^https?:\/\//i.test(site) ? site + "/" : location.href).href; }
     catch (e) { return new URL(path, location.href).href; }
   }
-  function productUrl(p) { return "product.html?id=" + encodeURIComponent(p.id); }
-  function thumb(p, i) {
+  /* a piece's page, opened on the colour in the bag */
+  function productUrl(p, colour) {
+    var H = shop && shop.helpers;
+    return H && H.productUrl ? H.productUrl(p, colour) : "product.html?id=" + encodeURIComponent(p.id);
+  }
+  /* a line's photo: its colour's first photo */
+  function thumb(p, i, col) {
     var H = shop.helpers;
-    return H.photoBox(p && (p.photos || [])[0], p ? "" : "No photo", { bg: H.tone(i) });
+    var ph = (col && (col.photos || [])[0]) || (p && (p.photos || [])[0]);
+    return H.photoBox(ph, p ? "" : "No photo", { bg: H.tone(i) });
+  }
+  function dot(col) {
+    var H = shop && shop.helpers;
+    return col && H && H.swatchDot && has(col.name) ? H.swatchDot(col) : "";
   }
   function itemPhoto(src, i) {
     var H = shop.helpers;
@@ -390,9 +467,10 @@
   /* "Send my bag on WhatsApp": always works, even if checkout can't be reached */
   function bagMessage(s) {
     var list = s.ok.map(function (l, i) {
-      var p = l.product;
-      return (i + 1) + ". " + p.name + (p.colour ? " (" + p.colour + ")" : "") + ", size " + l.size + " × " + l.qty + " · " +
-        (l.price === null ? "price on request" : money(l.price * l.qty)) + "\n" + absUrl(productUrl(p));
+      var p = l.product, cn = colourName(l);
+      return (i + 1) + ". " + p.name + (has(p.code) ? " [" + p.code + "]" : "") + (cn ? ", colour " + cn : "") +
+        ", size " + l.size + " × " + l.qty + " · " +
+        (l.price === null ? "price on request" : money(l.price * l.qty)) + "\n" + absUrl(productUrl(p, l.colour));
     }).join("\n\n");
     return "Hello Curvana & Co! I'd like to order these pieces from my bag:\n\n" + list +
       (s.unknown ? "" : "\n\nSubtotal: " + money(s.subtotal)) +
@@ -424,31 +502,35 @@
     var focusAfter = null;
 
     function lineHTML(l, i) {
-      var p = l.product, url = p ? productUrl(p) : "";
+      var p = l.product, url = p ? esc(productUrl(p, l.colour)) : "", cn = colourName(l);
       var name = p ? esc(p.name) : "A piece that's no longer on the shop";
+      var what = (cn ? esc(cn) + ", " : "") + "size " + esc(l.size);
+      var inCol = cn ? " in " + esc(cn) : "";
       var note = l.status === "unavailable" ? "This piece isn't available any more. Please remove it."
-        : l.status === "sold_out" ? "Size " + l.size + " has just sold out. Please remove it, or choose another size on its page."
-        : l.status === "low" ? "Only " + plural(l.max, "piece is", "pieces are") + " left in size " + l.size + "."
+        : l.status === "no_colour" ? "This colour isn't available any more. Please remove it, or choose another colour on its page."
+        : l.status === "sold_out" ? "Size " + esc(l.size) + inCol + " has just sold out. Please remove it, or choose another size on its page."
+        : l.status === "low" ? "Only " + plural(l.max, "piece is", "pieces are") + " left in size " + esc(l.size) + inCol + "."
         : "";
       var each = l.price === null ? (p ? "Price on request" : "") : money(l.price) + (l.qty > 1 ? " each" : "");
       var canStep = l.status === "ok" || l.status === "low";
-      var key = esc(l.id) + '" data-size="' + esc(l.size);
+      var key = esc(l.id) + '" data-colour="' + esc(l.colour) + '" data-size="' + esc(l.size);
       return '<li class="bag-line' + (l.status === "ok" ? "" : " is-problem") + '">' +
-        (p ? '<a class="bag-line__media" href="' + url + '" tabindex="-1" aria-hidden="true">' + thumb(p, i) + "</a>"
+        (p ? '<a class="bag-line__media" href="' + url + '" tabindex="-1" aria-hidden="true">' + thumb(p, i, l.col) + "</a>"
            : '<span class="bag-line__media" aria-hidden="true">' + thumb(null, i) + "</span>") +
         '<div class="bag-line__body">' +
           '<h2 class="bag-line__name">' + (p ? '<a href="' + url + '">' + name + "</a>" : name) + "</h2>" +
-          '<p class="bag-line__meta">' + (p && p.colour ? esc(p.colour) + " · " : "") + "Size " + esc(l.size) + "</p>" +
+          '<p class="bag-line__meta">' + (cn ? dot(l.col) + "Colour: " + esc(cn) + " · " : "") + "Size " + esc(l.size) +
+            (p && has(p.code) ? '<span class="bag-line__code"> · ' + esc(p.code) + "</span>" : "") + "</p>" +
           (each ? '<p class="bag-line__each">' + each + "</p>" : "") +
           (note ? '<p class="bag-line__note" role="note">' + note + "</p>" : "") +
           '<div class="bag-line__actions">' +
             (canStep ?
-              '<div class="qty" role="group" aria-label="Quantity of ' + name + ", size " + esc(l.size) + '">' +
+              '<div class="qty" role="group" aria-label="Quantity of ' + name + ", " + what + '">' +
                 '<button class="qty__btn" type="button" data-qty="-1" data-id="' + key + '" aria-label="One fewer"' + (l.qty <= 1 ? " disabled" : "") + ">−</button>" +
                 '<span class="qty__n" aria-live="polite">' + l.qty + "</span>" +
                 '<button class="qty__btn" type="button" data-qty="1" data-id="' + key + '" aria-label="One more"' + (l.qty >= l.max ? " disabled" : "") + ">+</button>" +
               "</div>" : "") +
-            '<button class="link-btn" type="button" data-remove data-id="' + key + '">Remove<span class="visually-hidden"> ' + name + ", size " + esc(l.size) + "</span></button>" +
+            '<button class="link-btn" type="button" data-remove data-id="' + key + '">Remove<span class="visually-hidden"> ' + name + ", " + what + "</span></button>" +
           "</div>" +
         "</div>" +
         '<p class="bag-line__total">' + (l.status === "ok" ? (l.price === null ? "" : money(l.price * l.qty)) : "") + "</p>" +
@@ -492,21 +574,21 @@
         if (b.getAttribute("aria-disabled") === "true") e.preventDefault();
         return;
       }
-      var id = b.getAttribute("data-id"), size = b.getAttribute("data-size");
-      var line = findLine(id, size);
+      var id = b.getAttribute("data-id"), colour = b.getAttribute("data-colour") || "", size = b.getAttribute("data-size");
+      var line = findLine(id, colour, size);
       if (!line) return;
       if (b.hasAttribute("data-remove")) {
         var all = $$("[data-remove]", root), at = all.indexOf(b);
         focusAfter = all.length > 1 ? '.bag-line:nth-child(' + (Math.min(at, all.length - 2) + 1) + ') [data-remove]' : null;
-        remove(id, size);
+        remove(id, colour, size);
         toast("Removed from your bag.");
         return;
       }
       var to = line.qty + Number(b.getAttribute("data-qty"));
-      var l = lines().filter(function (x) { return x.id === id && x.size === size; })[0];
+      var l = lines().filter(function (x) { return x.id === id && x.colour === colour && x.size === size; })[0];
       if (to < 1 || (l && to > l.max)) return;
-      focusAfter = '[data-qty="' + b.getAttribute("data-qty") + '"][data-id="' + id + '"][data-size="' + size + '"]';
-      setQty(id, size, to);
+      focusAfter = '[data-qty="' + b.getAttribute("data-qty") + '"][data-id="' + id + '"][data-colour="' + colour + '"][data-size="' + size + '"]';
+      setQty(id, colour, size, to);
     });
 
     listeners.push(render);
@@ -592,12 +674,14 @@
       var s = summary(), opt = chosenOption(), fee = feeFor(opt, s);
       var total = fee === undefined || fee === null || s.subtotal === null ? null : s.subtotal + fee;
       var items = s.lines.map(function (l, i) {
-        var p = l.product, bad = l.status !== "ok" || serverProblems[l.id + "|" + l.size];
-        var why = serverProblems[l.id + "|" + l.size] || (l.status === "unavailable" ? "No longer available" : l.status === "sold_out" ? "Sold out" : l.status === "low" ? "Only " + l.max + " left" : "");
+        var p = l.product, cn = colourName(l), sp = serverProblems[lineKey(l.id, l.colour, l.size)];
+        var bad = l.status !== "ok" || sp;
+        var why = sp || (l.status === "unavailable" ? "No longer available" : l.status === "no_colour" ? "Colour no longer available"
+          : l.status === "sold_out" ? "Sold out" : l.status === "low" ? "Only " + l.max + " left" : "");
         return '<li class="co-item' + (bad ? " is-problem" : "") + '">' +
-          '<span class="co-item__media" aria-hidden="true">' + thumb(p, i) + '<span class="co-item__qty">' + l.qty + "</span></span>" +
+          '<span class="co-item__media" aria-hidden="true">' + thumb(p, i, l.col) + '<span class="co-item__qty">' + l.qty + "</span></span>" +
           '<span class="co-item__body"><span class="co-item__name">' + (p ? esc(p.name) : "Unavailable piece") + "</span>" +
-            '<span class="co-item__meta">' + (p && p.colour ? esc(p.colour) + " · " : "") + "Size " + esc(l.size) + (l.qty > 1 ? " · × " + l.qty : "") + "</span>" +
+            '<span class="co-item__meta">' + (cn ? dot(l.col) + esc(cn) + " · " : "") + "Size " + esc(l.size) + (l.qty > 1 ? " · × " + l.qty : "") + "</span>" +
             (why ? '<span class="co-item__warn">' + esc(why) + "</span>" : "") +
           "</span>" +
           '<span class="co-item__price">' + (l.price === null ? "On request" : money(l.price * l.qty)) + "</span>" +
@@ -736,7 +820,7 @@
       var r;
       try {
         r = await limit(c.rpc("place_order", {
-          p_items: s.ok.map(function (l) { return { product_id: l.id, size: l.size, qty: l.qty }; }),
+          p_items: s.ok.map(function (l) { return { product_id: l.id, colour_id: l.colour, size: l.size, qty: l.qty }; }),
           p_customer: { name: v.name, phone: v.phone, email: v.email, address: v.address, city: v.city,
             district: v.district, postal_code: v.postal_code, note: v.note },
           p_delivery_method: chosenOption().id,
@@ -755,7 +839,12 @@
       ssSet(LAST_ORDER_KEY, JSON.stringify(order));
       // the pieces just ordered come out of the bag
       bag.items = bag.items.filter(function (l) {
-        return !order.items.some(function (it) { return it.product_id === l.id && it.size === l.size; });
+        return !order.items.some(function (it) {
+          // an order saved before colours has no colour_id: it was for the line sent
+          var sameColour = it.colour_id === undefined || it.colour_id === null || it.colour_id === l.colour ||
+            (it.colour_id === "" && colourOf(byId[l.id], "") === colourOf(byId[l.id], l.colour));
+          return it.product_id === l.id && it.size === l.size && sameColour;
+        });
       });
       save();
       changed();
@@ -777,7 +866,15 @@
         try { list = JSON.parse(err.details || "[]"); } catch (x) { list = []; }
         serverProblems = {};
         list.forEach(function (pb) {
-          serverProblems[pb.product_id + "|" + pb.size] = pb.problem === "low_stock" ? "Only " + pb.available + " left" : pb.problem === "sold_out" ? "Just sold out" : "No longer available";
+          var why = pb.problem === "low_stock" ? "Only " + pb.available + " left" : pb.problem === "sold_out" ? "Just sold out" : "No longer available";
+          // match the line, whichever way the colour was given ("" = the first colour)
+          s.ok.forEach(function (l) {
+            if (l.id !== pb.product_id || l.size !== pb.size) return;
+            var c = pb.colour_id;
+            if (c === undefined || c === null || c === l.colour || (c === "" && l.col && l.product && l.product.colours[0] === l.col)) {
+              serverProblems[lineKey(l.id, l.colour, l.size)] = why;
+            }
+          });
         });
         renderSummary();
         msg(text + ' <a class="text-link" href="bag.html">Update my bag</a>');
@@ -812,9 +909,10 @@
      ================================================================== */
   function orderMessage(o) {
     var items = (o.items || []).map(function (it, i) {
-      return (i + 1) + ". " + it.name + (it.colour ? " (" + it.colour + ")" : "") + ", size " + it.size + " × " + it.qty + " · " +
+      return (i + 1) + ". " + it.name + (it.code ? " [" + it.code + "]" : "") + (it.colour ? ", colour " + it.colour : "") +
+        ", size " + it.size + " × " + it.qty + " · " +
         (it.price === null || it.price === undefined ? "price on request" : money(it.price * it.qty)) +
-        (it.slug ? "\n   " + absUrl("product.html?id=" + encodeURIComponent(it.slug)) : "");
+        (it.slug ? "\n   " + absUrl("product.html?id=" + encodeURIComponent(it.slug) + (it.colour_id ? "&colour=" + encodeURIComponent(it.colour_id) : "")) : "");
     }).join("\n");
     var pay = PAY[o.payment_method] ? PAY[o.payment_method].label : o.payment_method;
     return "Hello Curvana & Co! I've just placed order " + o.order_number + " on your website.\n\n" +
@@ -854,7 +952,8 @@
       return '<li class="co-item">' +
         '<span class="co-item__media" aria-hidden="true">' + itemPhoto(it.photo, i) + '<span class="co-item__qty">' + it.qty + "</span></span>" +
         '<span class="co-item__body"><span class="co-item__name">' + esc(it.name) + "</span>" +
-          '<span class="co-item__meta">' + (it.colour ? esc(it.colour) + " · " : "") + "Size " + esc(it.size) + (it.qty > 1 ? " · × " + it.qty : "") + "</span></span>" +
+          '<span class="co-item__meta">' + (it.colour ? "Colour: " + esc(it.colour) + " · " : "") + "Size " + esc(it.size) + (it.qty > 1 ? " · × " + it.qty : "") +
+            (it.code ? " · " + esc(it.code) : "") + "</span></span>" +
         '<span class="co-item__price">' + (it.price === null || it.price === undefined ? "On request" : money(it.price * it.qty)) + "</span>" +
       "</li>";
     }).join("") + "</ul>";
@@ -966,7 +1065,7 @@
       box.innerHTML = '<ul class="my-orders">' + list.map(function (o) {
         var d = new Date(o.created_at);
         var count = (o.items || []).reduce(function (s, it) { return s + (it.qty || 1); }, 0);
-        var names = (o.items || []).map(function (it) { return it.name + " (" + it.size + ")"; }).join(", ");
+        var names = (o.items || []).map(function (it) { return it.name + " (" + (it.colour ? it.colour + ", " : "") + it.size + ")"; }).join(", ");
         var link = o.public_token ? "order.html?t=" + encodeURIComponent(o.public_token) : "";
         return '<li class="my-order">' +
           '<div class="my-order__head">' +
@@ -1000,6 +1099,9 @@
     byId = {};
     (shop.products || []).forEach(function (p) { if (p.uuid) byId[p.uuid] = p; });
     started = true;
+    var before = JSON.stringify(bag.items);
+    bag.items = normaliseLines(bag.items);           // bags saved before colours: the first colour
+    if (JSON.stringify(bag.items) !== before) save();
     changed();
     if (ACC) ACC.onAuthChange(onAuth);
     onAuth();

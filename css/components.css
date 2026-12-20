@@ -222,7 +222,8 @@ body.menu-open { overflow: hidden; }
 .header-link[aria-expanded="true"] { color: var(--text-accent); }
 .header-link .icon--chevron { width: 1em; height: 1em; transition: transform var(--duration-fast) var(--ease-standard); }
 .header-link[aria-expanded="true"] .icon--chevron { transform: rotate(180deg); }
-.account-menu__name { max-width: 9ch; overflow: hidden; text-overflow: ellipsis; }
+/* a short first name or "Account" (js/account.js keeps it short, so it never needs cutting off) */
+.account-menu__name { white-space: nowrap; }
 
 .account-menu { position: relative; }
 .account-menu__list {
@@ -417,6 +418,41 @@ body.menu-open { overflow: hidden; }
 .product-card__name a:hover { color: var(--text-accent); }
 .product-card__price { font-size: var(--font-size-md); color: var(--text-accent); white-space: nowrap; }
 .product-card__meta { margin-top: var(--space-1); font-size: var(--font-size-xs); color: var(--text-secondary); }
+/* the colours a piece comes in, as small dots under its name */
+.product-card__colours { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-2); }
+.product-card__more { font-size: var(--font-size-2xs); color: var(--text-secondary); }
+
+/* ---------- Colour dot (cards, bag, wishlist) ----------
+   The colour comes from the product (--sw). A hairline ring keeps pale
+   colours visible on cream; a colour with no swatch shows as a ring. */
+.swatch-dot {
+  display: inline-block;
+  flex: none;
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 50%;
+  background: var(--sw, transparent);
+  box-shadow: inset 0 0 0 1px rgba(43, 35, 38, 0.22);
+  vertical-align: -0.08em;
+}
+.swatch-dot--none { background: linear-gradient(135deg, transparent 46%, var(--border-subtle) 46% 54%, transparent 54%); }
+.swatch-dot { margin-inline-end: 0.45em; }
+.product-card__colours .swatch-dot { margin: 0; }
+
+/* ---------- Quantity (− 1 +): bag and product page ---------- */
+.qty { display: inline-flex; align-items: stretch; border: var(--border-width-hairline) solid var(--border-strong); }
+.qty__btn {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  min-height: 2.75rem;
+  font-size: var(--font-size-lg);
+  line-height: 1;
+  transition: background-color var(--duration-fast) var(--ease-standard), color var(--duration-fast) var(--ease-standard);
+}
+.qty__btn:hover:not(:disabled) { background: var(--surface-inverse); color: var(--text-inverse); }
+.qty__btn:disabled { opacity: 0.3; cursor: not-allowed; }
+.qty__n { display: grid; place-items: center; min-width: 2.5rem; font-size: var(--font-size-sm); border-inline: var(--border-width-hairline) solid var(--border-subtle); }
 
 /* Product grid (shop tabs, "You may also like") */
 .product-grid {

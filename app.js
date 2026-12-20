@@ -59,9 +59,35 @@
     return isNaN(n) || n === 0 ? String(p) : "Rs. " + n.toLocaleString("en-LK");
   }
   function waLink(text) { return "https://wa.me/" + SHOP.whatsapp + "?text=" + encodeURIComponent(text); }
-  function productUrl(p) { return "product.html?id=" + encodeURIComponent(p.id); }
-  /* always in L → 4XL order, whatever order the sizes were ticked in */
+  /* a product's link; with a colour when the product has more than one */
+  function productUrl(p, colourId) {
+    return "product.html?id=" + encodeURIComponent(p.id) +
+      (has(colourId) && p.colours && p.colours.length > 1 ? "&colour=" + encodeURIComponent(colourId) : "");
+  }
+  /* always in L → 4XL order, whatever order the sizes were ticked in.
+     p.sizes = sizes in stock in ANY colour. */
   function inStock(p) { return ALL_SIZES.filter(function (s) { return (p.sizes || []).indexOf(s) > -1; }); }
+
+  /* ---------- colours ---------- */
+  /* "Ivory stripe" → "ivory-stripe": the same rule as the database (colour_slug) */
+  function colourSlug(s) {
+    var v = String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40).replace(/-+$/, "");
+    return v || "main";
+  }
+  /* one colour of a product by its id; "" or nothing = the first (main) colour; null if it's gone */
+  function colourOf(p, id) {
+    var cs = (p && p.colours) || [];
+    if (!has(id)) return cs[0] || null;
+    for (var i = 0; i < cs.length; i++) if (cs[i].id === id) return cs[i];
+    return null;
+  }
+  /* the sizes in stock in one colour, L → 4XL */
+  function colourSizes(c) { return ALL_SIZES.filter(function (s) { return ((c && c.sizes) || []).indexOf(s) > -1; }); }
+  /* a small round colour dot (decorative: the colour's name is always written nearby) */
+  function swatchDot(c, cls) {
+    return '<span class="' + (cls || "swatch-dot") + (has(c.hex) ? "" : " swatch-dot--none") + '"' +
+      (has(c.hex) ? ' style="--sw:' + c.hex + '"' : "") + ' aria-hidden="true"></span>';
+  }
   function sizeRange(p) {
     var s = inStock(p);
     if (!s.length) return "Sold out";
@@ -163,6 +189,9 @@
     };
   }
 
+  /* true once supabase/05_colour_variants.sql has been run (the products have a "colours" column) */
+  var HAS_COLOURS = false;
+
   /* database row (products) → the shape the page code uses */
   function productFromRow(r) {
     var p = {
@@ -170,20 +199,37 @@
       uuid: r.id,                       // permanent id: the wishlist uses this, so it survives a slug change
       name: String(r.name || ""),
       category: r.category || "",
-      colour: r.colour || "",
       price: r.price,                   // null = "Price on request"
-      sizes: r.sizes || [],
-      stock: r.stock && typeof r.stock === "object" ? r.stock : {},   // optional counts per size, e.g. {"L": 2}
       isNew: !!r.is_new,
       description: r.description || "",
       fabric: r.fabric || "",
       care: r.care || "",
+      fit: r.fit || "",
+      code: r.product_code || "",
       model: { height: r.model_height || "", wearing: r.model_size || "" }
     };
-    // a photo with no description gets the product name, so it's never blank
-    p.photos = (r.photos || []).filter(function (ph) { return ph && has(ph.src); }).map(function (ph, i) {
-      return { src: photoUrl(ph.src), alt: has(ph.alt) ? ph.alt : p.name + " in " + p.colour + ", photo " + (i + 1) };
+    /* the colours, each with its own photos, sizes in stock and optional
+       stock counts. Before 05 is run: one colour made from the old columns. */
+    var raw = Array.isArray(r.colours) && r.colours.length ? r.colours
+      : [{ id: colourSlug(r.colour), name: r.colour || "", hex: "", photos: r.photos || [], sizes: r.sizes || [], stock: r.stock || {} }];
+    p.colours = raw.filter(function (c) { return c && has(c.id); }).map(function (c) {
+      var name = String(c.name || "").trim();
+      return {
+        id: String(c.id),
+        name: name,
+        hex: /^#[0-9a-f]{6}$/i.test(String(c.hex || "")) ? String(c.hex) : "",
+        sizes: (Array.isArray(c.sizes) ? c.sizes : []).filter(function (s) { return ALL_SIZES.indexOf(s) > -1; }),
+        stock: c.stock && typeof c.stock === "object" ? c.stock : {},     // optional counts per size, e.g. {"L": 2}
+        // a photo with no description gets the product and colour name, so it's never blank
+        photos: (Array.isArray(c.photos) ? c.photos : []).filter(function (ph) { return ph && has(ph.src); }).map(function (ph, i) {
+          return { src: photoUrl(ph.src), alt: has(ph.alt) ? ph.alt : p.name + (name ? " in " + name : "") + ", photo " + (i + 1) };
+        })
+      };
     });
+    if (!p.colours.length) p.colours = [{ id: "main", name: "", hex: "", sizes: [], stock: {}, photos: [] }];
+    p.colour = p.colours.map(function (c) { return c.name; }).filter(has).join(" / ");   // all the names
+    p.photos = p.colours[0].photos;                                                     // the main photo for cards
+    p.sizes = ALL_SIZES.filter(function (s) { return p.colours.some(function (c) { return c.sizes.indexOf(s) > -1; }); });
     // measurements are stored as one row per measurement ("Bust": L, XL, …);
     // the page shows one row per size, so turn them round here
     var rows = (r.measurements || []).filter(function (m) { return m && has(m.name); });
@@ -235,6 +281,7 @@
         instagram: igHandle(SITE.instagram)
       };
       SIZE_GUIDE = SITE.sizeGuide;
+      HAS_COLOURS = (res[1].data || []).some(function (r) { return r && Object.prototype.hasOwnProperty.call(r, "colours"); });
       PRODUCTS = (res[1].data || []).filter(function (r) { return r && has(r.slug) && has(r.name); }).map(productFromRow);
     });
   }
@@ -463,6 +510,13 @@
     var tags = (p.isNew && !out ? '<span class="tag">New</span>' : "") +
                (out ? '<span class="tag tag--out">Sold out</span>' : "");
     var url = productUrl(p);
+    var cs = p.colours || [], multi = cs.length > 1, SHOWN = 6;
+    var dots = multi
+      ? '<p class="product-card__colours"><span class="visually-hidden">' + cs.length + " colours: " + esc(listJoin(cs.map(function (c) { return c.name; }))) + "</span>" +
+          cs.slice(0, SHOWN).map(function (c) { return swatchDot(c); }).join("") +
+          (cs.length > SHOWN ? '<span class="product-card__more" aria-hidden="true">+' + (cs.length - SHOWN) + "</span>" : "") + "</p>"
+      : "";
+    var colourText = multi ? cs.length + " colours" : p.colour;
     return '<li class="product-card">' +
       '<a class="product-card__media" href="' + url + '" tabindex="-1" aria-hidden="true">' +
         photoBox((p.photos || [])[0], "Photo coming soon", { bg: tone(i), extra: tags }) +
@@ -472,7 +526,8 @@
         '<h3 class="product-card__name"><a href="' + url + '">' + esc(p.name) + "</a></h3>" +
         '<p class="product-card__price">' + esc(fmtPrice(p.price)) + "</p>" +
       "</div>" +
-      '<p class="product-card__meta">' + esc(p.colour) + (p.colour ? " · " : "") + esc(sizeRange(p)) + "</p>" +
+      dots +
+      '<p class="product-card__meta">' + esc(colourText) + (colourText ? " · " : "") + esc(sizeRange(p)) + "</p>" +
       '<a class="product-card__order" href="' + url + '">' + (out ? "Ask about restock" : "Choose size &amp; order") +
         '<span class="visually-hidden">: ' + esc(p.name) + "</span></a>" +
       "</li>";
@@ -712,7 +767,8 @@
     var root = $("#product");
     if (!root) return;
 
-    var id = new URLSearchParams(location.search).get("id");
+    var q = new URLSearchParams(location.search);
+    var id = q.get("id");
     var p = PRODUCTS.filter(function (x) { return x.id === id; })[0];
 
     if (!p) {
@@ -725,26 +781,40 @@
     }
 
     var idx = PRODUCTS.indexOf(p);
-    var stock = inStock(p);
-    var photos = (p.photos && p.photos.length) ? p.photos : [{ src: "", alt: "" }];
+    var multi = p.colours.length > 1;
+    /* the colour shown: from the link (?colour=olive), otherwise the first one */
+    var cur = colourOf(p, q.get("colour")) || p.colours[0];
+    var stock = colourSizes(cur);                 // sizes in stock in this colour
+    var anyStock = inStock(p).length > 0;          // in stock in any colour
     var selected = stock.length === 1 ? stock[0] : "";
-    var canBuy = stock.length > 0 && !!CART && has(p.uuid);   // the bag needs js/cart.js; without it, WhatsApp only
+    var qty = 1;
+    var MAX_QTY = 10;
+    var canBuy = anyStock && !!CART && has(p.uuid);   // the bag needs js/cart.js; without it, WhatsApp only
+
+    function titleText() { return p.name + (has(cur.name) ? " in " + cur.name : ""); }
+    function pageLink() { return new URL(productUrl(p, cur.id), location.href).href; }
 
     /* page title + description for the browser tab and Google */
-    document.title = p.name + " in " + p.colour + " — Curvana & Co";
+    document.title = titleText() + " — Curvana & Co";
     var metaDesc = $('meta[name="description"]');
     if (metaDesc) metaDesc.setAttribute("content", has(p.description)
       ? p.description
-      : p.name + " in " + p.colour + " by Curvana & Co. Plus-size " + p.category.toLowerCase() + " in sizes L–4XL. Islandwide delivery in Sri Lanka. Order on WhatsApp.");
+      : titleText() + " by Curvana & Co. Plus-size " + p.category.toLowerCase() + " in sizes L–4XL. Islandwide delivery in Sri Lanka. Order on WhatsApp.");
 
-    /* gallery */
-    var slides = photos.map(function (ph, i) {
-      return photoBox(ph, "Photo " + (i + 1) + " coming soon", { bg: tone(idx + i), eager: i === 0 });
-    }).join("");
-    var thumbs = photos.length > 1 ? '<div class="thumbs" role="group" aria-label="Choose photo">' + photos.map(function (ph, i) {
-      return '<button type="button" class="thumb" data-i="' + i + '" aria-label="Show photo ' + (i + 1) + '"' + (i === 0 ? ' aria-current="true"' : "") + ">" +
-        photoBox({ src: ph.src, alt: "" }, "", { bg: tone(idx + i) }) + "</button>";
-    }).join("") + "</div>" : "";
+    /* gallery: the photos of the chosen colour */
+    function galleryHTML() {
+      var photos = cur.photos.length ? cur.photos : [{ src: "", alt: "" }];
+      var slides = photos.map(function (ph, i) {
+        return photoBox(ph, "Photo " + (i + 1) + " coming soon", { bg: tone(idx + i), eager: i === 0 });
+      }).join("");
+      var thumbs = photos.length > 1 ? '<div class="thumbs" role="group" aria-label="Choose photo">' + photos.map(function (ph, i) {
+        return '<button type="button" class="thumb" data-i="' + i + '" aria-label="Show photo ' + (i + 1) + '"' + (i === 0 ? ' aria-current="true"' : "") + ">" +
+          photoBox({ src: ph.src, alt: "" }, "", { bg: tone(idx + i) }) + "</button>";
+      }).join("") + "</div>" : "";
+      return (photos.length > 1 ? '<div class="count" aria-hidden="true"><span id="cur">1</span> / ' + photos.length + "</div>" : "") +
+        '<div class="track" id="track" tabindex="0" role="region" aria-label="' + esc(titleText()) + ', photos. Swipe to see more">' + slides + "</div>" +
+        thumbs;
+    }
 
     /* measurements table */
     var mRows = p.measurements || {};
@@ -768,20 +838,54 @@
       ? '<p class="note">Garment measurements in inches — these are measurements of the clothing, not of the body.</p>'
       : '<p class="note missing">Garment measurements for this style are coming soon. Message us on WhatsApp and we\'ll share them.</p>';
 
+    /* the details: only the ones filled in are shown */
+    function dlRows(rows) {
+      rows = rows.filter(function (r) { return has(r[1]); });
+      return rows.length ? '<dl class="dl">' + rows.map(function (r) { return "<dt>" + r[0] + "</dt><dd>" + esc(r[1]) + "</dd>"; }).join("") + "</dl>" : "";
+    }
     var model = p.model || {};
-    var modelLine = has(model.height) && has(model.wearing)
-      ? "Our model is " + esc(model.height) + " tall and wears size " + esc(model.wearing) + "."
-      : has(model.wearing) ? "Our model wears size " + esc(model.wearing) + "."
-      : '<span class="missing">Model height and size coming soon.</span>';
-
-    var sizeBtns = ALL_SIZES.map(function (s) {
-      var ok = stock.indexOf(s) > -1;
-      return '<button type="button" class="size" data-s="' + s + '" aria-pressed="' + (s === selected) + '"' +
-        (ok ? "" : ' disabled aria-label="' + s + ', sold out"') + ">" + s + "</button>";
-    }).join("");
+    var fitDl = dlRows([
+      ["Fit", p.fit],
+      ["Model wears", has(model.wearing) ? "Size " + model.wearing : ""],
+      ["Model height", model.height]
+    ]);
+    var detailsDl = dlRows([
+      ["Product code", p.code],
+      ["Fabric", p.fabric],
+      ["Wash &amp; care", p.care]
+    ]);
 
     function acc(title, body, open) {
       return '<details class="acc"' + (open ? " open" : "") + "><summary>" + title + icon("plus") + '</summary><div class="acc-body">' + body + "</div></details>";
+    }
+
+    /* colour: round swatches (radio buttons, so arrow keys and screen readers work), or just the name */
+    function colourHTML() {
+      if (!multi) {
+        return has(cur.name) ? '<p class="pick-label">Colour: <span class="pick-label__value">' + esc(cur.name) + "</span></p>" : "";
+      }
+      return '<fieldset class="swatches">' +
+        '<legend class="pick-label">Colour: <span class="pick-label__value" id="colourName">' + esc(cur.name) + "</span></legend>" +
+        '<div class="swatch-row">' + p.colours.map(function (c) {
+          var out = !colourSizes(c).length;
+          return '<label class="swatch' + (out ? " is-out" : "") + '" title="' + esc(c.name) + (out ? " (sold out)" : "") + '">' +
+            '<input class="swatch__input" type="radio" name="colour" value="' + esc(c.id) + '"' + (c === cur ? " checked" : "") + ">" +
+            swatchDot(c, "swatch__dot") +
+            '<span class="visually-hidden">' + esc(c.name) + (out ? ", sold out" : "") + "</span>" +
+          "</label>";
+        }).join("") + "</div>" +
+      "</fieldset>";
+    }
+
+    function sizeBtnsHTML() {
+      return ALL_SIZES.map(function (s) {
+        var ok = stock.indexOf(s) > -1;
+        return '<button type="button" class="size" data-s="' + s + '" aria-pressed="' + (s === selected) + '"' +
+          (ok ? "" : ' disabled aria-label="' + s + ', sold out' + (multi && has(cur.name) ? " in " + esc(cur.name) : "") + '"') + ">" + s + "</button>";
+      }).join("");
+    }
+    function sizeLabel() {
+      return "Size" + (stock.length ? "" : " · Sold out" + (multi && anyStock && has(cur.name) ? " in " + esc(cur.name) : ""));
     }
 
     root.innerHTML =
@@ -790,32 +894,32 @@
           (has(p.category) ? '<a href="index.html#shop-' + slug(p.category) + '">' + esc(p.category) + '</a><span aria-hidden="true">/</span>' : "") +
           '<span aria-current="page">' + esc(p.name) + "</span></nav>" +
         '<div class="pdp">' +
-          '<div class="gallery">' +
-            (photos.length > 1 ? '<div class="count" aria-hidden="true"><span id="cur">1</span> / ' + photos.length + "</div>" : "") +
-            '<div class="track" id="track" tabindex="0" role="region" aria-label="Product photos, swipe to see more">' + slides + "</div>" +
-            thumbs +
-          "</div>" +
+          '<div class="gallery" id="gallery">' + galleryHTML() + "</div>" +
           '<div class="info">' +
             '<p class="eyebrow">' + esc(p.category) + (p.isNew ? " · New" : "") + "</p>" +
             '<h1 class="info__title">' + esc(p.name) + "</h1>" +
-            '<p class="info__colour">Colour: ' + esc(p.colour) + "</p>" +
             '<p class="info__price">' + esc(fmtPrice(p.price)) + "</p>" +
-            '<div class="pick"><span>Size' + (stock.length ? "" : " · Sold out") + '</span><a href="index.html#size-guide">Size guide</a></div>' +
-            '<div class="sizes" id="sizes" role="group" aria-label="Choose your size">' + sizeBtns + "</div>" +
+            '<div class="colour-pick">' + colourHTML() + "</div>" +
+            '<div class="pick"><span id="sizeLabel">' + sizeLabel() + '</span><a href="index.html#size-guide">Size guide</a></div>' +
+            '<div class="sizes" id="sizes" role="group" aria-label="Choose your size">' + sizeBtnsHTML() + "</div>" +
             '<p class="stock-note" id="stockNote"></p>' +
             (canBuy
-              ? '<button class="btn btn--solid btn--lg add-btn" id="addBtn" type="button">' + icon("bag") + "<span>Add to bag</span></button>"
+              ? '<div class="buy-row">' +
+                  '<div class="qty qty--pdp" role="group" aria-label="Quantity">' +
+                    '<button class="qty__btn" type="button" data-step="-1" aria-label="One fewer">−</button>' +
+                    '<span class="qty__n" id="qtyN" aria-live="polite">1</span>' +
+                    '<button class="qty__btn" type="button" data-step="1" aria-label="One more">+</button>' +
+                  "</div>" +
+                  '<button class="btn btn--solid btn--lg add-btn" id="addBtn" type="button">' + icon("bag") + "<span>Add to bag</span></button>" +
+                "</div>"
               : '<a class="btn btn--solid btn--lg order-btn" id="orderBtn" href="#" target="_blank" rel="noopener">' + icon("wa") + "<span></span></a>") +
             '<p class="hint" id="hint" role="status" aria-live="polite"></p>' +
             heart(p, "button") +
             (canBuy ? '<a class="wa-link" id="orderBtn" href="#" target="_blank" rel="noopener">' + icon("wa") + "<span></span></a>" : "") +
             '<ul class="assure"><li>Cash on delivery or bank transfer</li><li>Islandwide delivery across Sri Lanka</li><li>Questions about fit? Ask us on WhatsApp</li></ul>' +
-            '<p class="desc">' + (has(p.description) ? esc(p.description) : '<span class="missing">Product description coming soon.</span>') + "</p>" +
-            acc("Size &amp; fit", "<p>" + modelLine + "</p>" + mTable + mNote, true) +
-            acc("Fabric &amp; care", '<dl class="dl">' +
-              "<dt>Fabric</dt><dd>" + (has(p.fabric) ? esc(p.fabric) : '<span class="missing">Coming soon</span>') + "</dd>" +
-              "<dt>Care</dt><dd>" + (has(p.care) ? esc(p.care) : '<span class="missing">Coming soon</span>') + "</dd>" +
-            "</dl>") +
+            (has(p.description) ? '<p class="desc">' + esc(p.description) + "</p>" : '<div class="desc desc--empty"></div>') +
+            acc("Size &amp; fit", fitDl + mTable + mNote, true) +
+            (detailsDl ? acc("Details &amp; care", detailsDl) : "") +
             acc(has(SITE.exchangePolicy) ? "Delivery, payment &amp; exchanges" : "Delivery &amp; payment",
               "<p>We deliver islandwide across Sri Lanka. Pay by cash on delivery or bank transfer.</p>" +
               (has(SITE.deliveryCharge) ? "<p><b>Delivery charge:</b> " + esc(SITE.deliveryCharge) + "</p>" : "") +
@@ -827,7 +931,7 @@
       "</div>" +
       relatedHTML(p) +
       '<div class="buybar" id="buybar" aria-hidden="true">' +
-        '<div class="bb-text"><b>' + esc(p.name) + '</b><span id="bbPrice">' + esc(fmtPrice(p.price)) + "</span></div>" +
+        '<div class="bb-text"><b>' + esc(p.name) + '</b><span id="bbPrice"></span></div>' +
         (canBuy
           ? '<button class="btn btn--solid add-btn" id="addBtn2" type="button" tabindex="-1">' + icon("bag") + "<span>Add to bag</span></button>"
           : '<a class="btn btn--solid order-btn" id="orderBtn2" href="#" target="_blank" rel="noopener" tabindex="-1">' + icon("wa") + "<span></span></a>") +
@@ -836,43 +940,81 @@
     /* --- order buttons: "Add to bag" (main), "Order on WhatsApp" (small link), restock (sold out) --- */
     var orderBtns = [$("#orderBtn"), $("#orderBtn2")].filter(Boolean);
     var addBtns = [$("#addBtn"), $("#addBtn2")].filter(Boolean);
-    var hint = $("#hint"), stockNote = $("#stockNote");
+    var hint = $("#hint"), stockNote = $("#stockNote"), sizesBox = $("#sizes");
+
+    /* the most of this colour and size one order can have (a stock count, if there is one) */
+    function maxQty() {
+      var n = selected && typeof cur.stock[selected] === "number" ? cur.stock[selected] : MAX_QTY;
+      return Math.max(1, Math.min(MAX_QTY, n));
+    }
+    function renderQty() {
+      var n = $("#qtyN");
+      if (!n) return;
+      qty = Math.max(1, Math.min(maxQty(), qty));
+      n.textContent = String(qty);
+      $('[data-step="-1"]', root).disabled = qty <= 1;
+      $('[data-step="1"]', root).disabled = qty >= maxQty();
+    }
 
     function message() {
+      var colourBit = has(cur.name) ? " in " + cur.name : "";
+      if (!anyStock) {
+        return "Hi Curvana & Co! Will " + p.name + colourBit + " be back in stock? My size is: \n\n" + pageLink();
+      }
       if (!stock.length) {
-        return "Hi Curvana & Co! Will " + p.name + " (" + p.colour + ") be back in stock? My size is: ";
+        return "Hi Curvana & Co! Will " + p.name + colourBit + " be back in stock? My size is: \n\n" + pageLink();
       }
       return "Hi Curvana & Co! I'd like to order:\n\n" +
         "Product: " + p.name + "\n" +
-        "Colour: " + p.colour + "\n" +
+        (has(p.code) ? "Product code: " + p.code + "\n" : "") +
+        (has(cur.name) ? "Colour: " + cur.name + "\n" : "") +
         "Size: " + selected + "\n" +
-        "Price: " + (has(p.price) ? fmtPrice(p.price) : "please let me know") + "\n\n" +
-        location.href.split("#")[0];
+        (qty > 1 ? "Quantity: " + qty + "\n" : "") +
+        "Price: " + (has(p.price) ? fmtPrice(p.price) + (qty > 1 ? " each" : "") : "please let me know") + "\n\n" +
+        pageLink();
     }
     function setHint(html, kind) {
       hint.innerHTML = html || "";
       hint.className = "hint" + (kind ? " hint--" + kind : "");
     }
     function updateOrder() {
-      var out = !stock.length;
+      var colourOut = !stock.length;
+      // this colour sold out in every size: no "Add to bag"; asking on WhatsApp becomes the main button
+      var buyRow = $(".buy-row", root);
+      if (buyRow) buyRow.hidden = colourOut;
       orderBtns.forEach(function (b) {
         var small = b.id === "orderBtn" && canBuy;
-        $("span", b).textContent = out ? "Ask about restock"
+        if (small) {
+          b.classList.toggle("wa-link--main", colourOut);
+          var spot = colourOut ? buyRow : $(".wish-btn", root);      // first under the sizes when it's the main button
+          if (spot && spot.nextElementSibling !== b && !(colourOut && b.previousElementSibling === buyRow)) spot.parentNode.insertBefore(b, spot.nextElementSibling);
+        }
+        $("span", b).textContent = !anyStock ? "Ask about restock"
+          : colourOut ? (small ? "Ask about " + (has(cur.name) ? cur.name : "this colour") + " on WhatsApp" : "Ask about restock")
           : small ? (selected ? "Or order size " + selected + " on WhatsApp" : "Or order on WhatsApp")
           : b.id === "orderBtn2" ? (selected ? "Order size " + selected : "Order on WhatsApp")
           : selected ? "Order size " + selected + " on WhatsApp" : "Order on WhatsApp";
         b.href = waLink(message());
       });
-      addBtns.forEach(function (b) {
-        $("span", b).textContent = b.id === "addBtn" && selected ? "Add size " + selected + " to bag" : "Add to bag";
-      });
       $$("#product tr[data-size]").forEach(function (tr) { tr.classList.toggle("is-selected", tr.dataset.size === selected); });
-      var left = selected && typeof p.stock[selected] === "number" ? p.stock[selected] : null;
-      stockNote.textContent = left !== null && left > 0 && left <= 3 ? "Only " + left + " left in size " + selected + "." : "";
+      var left = selected && typeof cur.stock[selected] === "number" ? cur.stock[selected] : null;
+      stockNote.textContent = left !== null && left > 0 && left <= 3
+        ? "Only " + left + " left in size " + selected + (multi && has(cur.name) ? " in " + cur.name : "") + "." : "";
+      var bb = $("#bbPrice");
+      if (bb) bb.textContent = fmtPrice(p.price) + (multi && has(cur.name) ? " · " + cur.name : "");
+      renderQty();
     }
     function needSize() {
+      var box = sizesBox;
+      if (!stock.length) {
+        setHint("Sorry, " + (has(cur.name) ? esc(cur.name) : "this colour") + " is sold out. Please choose another colour, or ask us about a restock on WhatsApp.", "warn");
+        box = $(".swatches") || sizesBox;
+        box.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "center" });
+        var other = $(".swatch:not(.is-out) .swatch__input", root);
+        if (other) other.focus({ preventScroll: true });
+        return;
+      }
       setHint("Please choose your size first.", "warn");
-      var box = $("#sizes");
       box.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "center" });
       box.classList.remove("nudge"); void box.offsetWidth; box.classList.add("nudge");
       var first = $("#sizes .size:not(:disabled)");
@@ -885,49 +1027,90 @@
     });
     addBtns.forEach(function (b) {
       b.addEventListener("click", function () {
-        if (!selected) { needSize(); return; }
-        var r = CART.add(p.uuid, selected, 1);
+        if (!stock.length || !selected) { needSize(); return; }
+        var what = "size " + esc(selected) + (multi && has(cur.name) ? " in " + esc(cur.name) : "");
+        var r = CART.add(p.uuid, cur.id, selected, qty);
         if (r.ok) {
-          setHint("Added to your bag" + (r.qty > 1 ? " (" + r.qty + " in size " + esc(selected) + ")" : "") +
+          setHint("Added " + (r.added > 1 ? r.added + " × " : "") + what + " to your bag" +
+            (r.capped ? " (" + r.qty + " in your bag now, " + (r.max < MAX_QTY ? "all we have" : "the most for one order") + ")" : r.qty > r.added ? " (" + r.qty + " in your bag now)" : "") +
             ' · <a href="bag.html">View bag</a>', "ok");
           CART.pulse();
           if (b.id === "addBtn2" && ACC) ACC.toast("Added to your bag.", null, { href: "bag.html", text: "View bag" });
         } else if (r.reason === "max") {
-          setHint("You already have " + r.qty + " in size " + esc(selected) + " in your bag" +
-            (r.max < 10 ? ", which is all we have" : ", the most for one order") + '. <a href="bag.html">View bag</a>', "warn");
+          setHint("You already have " + r.qty + " of " + what + " in your bag" +
+            (r.max < MAX_QTY ? ", which is all we have" : ", the most for one order") + '. <a href="bag.html">View bag</a>', "warn");
         } else if (r.reason === "full") {
           setHint('Your bag is full (20 different pieces). Please check out first. <a href="bag.html">View bag</a>', "warn");
         } else {
-          setHint("Sorry, this size isn't available.", "warn");
+          setHint("Sorry, this size isn't available in this colour.", "warn");
         }
       });
     });
-    $$("#sizes .size:not(:disabled)").forEach(function (b) {
-      b.onclick = function () {
-        selected = selected === b.dataset.s ? "" : b.dataset.s;
-        $$("#sizes .size").forEach(function (x) { x.setAttribute("aria-pressed", x.dataset.s === selected); });
-        setHint("");
-        updateOrder();
-      };
+    sizesBox.addEventListener("click", function (e) {
+      var b = e.target.closest(".size");
+      if (!b || b.disabled) return;
+      selected = selected === b.dataset.s ? "" : b.dataset.s;
+      $$("#sizes .size").forEach(function (x) { x.setAttribute("aria-pressed", x.dataset.s === selected); });
+      setHint("");
+      updateOrder();
     });
+    root.addEventListener("click", function (e) {
+      var b = e.target.closest("[data-step]");
+      if (!b || b.disabled) return;
+      qty += Number(b.getAttribute("data-step"));
+      renderQty();
+      updateOrder();
+    });
+
+    /* --- colour: new photos, sizes and links --- */
+    function setColour(colourId) {
+      var c = colourOf(p, colourId);
+      if (!c || c === cur) return;
+      cur = c;
+      stock = colourSizes(cur);
+      if (selected && stock.indexOf(selected) < 0) selected = "";
+      if (!selected && stock.length === 1) selected = stock[0];
+      $("#gallery").innerHTML = galleryHTML();
+      bindGallery();
+      var nameEl = $("#colourName");
+      if (nameEl) nameEl.textContent = cur.name;
+      $("#sizeLabel").innerHTML = sizeLabel();
+      sizesBox.innerHTML = sizeBtnsHTML();
+      $$('[data-heart="' + p.uuid + '"]', root).forEach(function (h) { h.setAttribute("data-heart-colour", cur.id); });
+      setHint("");
+      updateOrder();
+      document.title = titleText() + " — Curvana & Co";
+      try {
+        var u = new URL(location.href);
+        u.searchParams.set("colour", cur.id);
+        history.replaceState(null, "", u.pathname + u.search + u.hash);
+      } catch (err) { /* the link just doesn't change */ }
+    }
+    root.addEventListener("change", function (e) {
+      if (e.target.matches && e.target.matches(".swatch__input")) setColour(e.target.value);
+    });
+    $$('[data-heart="' + p.uuid + '"]', root).forEach(function (h) { h.setAttribute("data-heart-colour", cur.id); });
     updateOrder();
 
-    /* --- gallery: thumbnails + counter --- */
-    var track = $("#track");
-    var thumbBtns = $$(".thumb", root);
-    thumbBtns.forEach(function (t) {
-      t.onclick = function () { track.scrollTo({ left: track.clientWidth * Number(t.dataset.i) }); };
-    });
-    var cur = $("#cur");
-    track.addEventListener("scroll", function () {
-      var i = Math.round(track.scrollLeft / Math.max(1, track.clientWidth));
-      if (cur) cur.textContent = i + 1;
-      thumbBtns.forEach(function (t) { t.setAttribute("aria-current", Number(t.dataset.i) === i); });
-    }, { passive: true });
-    track.addEventListener("keydown", function (e) {
-      if (e.key === "ArrowRight") track.scrollBy({ left: track.clientWidth });
-      if (e.key === "ArrowLeft") track.scrollBy({ left: -track.clientWidth });
-    });
+    /* --- gallery: thumbnails + counter (drawn again when the colour changes) --- */
+    function bindGallery() {
+      var track = $("#track");
+      var thumbBtns = $$(".thumb", root);
+      thumbBtns.forEach(function (t) {
+        t.onclick = function () { track.scrollTo({ left: track.clientWidth * Number(t.dataset.i) }); };
+      });
+      var count = $("#cur");
+      track.addEventListener("scroll", function () {
+        var i = Math.round(track.scrollLeft / Math.max(1, track.clientWidth));
+        if (count) count.textContent = i + 1;
+        thumbBtns.forEach(function (t) { t.setAttribute("aria-current", Number(t.dataset.i) === i); });
+      }, { passive: true });
+      track.addEventListener("keydown", function (e) {
+        if (e.key === "ArrowRight") track.scrollBy({ left: track.clientWidth });
+        if (e.key === "ArrowLeft") track.scrollBy({ left: -track.clientWidth });
+      });
+    }
+    bindGallery();
 
     /* --- phones: show a sticky order bar once the main button scrolls away --- */
     var bar = $("#buybar");
@@ -948,46 +1131,59 @@
     if (!root) return;
     var lastRemoved = -1;      // where the focus goes after removing a piece
 
-    function absUrl(p) { return new URL(productUrl(p), location.href).href; }
-    function orderMessage(p) {
-      if (!inStock(p).length) {
-        return "Hi Curvana & Co! Will " + p.name + " (" + p.colour + ") be back in stock? My size is: ";
+    /* the colour saved with the heart (or the first colour) */
+    function savedColour(p) {
+      var id = ACC && ACC.wishlist.colourOf ? ACC.wishlist.colourOf(p.uuid) : "";
+      return colourOf(p, id) || p.colours[0];
+    }
+    function absUrl(p, c) { return new URL(productUrl(p, c.id), location.href).href; }
+    function nameWithColour(p, c) { return p.name + (has(c.name) ? " (" + c.name + ")" : ""); }
+    function orderMessage(p, c) {
+      if (!colourSizes(c).length) {
+        return "Hi Curvana & Co! Will " + nameWithColour(p, c) + " be back in stock? My size is: \n\n" + absUrl(p, c);
       }
       return "Hi Curvana & Co! I'd like to order from my wishlist:\n\n" +
         "Product: " + p.name + "\n" +
-        "Colour: " + p.colour + "\n" +
+        (has(p.code) ? "Product code: " + p.code + "\n" : "") +
+        (has(c.name) ? "Colour: " + c.name + "\n" : "") +
         "Price: " + (has(p.price) ? fmtPrice(p.price) : "please let me know") + "\n" +
-        "My size is: \n\n" + absUrl(p);
+        "My size is: \n\n" + absUrl(p, c);
     }
     function wholeMessage(items) {
       return "Hi Curvana & Co! Here's my wishlist. I'd like to order:\n\n" +
         items.map(function (p, i) {
-          return (i + 1) + ". " + p.name + " (" + p.colour + "), " + (has(p.price) ? fmtPrice(p.price) : "price on request") +
-            (inStock(p).length ? "" : ", sold out") + "\n" + absUrl(p);
+          var c = savedColour(p);
+          return (i + 1) + ". " + nameWithColour(p, c) + ", " + (has(p.price) ? fmtPrice(p.price) : "price on request") +
+            (colourSizes(c).length ? "" : ", sold out") + "\n" + absUrl(p, c);
         }).join("\n\n") +
         "\n\nMy size is: ";
     }
-    function sizesHTML(p) {
-      var stock = inStock(p);
+    function sizesHTML(c) {
+      var stock = colourSizes(c);
       return '<ul class="wish-sizes" aria-label="Sizes">' + ALL_SIZES.map(function (s) {
         var ok = stock.indexOf(s) > -1;
         return "<li" + (ok ? "" : ' class="is-out"') + ">" + s + (ok ? "" : '<span class="visually-hidden">, sold out</span>') + "</li>";
       }).join("") + "</ul>";
     }
     function itemHTML(p) {
-      var url = productUrl(p), out = !inStock(p).length;
+      var c = savedColour(p), url = productUrl(p, c.id), stock = colourSizes(c), out = !stock.length;
+      var others = p.colours.length - 1;
+      var range = !stock.length ? "Sold out" + (others && inStock(p).length ? " in this colour" : "")
+        : stock.length === ALL_SIZES.length ? "Sizes L – 4XL" : "In stock: " + stock.join(", ");
       return '<li class="wish-item">' +
         '<a class="wish-item__media" href="' + url + '" tabindex="-1" aria-hidden="true">' +
-          photoBox((p.photos || [])[0], "No photo", { bg: tone(PRODUCTS.indexOf(p)) }) + "</a>" +
+          photoBox(c.photos[0] || p.photos[0], "No photo", { bg: tone(PRODUCTS.indexOf(p)) }) + "</a>" +
         '<div class="wish-item__body">' +
           '<h2 class="wish-item__name"><a href="' + url + '">' + esc(p.name) + "</a></h2>" +
-          '<p class="wish-item__meta">' + esc(p.colour) + (has(p.category) ? " · " + esc(p.category) : "") + "</p>" +
+          '<p class="wish-item__meta">' + (has(c.name) ? (others ? swatchDot(c) : "") + esc(c.name) : "") +
+            (has(c.name) && has(p.category) ? " · " : "") + esc(p.category) +
+            (others ? " · " + plural(others, "more colour", "more colours") : "") + "</p>" +
           '<p class="wish-item__price">' + esc(fmtPrice(p.price)) + "</p>" +
-          '<p class="wish-item__meta">' + esc(sizeRange(p)) + "</p>" +
-          sizesHTML(p) +
+          '<p class="wish-item__meta">' + esc(range) + "</p>" +
+          sizesHTML(c) +
           '<div class="wish-item__actions">' +
-            '<a class="btn btn--solid" href="' + esc(waLink(orderMessage(p))) + '" target="_blank" rel="noopener">' + icon("wa") +
-              (out ? "Ask about restock" : "Order on WhatsApp") + '<span class="visually-hidden">: ' + esc(p.name) + "</span></a>" +
+            '<a class="btn btn--solid" href="' + esc(waLink(orderMessage(p, c))) + '" target="_blank" rel="noopener">' + icon("wa") +
+              (out ? "Ask about restock" : "Order on WhatsApp") + '<span class="visually-hidden">: ' + esc(nameWithColour(p, c)) + "</span></a>" +
             '<button class="link-btn" type="button" data-remove="' + esc(p.uuid) + '">Remove<span class="visually-hidden"> ' + esc(p.name) + " from your wishlist</span></button>" +
           "</div>" +
         "</div>" +
@@ -1089,10 +1285,10 @@
       clearTimeout(giveUp);
       doneLoading();
       // before the pages are drawn, so the hearts show what's already saved
-      if (ACC) ACC.start({ settings: SETTINGS_ROW, products: PRODUCTS });
+      if (ACC) ACC.start({ settings: SETTINGS_ROW, products: PRODUCTS, colours: HAS_COLOURS });
       if (CART) CART.start({
-        settings: SETTINGS_ROW, products: PRODUCTS, whatsapp: SHOP.whatsapp,
-        helpers: { photoBox: photoBox, photoUrl: photoUrl, tone: tone }
+        settings: SETTINGS_ROW, products: PRODUCTS, whatsapp: SHOP.whatsapp, colours: HAS_COLOURS,
+        helpers: { photoBox: photoBox, photoUrl: photoUrl, tone: tone, colourOf: colourOf, colourSizes: colourSizes, swatchDot: swatchDot, productUrl: productUrl }
       });
       initContact();
       initHome();

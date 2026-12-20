@@ -47,29 +47,29 @@ Pawan can also set a new password for you: Supabase → **Authentication → Use
 
 ### Finding a product
 
-The **Products** tab lists every product, including hidden ones, in the order customers see them. Each line shows the main photo, name, category, colour, price, a **NEW** label if it has one, and the sizes. A crossed-out size is sold out.
+The **Products** tab lists every product, including hidden ones, in the order customers see them. Each line shows the main photo, name, category, its colours (with their swatches), price, product code, a **NEW** label if it has one, and the sizes. A crossed-out size is sold out in every colour.
 
-- **Search:** type part of a name or colour.
+- **Search:** type part of a name, colour or product code.
 - **Category:** show only Dresses, Shirts, Tops or Co-ords.
 
 ### Adding a product with photos
 
 1. Click **Add product**.
 2. **1 · Basic info**
-   - **Product name**, for example *The Wrap Midi*, and **Colour**, for example *Olive*. Both are required. The same style in two colours is two products (see **Duplicate** below).
-   - **Category** and **Price (Rs.)**. Type numbers only, for example *4950*. Leave the price empty to show "Price on request".
-   - **Description**: 1–3 sentences.
+   - **Product name**, for example *The Wrap Midi*. Required.
+   - **Category** and **Price (Rs.)**. Type numbers only, for example *4950*. Leave the price empty to show "Price on request". All colours of a product have the same price.
+   - **Description**: 1–3 sentences. If it's empty, the product page leaves it out.
    - **On the shop**: leave this **off** while you're still adding photos and details. Customers can't see the product until you switch it on.
    - **Show a "NEW" label**: for new arrivals.
-   - **Web address**: filled in for you from the name and colour, for example `wrap-midi-olive`. This becomes the product's link: `…/product.html?id=wrap-midi-olive`. Don't change it once the product is on the shop, or links people have shared will stop working.
-3. **2 · Photos**: click **Choose photos** (or drag photos onto the box) and pick one or several. Photos straight from a phone are fine. Each one is made smaller before it's uploaded (at most 1600 pixels wide, JPEG), so it uploads quickly and doesn't fill up the storage.
-   - The **first** photo is the **main photo** on the shop page. Use the **‹ ›** arrows to change the order.
-   - In **What's in the photo?**, write a few words, for example *"The Wrap Midi in olive, back view"*. It helps blind visitors and Google.
-   - **Delete** takes a photo out. The photo file is only deleted for good when you save.
-4. **3 · Sizes & measurements**
-   - **Sizes in stock**: one switch per size. Switch a size **off** when it sells out. It then shows crossed out on the website. All sizes off shows "Sold out".
-   - **Garment measurements (inches)**: one line per measurement, for example *Bust*, with the inches for each size. Measure the clothing, not the body. **Add measurement** adds a line, **✕** removes one.
-5. **4 · Fabric & care** and **5 · Model details**: fill these in if you have them. Empty boxes show a polite "coming soon" note on the website.
+   - **Web address**: filled in for you from the name (and the colour, while there's only one), for example `wrap-midi-olive`. This becomes the product's link: `…/product.html?id=wrap-midi-olive`. Don't change it once the product is on the shop, or links people have shared will stop working.
+3. **2 · Colours, photos & sizes**: one box per colour. A new product starts with one.
+   - **Colour name**, for example *Olive*. Required, and each colour of a product needs a different name.
+   - **Swatch**: the round dot customers tap. It's filled in from the name for common colours (black, ivory, olive, wine, navy …). To match the fabric exactly, click the coloured square and pick, or type a code like `#6B6B3A`. Empty shows a plain ring.
+   - **Photos**: click **Choose photos** (or drag photos onto the box) and pick one or several (up to 20 per colour). Photos straight from a phone are fine. Each one is made smaller before it's uploaded (at most 1600 pixels wide, JPEG), so it uploads quickly and doesn't fill up the storage. The **first** photo is the **main photo**; use the **‹ ›** arrows to change the order. In **What's in the photo?**, write a few words, for example *"The Wrap Midi in olive, back view"*: it helps blind visitors and Google. **Delete** takes a photo out; the file is only deleted for good when you save.
+   - **Sizes**: one switch per size, for this colour. Switch a size **off** when it sells out in this colour. It then shows crossed out when customers pick this colour. All sizes off shows this colour as sold out. **How many** counts stock (see [Stock counts](#stock-counts)).
+   - **Add another colour** adds a box (up to 12). The **first colour is the main one**: its first photo is shown on the shop page. Use **▲ ▼** on a box to change the order, and **Remove** to take a colour out (it's only final when you save; **Cancel** puts it back).
+4. **3 · Measurements**: one line per measurement, for example *Bust*, with the inches for each size. Measure the clothing, not the body. They're the same for every colour. **Add measurement** adds a line, **✕** removes one.
+5. **4 · Details & care**: **Product code** (your own reference, for example *CV-1042*: shown on the product page, in the bag and in orders), **Fit** (pick a suggestion like *Relaxed fit* or type your own), **Fabric** and **Wash & care**. **5 · Model details**: the model's height and the size they wear. All optional: empty ones are left off the website.
 6. Click **Save** at the bottom. A message at the top of the screen says whether it worked.
 7. When it's ready, switch **On the shop** on (here, or in the product list) and save. Customers see it the next time they open the website. There's nothing else to publish.
 
@@ -78,10 +78,12 @@ New products go to the end of the shop.
 ### Changing a product
 
 - **Edit:** click the product's name or **Edit**, change things, then click **Save**. **Cancel** throws your changes away.
-- **A size has sold out:** open the product and switch that size off under **3 · Sizes & measurements**, then save.
+- **A size has sold out:** open the product and, in the colour's box under **2 · Colours, photos & sizes**, switch that size off, then save.
+- **A new colour of an existing style:** open the product, click **Add another colour**, fill in its name, photos and sizes, and save. Customers then pick the colour on the same product page.
+- **Renaming a colour** is fine: bags, wishlists and links that point to it keep working.
 - **Hide or show a product:** use the **On the shop** switch in the list. It saves straight away.
 - **Change the shop order:** use the **▲ ▼** arrows in the list. Each click saves straight away. (The arrows are hidden while you're searching or filtering; clear the search box and the category to see them.)
-- **Duplicate:** makes a hidden copy, called "… (copy)", with the same details and copies of its photos. Handy for the same style in another colour: change the name, colour and photos, save, then switch it on.
+- **Duplicate:** makes a hidden copy, called "… (copy)", with the same details, colours and copies of all their photos. The copy starts with an empty product code and no stock counts. Handy for a similar style. (For the same style in another colour, use **Add another colour** instead.)
 - **Delete:** asks you to confirm, then removes the product and its uploaded photos for good. If you might sell it again, switch **On the shop** off instead.
 
 If you try to leave a page with unsaved changes (back to the list, another website, closing the tab, signing out), the dashboard asks first.
@@ -107,7 +109,7 @@ If you change the WhatsApp number or the email address, tell Pawan too: the webs
 
 Open the **Backup** tab and click the buttons to download:
 
-- **Products (JSON)** and **Products (CSV)**: every product, including hidden ones.
+- **Products (JSON)** and **Products (CSV)**: every product, including hidden ones, with all its colours (in the CSV, the `colours` column holds them as JSON text: each colour's name, swatch, photos, sizes and counts).
 - **Orders (JSON)** and **Orders (CSV)**: every order (the newest 1,000), with your private notes. These files have customers' names, phone numbers and addresses: keep them private.
 - **Settings (JSON)** and **Settings (CSV)**: the site settings.
 
@@ -150,9 +152,34 @@ The **Orders** tab lists every order placed on the website, newest first. Orders
 
 ---
 
+## Colours, quantity and product details
+
+*What customers see.*
+
+- **Product page:** round swatches under the price, with "Colour: Olive" above them. Tapping a colour shows its photos and its sizes (sizes sold out in that colour are crossed out and can't be picked), and the address changes to `…&colour=olive`, so a shared link opens on that colour. A colour sold out in every size is crossed through but can still be opened, to ask about a restock. With only one colour there are no swatches, just "Colour: Black". The swatches work with the keyboard (Tab, then the arrow keys) and screen readers say each colour's name.
+- **Quantity:** a **− 1 +** control next to **Add to bag** (1–10, or fewer when a stock count is lower). Quantities can still be changed in the bag.
+- **Size & fit** and **Details & care** open and close under the buttons: fit, the size the model wears, the model's height, the measurements, the product code, fabric and wash & care. Anything left empty in the dashboard isn't shown.
+- **Shop:** pieces in more than one colour show small colour dots under the name.
+- **Bag, checkout, order page, My orders, WhatsApp messages, the dashboard's Orders and its CSV** all show the colour with the size, and the product code when there is one. The heart remembers the colour that was showing, and the wishlist opens the piece on that colour.
+
+### Switching it on: run 05_colour_variants.sql
+
+*For Pawan, once, after 04.* Supabase → **SQL Editor** → **New query** → paste all of `supabase/05_colour_variants.sql` → **Run**. The check at the bottom should show **one row, every column `true`**: `every_product_has_colours`, `old_colour_text_in_step`, `detail_columns_added`, `bag_remembers_colour`, `wishlist_remembers_colour`, `place_order_checks_colour`, `guests_can_order`, `visitors_cant_change_products`, `row_security_on`. It's safe to run again. Then reload the dashboard.
+
+To check it again later, run just the last `select` of the file.
+
+- Every existing product becomes **one colour**, made from its colour, photos, sizes and stock counts. Nothing changes on the shop until you add a second colour.
+- Bags, wishlists and orders made before keep working: they count as the product's first colour.
+- **If you ever run `04_cart_checkout_orders.sql` again, run `05_colour_variants.sql` straight after it.** 04 would otherwise put back its older order functions, which don't know about colours.
+- Before 05 is run, the website and dashboard keep working as before (one colour per product, no product code or fit).
+
+*How the colour is kept safe.* The website only sends which piece, colour, size and quantity. `place_order` checks on the server that the colour exists, that the size is in stock in that colour (and that its stock count, if there is one, is enough), and takes the price from the database. Stock counts are per colour and size: confirming an order takes pieces off that colour's count.
+
+---
+
 ## Cart, checkout and orders
 
-*How it works for customers.* They choose a size and tap **Add to bag** ("Added to your bag · View bag"). The bag icon in the header shows how many pieces are in it. In the bag they change quantities (up to 10 of a piece), remove pieces, and see the subtotal. Pieces that have sold out or been taken off the shop are marked, and checkout waits until they're removed. **Checkout** asks for their name, a Sri Lankan mobile number, an optional email, their address, city, district and optional postal code and notes, then a delivery option and a way to pay. **Place order via WhatsApp** saves the order and opens the order page: the order number, a big **Send order on WhatsApp** button (the message is written: number, pieces and sizes, totals, delivery, payment, name and city), and what happens next. With bank transfer, the page shows your bank details and asks them to use the order number as the reference. The message has a link to each piece's page under its line, and ends with **View in admin**: a link that opens the order in the dashboard (only for signed-in admins; anyone else gets the sign-in page).
+*How it works for customers.* They choose a colour, a size and how many, and tap **Add to bag** ("Added to your bag · View bag"). The bag icon in the header shows how many pieces are in it. In the bag they change quantities (up to 10 of a piece in one colour and size), remove pieces, and see the subtotal. Pieces that have sold out or been taken off the shop are marked, and checkout waits until they're removed. **Checkout** asks for their name, a Sri Lankan mobile number, an optional email, their address, city, district and optional postal code and notes, then a delivery option and a way to pay. **Place order via WhatsApp** saves the order and opens the order page: the order number, a big **Send order on WhatsApp** button (the message is written: number, pieces with their colours and sizes, totals, delivery, payment, name and city), and what happens next. With bank transfer, the page shows your bank details and asks them to use the order number as the reference. The message has a link to each piece's page under its line, and ends with **View in admin**: a link that opens the order in the dashboard (only for signed-in admins; anyone else gets the sign-in page).
 
 Customers don't need an account. Signed-in customers (when customer accounts are on) get their name, phone, email and address filled in, their bag is kept on every device, and they see their orders and progress in **My account → My orders**. Guests get a private link to their order page instead (it stops working after 90 days, and never shows their phone number, email or street address).
 
@@ -178,11 +205,11 @@ The home page questions ("How can I pay?") mention cash on delivery and bank tra
 
 ### Stock counts
 
-Optional. In **Products → Edit → Sizes & measurements**, each size has a **How many** box:
+Optional. In **Products → Edit → Colours, photos & sizes**, each size of each colour has a **How many** box:
 
 - **Empty** (the starting point): that size isn't counted. Switch it on or off by hand, as before.
 - **A number:** how many you have. When you set an order to **Confirmed**, its pieces come off the count; when a count reaches **0**, the size switches off by itself (crossed out on the website). Cancelling puts them back and switches the size on again. Typing 0 in the box switches the size off; typing more switches it back on.
-- The product list shows the count next to each counted size, and product pages say "Only 2 left" when 3 or fewer are left.
+- The product list shows the count next to each counted size (for products with one colour), and product pages say "Only 2 left" when 3 or fewer are left in the chosen colour and size.
 
 **Why counts go down at Confirmed, not when the order is placed:** many orders change or don't go ahead after the WhatsApp chat, and holding pieces for orders that never happen would show "sold out" when they aren't. The catch: two customers can order the last piece at the same time. The website checks the count when each order is placed, so it only happens within those minutes; when you confirm the second one, the dashboard refuses with "Not enough stock" and you can tell the customer. For a small shop this is the simplest thing that works reliably. Holding stock when an order is placed (reservations that run out) can be added later if it becomes a problem.
 
@@ -413,6 +440,7 @@ How it works:
 
 4. Then `supabase/03_customer_accounts.sql` (customer accounts: the on/off switch and "delete my account").
 5. Then `supabase/04_cart_checkout_orders.sql` (cart, checkout and orders). Its check at the bottom should be all `true`.
+6. Then `supabase/05_colour_variants.sql` (colours, product code and fit). Its check at the bottom should be all `true`. If 04 is ever run again, run 05 again after it.
 
 All four files are safe to run again. They don't delete anything, and the seed never overwrites rows that already exist.
 
@@ -517,7 +545,7 @@ In `index.html`, `product.html`, `wishlist.html`, `account.html`, `privacy.html`
 | `privacy.html` | Privacy policy, with the **[To confirm: …]** gaps to fill in |
 | `js/account.js` | The wishlist (browser or account), Sign in and the name menu in the header, and everything on `account.html` |
 | `js/supabase-config.js` | Supabase project address and **publishable** key, used by the shop and the dashboard |
-| `supabase/01_schema.sql`, `supabase/02_seed.sql`, `supabase/03_customer_accounts.sql`, `supabase/04_cart_checkout_orders.sql` | The database tables, security rules and starting data, then the customer accounts switch and "delete my account" (see "Supabase setup") |
+| `supabase/01_schema.sql`, `supabase/02_seed.sql`, `supabase/03_customer_accounts.sql`, `supabase/04_cart_checkout_orders.sql`, `supabase/05_colour_variants.sql` | The database tables, security rules and starting data, then the customer accounts switch and "delete my account", the cart, checkout and orders, and the colours (see "Supabase setup") |
 | `index.html` | Home page: hero, shop by category, featured carousel, plus-size, the shop (tabs), why us, how to order, delivery, questions + size guide, our story, Instagram, final WhatsApp section |
 | `product.html` | The product page. One page shows any product, using the link `product.html?id=...` |
 | `app.js` | Shop code: loads the products and settings from Supabase, then builds the categories, carousel, shop tabs and product pages. Also shows the loading shapes and the "Connection problem" message |
