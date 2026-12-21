@@ -571,16 +571,19 @@ body:has(.drawer[open]) { overflow: hidden; }
   position: absolute; inset: 0;
   width: 100%; height: 100%;
   object-fit: cover;
-  transition: transform var(--duration-slow) var(--ease-standard);
+  transition: transform var(--duration-zoom) var(--ease-reveal);
 }
-.product-card:hover .product-card__media img { transform: scale(1.03); }
+/* a mouse on the card: the photo zooms in very slightly inside its frame (never on touch screens) */
+@media (hover: hover) and (pointer: fine) {
+  .product-card:hover .product-card__media img { transform: scale(1.03); }
+}
 
 /* With a mouse: pointing at a card fades in its second photo and shows "Choose options".
    The second photo (.swap-photo) only loads on the first hover (app.js: initPhotoSwap).
    Phones and touch screens never see either: tapping the card opens the product. */
 img.swap-photo {
   opacity: 0;
-  transition: opacity var(--duration-swap) ease, transform var(--duration-slow) var(--ease-standard);
+  transition: opacity var(--duration-swap) ease, transform var(--duration-zoom) var(--ease-reveal);
 }
 .product-card__choose { display: none; }
 @media (hover: hover) and (pointer: fine) {
@@ -966,3 +969,24 @@ img.swap-photo {
 .btn--block { width: 100%; }
 .btn[aria-disabled="true"] { opacity: 0.55; }
 .missing { color: var(--text-secondary); font-style: italic; }
+
+/* ---------- Scroll motion (app.js: initMotion) ----------
+   html.motion is added by app.js only when JavaScript runs and the visitor
+   hasn't asked for less motion, so without it everything is simply there.
+   app.js gives .rv only to things that start below the screen; as each comes
+   into view it gets .rv-in (fade in and rise 24px), then both are removed. */
+.motion .rv { opacity: 0; transform: translate3d(0, 1.5rem, 0); }
+.motion .rv.rv-in {
+  opacity: 1;
+  transform: none;
+  transition: opacity var(--duration-reveal) var(--ease-reveal), transform var(--duration-reveal) var(--ease-reveal);
+  will-change: opacity, transform;
+}
+/* product and category photos fade in once loaded, over the #ECE8E1 box
+   (photos already in the browser's cache show straight away: no .img-fade) */
+.motion img.img-fade:not(.is-loaded) { opacity: 0; }
+.motion img.img-fade.is-loaded { animation: img-in var(--duration-photo) ease-out; }
+@keyframes img-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .motion .rv, .motion img.img-fade:not(.is-loaded) { opacity: 1; transform: none; }
+}

@@ -193,9 +193,12 @@
   --duration-base: 320ms;
   --duration-slow: 700ms;
   --duration-swap: 400ms;      /* product card photo crossfade on hover */
-  --duration-reveal: 900ms;
+  --duration-reveal: 900ms;    /* sections, cards and tiles fading up as they scroll into view */
+  --duration-photo: 600ms;     /* a product or category photo fading in once it has loaded */
+  --duration-zoom: 1200ms;     /* the slow zoom of a photo under the mouse */
+  --duration-hero-fade: 1200ms;/* the crossfade between hero slides */
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
-  --ease-reveal: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-reveal: cubic-bezier(0.22, 1, 0.36, 1);   /* soft ease-out: quick start, long gentle finish */
 
   /* ---------- Layers ---------- */
   --z-base: 1;
@@ -224,5 +227,8 @@
     --duration-slow: 0ms;
     --duration-swap: 0ms;
     --duration-reveal: 0ms;
+    --duration-photo: 0ms;
+    --duration-zoom: 0ms;
+    --duration-hero-fade: 0ms;
   }
 }

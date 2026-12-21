@@ -72,22 +72,36 @@
 @media (max-width: 47.99em) {
   .hero__frame { height: 85vh; height: 85svh; min-height: min(35rem, 100svh); }
 }
+/* The slides lie on top of each other; the one on screen fades in over the
+   last (app.js: .is-active, and .is-leaving while the old one fades out).
+   Swiping on phones is handled by app.js; up-and-down scrolling still works. */
 .hero__track {
-  display: flex;
+  display: grid;
   height: 100%;
-  overflow-x: auto;
-  scroll-snap-type: x mandatory;
-  scrollbar-width: none;
-  overscroll-behavior-x: contain;
+  overflow: hidden;
+  touch-action: pan-y;
+  isolation: isolate;          /* the slides' layers stay under the arrows and dots */
 }
-.hero__track::-webkit-scrollbar { display: none; }
 .hero__slide {
   position: relative;
-  flex: 0 0 100%;
+  grid-area: 1 / 1;
   height: 100%;
-  scroll-snap-align: start;
-  scroll-snap-stop: always;
+  min-width: 0;
 }
+.hero__track.is-fade .hero__slide { opacity: 0; transition: opacity var(--duration-hero-fade) ease-in-out; }
+.hero__track.is-fade .hero__slide.is-leaving { opacity: 0; z-index: 1; }
+.hero__track.is-fade .hero__slide.is-active { opacity: 1; z-index: 2; }
+/* the photo on screen zooms very slowly (1 → 1.06) for as long as the slide shows;
+   it starts again each time a slide comes back, and holds still while fading out */
+.motion .hero__slide.is-active .shape img,
+.motion .hero__slide.is-leaving .shape img { animation: hero-zoom var(--hero-zoom-time, 8200ms) linear both; will-change: transform; }
+.motion .hero__slide.is-leaving .shape img { animation-play-state: paused; }
+@keyframes hero-zoom { from { transform: scale(1); } to { transform: scale(1.06); } }
+/* the headline and Shop now fade up gently, 0.3s after a new slide appears
+   (not the first slide when the page opens: that one is simply there) */
+.motion .hero__slide.is-entering .hero__content > * { animation: hero-up var(--duration-reveal) var(--ease-reveal) 300ms both; }
+.motion .hero__slide.is-entering .hero__content > :nth-child(2) { animation-delay: 390ms; }
+@keyframes hero-up { from { opacity: 0; transform: translate3d(0, 1rem, 0); } to { opacity: 1; transform: none; } }
 /* a slide without a photo yet: a dark warm block, so the white header,
    button and dots stay readable */
 .hero__slide .shape { position: absolute; inset: 0; background: var(--surface-hero); }
@@ -249,7 +263,10 @@
   overflow: hidden;
   background: var(--surface-hero);       /* no photo yet: dark and warm, like the hero */
 }
-.landed-tile__media img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.landed-tile__media img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform var(--duration-zoom) var(--ease-reveal); }
+@media (hover: hover) and (pointer: fine) {
+  .landed-tile:hover .landed-tile__media img { transform: scale(1.03); }
+}
 .landed-tile__media::after { content: ""; position: absolute; inset: 0; background: rgba(20, 20, 20, 0.34); }
 .landed-tile--plain .landed-tile__media::after { background: none; }
 .landed-tile__content {
@@ -339,9 +356,11 @@
 }
 @media (min-width: 48em) { .cat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .cat-tile { position: relative; display: block; color: var(--text-primary); }
-.cat-tile__img { display: block; aspect-ratio: var(--ratio-portrait); }
-.cat-tile__img img { transition: transform var(--duration-slow) var(--ease-standard); }
-.cat-tile:hover .cat-tile__img img { transform: scale(1.03); }
+.cat-tile__img { display: block; aspect-ratio: var(--ratio-portrait); background: var(--color-card); }   /* #ECE8E1 until the photo is in */
+.cat-tile__img img { transition: transform var(--duration-zoom) var(--ease-reveal); }
+@media (hover: hover) and (pointer: fine) {
+  .cat-tile:hover .cat-tile__img img { transform: scale(1.03); }   /* a very slight, slow zoom inside the frame */
+}
 /* the small black square and the name, in the top-left corner */
 .cat-tile__name {
   position: absolute;
@@ -423,23 +442,13 @@
 .story__body { text-shadow: 0 1px 1.5rem var(--color-overlay-photo); }
 
 /* Scrolling into view: the label, heading, text and button fade in and rise,
-   one after another; the photo moves a little slower than the page.
-   app.js adds .motion-ok only for visitors who allow motion, so without it
-   (or without JavaScript) everything is simply there. */
-.motion-ok .story .reveal {
-  opacity: 0;
-  transform: translate3d(0, 1.5rem, 0);
-  transition: opacity var(--duration-reveal) var(--ease-reveal), transform var(--duration-reveal) var(--ease-reveal);
-}
-.motion-ok .story.is-in .reveal { opacity: 1; transform: none; }
-.motion-ok .story.is-in .reveal:nth-child(2) { transition-delay: 120ms; }
-.motion-ok .story.is-in .reveal:nth-child(3) { transition-delay: 240ms; }
-.motion-ok .story.is-in .reveal:nth-child(4) { transition-delay: 360ms; }
-/* taller than the section, so moving it never shows an edge */
-.motion-ok .story__media { inset: -12% 0; will-change: transform; }
-
+   one after another (app.js: initMotion, the same as the rest of the page).
+   On tablets and computers the photo also moves a little slower than the
+   page (app.js: initStoryMotion adds .is-parallax); not on phones, and not
+   for visitors who asked for less motion. The photo is a bit taller than the
+   section while it moves, so it never shows an edge. */
+.story.is-parallax .story__media { inset: -7% 0; }
 @media (prefers-reduced-motion: reduce) {
-  .story .reveal { opacity: 1 !important; transform: none !important; transition: none !important; }
   .story__media { inset: 0 !important; transform: none !important; }
 }
 

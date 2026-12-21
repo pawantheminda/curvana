@@ -761,6 +761,102 @@
   }
   initPhotoSwap();
 
+  /* ---------- scroll motion (home page and shop page) ----------
+     Section headings, product cards, category tiles, the New arrival tile,
+     Our story's text and the contact block fade in and rise 24px the first
+     time they scroll into view (CSS: .rv → .rv-in), a row of them one after
+     another (90ms apart, never more than 0.5s for the last). Only things that
+     start below the screen are hidden, so the page never opens empty. Product
+     and category photos that still have to load fade in once they're in
+     (.img-fade); photos already in the browser's cache just show.
+     No scroll listeners: one IntersectionObserver, and a MutationObserver
+     that prepares cards as the page draws them (before they're painted).
+     Nothing of this happens without JavaScript or with reduced motion. */
+  var MOTION = !reduceMotion && "IntersectionObserver" in window && "MutationObserver" in window;
+  if (MOTION) document.documentElement.classList.add("motion");
+  function initMotion() {
+    var main = $("main");
+    if (!MOTION || !main || !($("#hero") || $(".shop-page"))) return;
+    var REVEAL = ".home-head, .product-card, .landed-tile, .cat-grid > li, .story .reveal, .contact__box";
+    var IMG = ".product-card__media > img:not(.swap-photo), .cat-tile__img img, .landed-tile__media img";
+    var STEP = 90, MAX_WAIT = 500;
+    // the huge top margin counts everything above the screen as seen, so fast
+    // scrolling (or jumping to the end) never leaves anything invisible behind
+    var io = new IntersectionObserver(seen, { rootMargin: "100000px 0px -4% 0px", threshold: 0.05 });
+
+    function show(el, delay) {
+      if (!el.classList.contains("rv") || el.classList.contains("rv-in")) return;
+      if (delay) el.style.transitionDelay = delay + "ms";
+      el.classList.add("rv-in");
+      var timer = setTimeout(done, delay + 1300);
+      function done() {
+        clearTimeout(timer);
+        el.removeEventListener("transitionend", end);
+        el.classList.remove("rv", "rv-in");          // back to its own styles (and no will-change)
+        el.style.transitionDelay = "";
+      }
+      function end(e) { if (e.target === el && e.propertyName === "opacity") done(); }
+      el.addEventListener("transitionend", end);
+    }
+    function seen(entries) {
+      var groups = [];
+      entries.forEach(function (e) {
+        if (!e.isIntersecting) return;
+        io.unobserve(e.target);
+        // a sideways row (Just landed) comes in as one: all its waiting cards, in order
+        var items = e.target.classList.contains("landed__viewport") ? $$(".rv", e.target) : [e.target];
+        items.forEach(function (el) {
+          var g = groups.filter(function (x) { return x.parent === el.parentNode; })[0];
+          if (!g) groups.push(g = { parent: el.parentNode, items: [] });
+          g.items.push(el);
+        });
+      });
+      groups.forEach(function (g) {
+        var pos = g.items.map(function (el) { var r = el.getBoundingClientRect(); return { el: el, top: Math.round(r.top), left: r.left }; });
+        pos.sort(function (a, b) { return a.top - b.top || a.left - b.left; });
+        var step = pos.length > 1 ? Math.min(STEP, MAX_WAIT / (pos.length - 1)) : 0;
+        pos.forEach(function (x, i) { show(x.el, Math.round(i * step)); });
+      });
+    }
+    // hide (and watch) only what starts below the screen; read every position first, then write
+    function prepare(list) {
+      var plan = list.map(function (el) {
+        var row = el.parentNode && el.parentNode.classList && el.parentNode.classList.contains("landed__track") ? el.closest(".landed__viewport") : null;
+        var r = (row || el).getBoundingClientRect();
+        return { el: el, row: row, wait: r.top >= innerHeight && (r.width > 0 || r.height > 0) };
+      });
+      plan.forEach(function (x) {
+        if (!x.wait) return;
+        x.el.classList.add("rv");
+        io.observe(x.row || x.el);
+      });
+    }
+    function prepImg(img) {
+      if (img.complete && img.naturalWidth) return;      // already loaded (or cached): just show it
+      img.classList.add("img-fade");
+      img.addEventListener("load", function () { img.classList.add("is-loaded"); }, { once: true });
+    }
+    function scan(nodes) {
+      var els = [], imgs = [];
+      nodes.forEach(function (n) {
+        if (n.nodeType !== 1) return;
+        if (n.matches(REVEAL)) els.push(n);
+        els.push.apply(els, $$(REVEAL, n));
+        if (n.matches(IMG)) imgs.push(n);
+        imgs.push.apply(imgs, $$(IMG, n));
+      });
+      els = els.filter(function (el) { if (el.__rv) return false; el.__rv = true; return true; });
+      imgs.forEach(function (im) { if (!im.__fade) { im.__fade = true; prepImg(im); } });
+      if (els.length) prepare(els);
+    }
+    scan([main]);
+    new MutationObserver(function (muts) {
+      var added = [];
+      muts.forEach(function (m) { for (var i = 0; i < m.addedNodes.length; i++) added.push(m.addedNodes[i]); });
+      if (added.length) scan(added);
+    }).observe(main, { childList: true, subtree: true });
+  }
+
   /* ================= HOME PAGE ================= */
 
   /* links to the old home page sections still work: index.html#shop-dresses → the shop,
@@ -838,7 +934,8 @@
           : "") +
       "</div>";
     }).join("");
-    if (n < 2) return;
+    // the photo on screen zooms very slowly (CSS: .is-active); one slide just zooms once and stays
+    if (n < 2) { var only = $(".hero__slide", track); if (only) only.classList.add("is-active"); return; }
 
     var auto = !reduceMotion;          // no auto-play for visitors who asked for less motion
     var DELAY = 7000;
@@ -859,21 +956,34 @@
       "</div>");
 
     var slideEls = $$(".hero__slide", track), dots = $$("[data-hero-dot]", sec), pauseBtn = $("[data-hero=pause]", sec);
-    var cur = 0, timer = 0, hover = false, focused = false, paused = false;
+    var cur = -1, timer = 0, hover = false, focused = false, paused = false, leaveTimer = 0;
+    var FADE = reduceMotion ? 0 : 1200;        // the crossfade (CSS: --duration-hero-fade)
+    // the slides lie on top of each other and crossfade (CSS: .hero__track.is-fade)
+    track.classList.add("is-fade");
+    track.style.setProperty("--hero-zoom-time", (DELAY + FADE) + "ms");
 
-    function setCurrent(i) {
+    function setCurrent(i, first) {
+      if (i === cur) return;
+      var old = slideEls[cur];
       cur = i;
+      clearTimeout(leaveTimer);
       slideEls.forEach(function (el, k) {
         // only the slide on screen can be reached with Tab or read out
         if (k === i) { el.removeAttribute("inert"); el.removeAttribute("aria-hidden"); }
         else { el.setAttribute("inert", ""); el.setAttribute("aria-hidden", "true"); }
+        // the old slide fades out under the new one, its photo holding still
+        el.classList.toggle("is-leaving", el === old);
+        el.classList.remove("is-active", "is-entering");
       });
+      var now = slideEls[i];
+      if (!first) void now.offsetWidth;         // so the photo's slow zoom starts again from the beginning (the first slide is simply there)
+      now.classList.add("is-active");
+      if (!first) now.classList.add("is-entering");    // headline and button fade up (not on the first slide when the page opens)
+      if (old) leaveTimer = setTimeout(function () { old.classList.remove("is-leaving"); }, FADE + 50);
       dots.forEach(function (d, k) { if (k === i) d.setAttribute("aria-current", "true"); else d.removeAttribute("aria-current"); });
     }
     function goTo(i, byVisitor) {
-      i = (i + n) % n;
-      track.scrollTo({ left: i * track.clientWidth, behavior: reduceMotion ? "auto" : "smooth" });
-      setCurrent(i);
+      setCurrent((i + n) % n);
       if (byVisitor) restart();
     }
     function restart() {
@@ -906,22 +1016,32 @@
       goTo(cur + (e.key === "ArrowRight" ? 1 : -1), true);
       if (e.target.hasAttribute("data-hero-dot")) dots[cur].focus();
     });
-    // swiping (or scrolling sideways with a trackpad): find the slide it settled on
-    var settle = 0;
-    track.addEventListener("scroll", function () {
-      clearTimeout(settle);
-      settle = setTimeout(function () {
-        var i = Math.round(track.scrollLeft / Math.max(1, track.clientWidth));
-        if (i !== cur && i >= 0 && i < n) { setCurrent(i); restart(); }
-      }, 90);
+    // swiping on a phone (left: next, right: back); up-and-down still scrolls the page (CSS: touch-action)
+    var sx = 0, sy = 0, swiping = false;
+    track.addEventListener("pointerdown", function (e) {
+      if (e.pointerType === "mouse") return;
+      swiping = true; sx = e.clientX; sy = e.clientY;
     }, { passive: true });
-    window.addEventListener("resize", function () { track.scrollLeft = cur * track.clientWidth; });
+    track.addEventListener("pointerup", function (e) {
+      if (!swiping) return;
+      swiping = false;
+      var dx = e.clientX - sx, dy = e.clientY - sy;
+      if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.2) goTo(cur + (dx < 0 ? 1 : -1), true);
+    }, { passive: true });
+    track.addEventListener("pointercancel", function () { swiping = false; }, { passive: true });
+    // a sideways swipe on a trackpad: one slide per gesture
+    var wheelLock = 0;
+    track.addEventListener("wheel", function (e) {
+      if (Math.abs(e.deltaX) < 25 || Math.abs(e.deltaX) < Math.abs(e.deltaY) || Date.now() < wheelLock) return;
+      wheelLock = Date.now() + 900;
+      goTo(cur + (e.deltaX > 0 ? 1 : -1), true);
+    }, { passive: true });
     sec.addEventListener("mouseenter", function () { hover = true; });
     sec.addEventListener("mouseleave", function () { hover = false; });
     sec.addEventListener("focusin", function () { focused = true; });
     sec.addEventListener("focusout", function (e) { if (!sec.contains(e.relatedTarget)) focused = false; });
 
-    setCurrent(0);
+    setCurrent(0, true);
     restart();
     if (pauseBtn && !auto) pauseBtn.hidden = true;
   }
@@ -1001,32 +1121,42 @@
     if (has(st.heading)) $("#story-title").textContent = String(st.heading).replace(/\*/g, "").trim();
     if (has(st.text)) $("#storyText").textContent = st.text;
   }
-  /* As Our story comes into view, its text rises in (CSS, one line after
-     another) and the photo moves a little slower than the page. Only
-     IntersectionObserver and transforms; nothing at all with reduced motion. */
+  /* Our story's photo moves a little slower than the page (a gentle
+     parallax) on tablets and computers. Not on phones, and nothing with
+     reduced motion. The work per scroll is one position read and one
+     transform, once per frame, and only while the section is on screen.
+     (Its text fades in with everything else: initMotion.) */
   function initStoryMotion() {
     var sec = $("[data-story]");
-    if (!sec || reduceMotion || !("IntersectionObserver" in window)) return;
-    document.documentElement.classList.add("motion-ok");
+    if (!sec || !MOTION) return;
     var media = $(".story__media", sec), ticking = false, visible = false;
+    var wide = window.matchMedia("(min-width: 48em)");
     function place() {
       ticking = false;
+      if (!wide.matches) return;
       var r = sec.getBoundingClientRect(), vh = window.innerHeight || 1;
       // -1 as it enters at the bottom → 1 as it leaves at the top
       var t = Math.max(-1, Math.min(1, ((r.top + r.height / 2) - vh / 2) / ((vh + r.height) / 2)));
-      media.style.transform = "translate3d(0," + (t * -10).toFixed(2) + "%,0)";
+      media.style.transform = "translate3d(0," + (t * -5).toFixed(2) + "%,0)";
     }
     function onScroll() { if (!ticking) { ticking = true; requestAnimationFrame(place); } }
+    function listen() {
+      var on = visible && wide.matches;
+      sec.classList.toggle("is-parallax", wide.matches);
+      media.style.willChange = on ? "transform" : "";
+      if (!wide.matches) media.style.transform = "";
+      window[on ? "addEventListener" : "removeEventListener"]("scroll", onScroll, { passive: true });
+      window[on ? "addEventListener" : "removeEventListener"]("resize", onScroll);
+      if (on) place();
+    }
+    if (wide.addEventListener) wide.addEventListener("change", listen);
     new IntersectionObserver(function (entries) {
-      entries.forEach(function (e) {
-        if (e.isIntersecting && e.intersectionRatio >= 0.2) sec.classList.add("is-in");     // the text stays once it's in
-        var now = e.isIntersecting;
-        if (now === visible) return;
-        visible = now;
-        if (visible) { window.addEventListener("scroll", onScroll, { passive: true }); window.addEventListener("resize", onScroll); place(); }
-        else { window.removeEventListener("scroll", onScroll); window.removeEventListener("resize", onScroll); }
-      });
-    }, { threshold: [0, 0.2] }).observe(sec);
+      var now = entries[entries.length - 1].isIntersecting;
+      if (now === visible) return;
+      visible = now;
+      listen();
+    }).observe(sec);
+    listen();
   }
 
   /* ---------- delivery, payment and exchanges (size guide page): from Site settings ---------- */
@@ -1863,6 +1993,7 @@
   /* ---------- start ---------- */
   if (redirectOldHomeLinks()) return;
   initCommon();
+  initMotion();
   initStoryMotion();
   showLoading();
 
