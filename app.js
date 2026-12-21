@@ -1113,7 +1113,7 @@
         // the name is written on the photo, so the photo itself needs no description
         '<span class="cat-tile__img shape shape--' + (i % 3 === 0 ? 2 : 3) + '" aria-hidden="true">' +
           imgTag(c.image, { alt: "", sizes: "(min-width: 48em) 50vw, 100vw" }) + "</span>" +
-        '<span class="cat-tile__name"><span class="square-mark" aria-hidden="true"></span>' + esc(c.name) + "</span>" +
+        '<span class="cat-tile__name"><span class="square-mark" aria-hidden="true"></span><span class="cat-tile__text">' + esc(c.name) + "</span></span>" +
       "</a></li>";
     }).join("");
   }
