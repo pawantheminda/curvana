@@ -3243,6 +3243,9 @@
   function homeDb() { return !!data.settings && Object.prototype.hasOwnProperty.call(data.settings, "hero_slides"); }
   /* true once 08 has been run: the "NEW ARRIVAL" tile can have a photo */
   function tileDb() { return !!data.settings && Object.prototype.hasOwnProperty.call(data.settings, "new_arrival_image"); }
+  /* true once 10 has been run (Our story's sentence can be changed here) */
+  function statementDb() { return !!data.settings && Object.prototype.hasOwnProperty.call(data.settings, "story_statement"); }
+  var STORY_MAX = 300;
   /* every home page photo saved in the settings */
   function homePhotoList(s) {
     if (!s) return [];
@@ -3292,11 +3295,12 @@
         section("h2", "Category photos", "The big photos under “Shop by category”. The home page shows the first four categories that are on the website, in the order set in Categories. A tall photo works best (about 4 × 5), with the piece in the middle; the name is written in the top-left corner.",
           '<ol class="ed-list ed-list--grid" data-home-cats></ol>' +
           '<p class="field__hint">To add, rename, reorder or hide a category, use the <strong>Categories</strong> tab.</p>') +
-        section("h3", "Our story", "The full-width photo with white writing over it, near the end of the home page. A wide photo works best (about 2400 × 1400); a soft dark layer keeps the writing readable.",
+        section("h3", "Our story", "The full-width photo near the end of the home page, with one sentence over it that lights up word by word as visitors scroll. A wide photo works best (about 2400 × 1400); a soft dark layer keeps the writing readable.",
           '<div data-home-photo="story"></div>' +
-          input("hm-sheading", "story_heading", "Heading", String(s.story_heading || "").replace(/\*/g, ""), { max: 120, placeholder: "Designed for every curve.",
-            hint: "Shown in capitals." }) +
-          textarea("hm-stext", "story_text", "Text", s.story_text || "", "Keep it short: two or three sentences read best over a photo. Empty lines start a new paragraph.", 6)) +
+          (statementDb()
+            ? textarea("hm-statement", "story_statement", "Sentence", s.story_statement || "",
+                "Shown in capitals. Put *stars* around key words, for example *curve* or *confident*: they’re shown in italics, a little bigger, with a hand-drawn line under them. One or two read best. Keep it to one or two sentences (up to " + STORY_MAX + " characters).", 4)
+            : '<div class="notice"><p>To change the sentence, first run <strong>supabase/10_our_story_text.sql</strong> in Supabase → SQL Editor (see README → The home page and categories), then reload this page. Until then the home page shows: “Every body has a story. We design for every curve, so you can walk into any room feeling confident, comfortable and completely you.”</p></div>')) +
         '<div class="savebar">' +
           '<p class="savebar__state" data-home-state></p>' +
           '<div class="savebar__actions">' +
@@ -3392,10 +3396,9 @@
         return { image: r.photo.value(), cta: val(r.li, "cta"), link: val(r.li, "link"), headline: val(r.li, "headline") };
       }),
       story_image: ed.story.value(),
-      story_heading: ed.form.story_heading.value.trim(),
-      story_text: ed.form.story_text.value.trim(),
       cats: cats
     };
+    if (ed.form.story_statement) out.story_statement = ed.form.story_statement.value.replace(/\s+/g, " ").trim();
     if (ed.tile) out.new_arrival_image = ed.tile.value();
     return out;
   }
@@ -3491,6 +3494,13 @@
       var why = badLink(sl.link);
       if (why) bad.push([$('[name="link"]', li), why]);
     });
+    if (typeof d.story_statement === "string") {
+      var st = d.story_statement, box = f.story_statement;
+      if (!st.replace(/\*/g, "").trim()) bad.push([box, "Type the sentence shown over the Our story photo."]);
+      else if (st.length > STORY_MAX) bad.push([box, "Make it shorter: up to " + STORY_MAX + " characters (now " + st.length + ")."]);
+      else if ((st.match(/\*/g) || []).length % 2) bad.push([box, "A key word is missing a star: put one * before it and one after it, like *curve*."]);
+      else if (/\*\s*\*/.test(st)) bad.push([box, "There are two stars with no word between them. Remove them, or put a word between, like *curve*."]);
+    }
     if (bad.length) {
       bad.forEach(function (x) { setFieldError(x[0], x[1]); });
       bad[0][0].focus();

@@ -242,7 +242,8 @@
     return {
       whatsapp: r.whatsapp, email: r.email, instagram: r.instagram,
       deliveryCharge: r.delivery_charge, deliveryTime: r.delivery_time, exchangePolicy: r.exchange_policy,
-      story: { heading: r.story_heading, text: r.story_text },
+      /* Our story's sentence, key words between *stars* (10); undefined before 10 is run */
+      storyStatement: r.story_statement,
       storyImage: ownPhoto(r.story_image),
       /* the "NEW ARRIVAL" tile at the start of Just landed (08); none: a dark plain tile */
       newArrivalImage: ownPhoto(r.new_arrival_image),
@@ -1124,46 +1125,119 @@
     else box.setAttribute("aria-hidden", "true");
   }
   function initStory() {
-    var st = SITE.story || {};
-    // older headings marked italic words with *stars*: the design has none
-    if (has(st.heading)) $("#story-title").textContent = String(st.heading).replace(/\*/g, "").trim();
-    if (has(st.text)) $("#storyText").textContent = st.text;
+    // the sentence saved in the dashboard (10); before 10 is run, the one written in index.html stays
+    if (typeof SITE.storyStatement === "string" && has(SITE.storyStatement.replace(/\*/g, "").trim())) renderStatement(SITE.storyStatement);
   }
-  /* Our story's photo moves a little slower than the page (a gentle
-     parallax) on tablets and computers. Not on phones, and nothing with
-     reduced motion. The work per scroll is one position read and one
-     transform, once per frame, and only while the section is on screen.
-     (Its text fades in with everything else: initMotion.) */
+
+  /* Our story's sentence: "Every body has a story. We design for every *curve*, …".
+     Words between *stars* are key words: italic, a little bigger, with a
+     hand-drawn line under them. It's written twice: once as a plain sentence
+     for screen readers (read normally, not word by word), once as separate
+     words for the eye (hidden from screen readers), which light up as you
+     scroll (initStoryMotion). */
+  var STORY_CURVE = '<svg class="story__curve" viewBox="0 0 100 12" preserveAspectRatio="none" aria-hidden="true" focusable="false">' +
+    '<path d="M2 7.5C14 3.5 27 10 41 6.5S67 2.5 80 6.2 93 9.2 98 5.2" pathLength="1"/></svg>';
+  var storyRefresh = null;      // set by initStoryMotion: re-measure after the words change
+  function renderStatement(text) {
+    var p = $("#storyText");
+    if (!p) return;
+    text = String(text || "").replace(/\s+/g, " ").trim();
+    // "*curve*" → a key word; an unpaired * is just dropped
+    var parts = text.split("*"), plain = "", tokens = [];
+    if (parts.length % 2 === 0) parts = [text.replace(/\*/g, "")];
+    parts.forEach(function (part, i) {
+      plain += part;
+      if (!part) return;
+      if (i % 2) { tokens.push({ key: true, html: '<em class="story__key">' + esc(part.trim()) + STORY_CURVE + "</em>" }); return; }
+      part.split(/(\s+)/).forEach(function (w) { if (w) tokens.push(/^\s+$/.test(w) ? { space: true } : { html: esc(w) }); });
+    });
+    // one unit per word, with any punctuation touching it ("*curve*," lights up as one)
+    var words = "", unit = null;
+    function close() { if (unit) words += '<span class="sw"' + (unit.key ? " data-key" : "") + ">" + unit.html + "</span>"; unit = null; }
+    tokens.forEach(function (t) {
+      if (t.space) { close(); words += " "; return; }
+      if (!unit) unit = { html: "", key: false };
+      unit.html += t.html;
+      if (t.key) unit.key = true;
+    });
+    close();
+    p.setAttribute("data-statement", text);
+    p.innerHTML = '<span class="visually-hidden">' + esc(plain.replace(/\s+/g, " ").trim()) + '</span><span class="story__words" aria-hidden="true">' + words + "</span>";
+    if (storyRefresh) storyRefresh();
+  }
+
+  /* One scroll handler for Our story, once per frame and only while the
+     section is on screen:
+     - the words light up one by one (faint white → white) as the sentence
+       moves up the screen, all lit when its middle is 40% from the top;
+       scrolling back fades them again. Only opacity changes. A key word's
+       line draws itself (0.7s, CSS) when the word lights up; the button
+       fades in after the last word.
+     - on tablets and computers the photo moves a little slower than the page
+       (a gentle parallax); not on phones.
+     With reduced motion nothing moves: every word is lit, the lines drawn,
+     the button shown (that's also how it looks without JavaScript). */
+  var STORY_FAINT = 0.22;
   function initStoryMotion() {
     var sec = $("[data-story]");
-    if (!sec || !MOTION) return;
-    var media = $(".story__media", sec), ticking = false, visible = false;
+    if (!sec) return;
+    var p = $("#storyText", sec);
+    if (p && !$(".story__words", p)) renderStatement(p.getAttribute("data-statement") || p.textContent);
+    if (!MOTION) return;
+    var media = $(".story__media", sec), ticking = false, visible = false, units = [], keys = [];
     var wide = window.matchMedia("(min-width: 48em)");
+    sec.classList.add("is-scrub");
+    function collect() {
+      units = p ? $$(".sw", p) : [];
+      keys = units.map(function (u) { return u.hasAttribute("data-key"); });
+      units.forEach(function (u) { u.style.opacity = STORY_FAINT; });
+    }
     function place() {
       ticking = false;
-      if (!wide.matches) return;
-      var r = sec.getBoundingClientRect(), vh = window.innerHeight || 1;
-      // -1 as it enters at the bottom → 1 as it leaves at the top
-      var t = Math.max(-1, Math.min(1, ((r.top + r.height / 2) - vh / 2) / ((vh + r.height) / 2)));
-      media.style.transform = "translate3d(0," + (t * -5).toFixed(2) + "%,0)";
+      var vh = window.innerHeight || 1;
+      if (wide.matches) {
+        var r = sec.getBoundingClientRect();
+        // -1 as it enters at the bottom → 1 as it leaves at the top
+        var t = Math.max(-1, Math.min(1, ((r.top + r.height / 2) - vh / 2) / ((vh + r.height) / 2)));
+        media.style.transform = "translate3d(0," + (t * -5).toFixed(2) + "%,0)";
+      }
+      if (!p || !units.length) return;
+      // 0 when the sentence's middle is near the bottom of the screen (90%), 1 when it's 40% from the top
+      var b = p.getBoundingClientRect(), mid = b.top + b.height / 2;
+      var prog = Math.max(0, Math.min(1, (vh * 0.9 - mid) / (vh * 0.5)));
+      var lit = prog * units.length;
+      for (var i = 0; i < units.length; i++) {
+        var a = Math.max(0, Math.min(1, lit - i));
+        var o = String(Math.round((STORY_FAINT + (1 - STORY_FAINT) * a) * 1000) / 1000);
+        if (units[i].style.opacity !== o) units[i].style.opacity = o;
+        if (keys[i]) units[i].classList.toggle("is-lit", a >= 1);
+      }
+      sec.classList.toggle("is-done", prog >= 1);
     }
     function onScroll() { if (!ticking) { ticking = true; requestAnimationFrame(place); } }
     function listen() {
-      var on = visible && wide.matches;
+      var parallax = visible && wide.matches;
+      var how = visible ? "addEventListener" : "removeEventListener";
       sec.classList.toggle("is-parallax", wide.matches);
-      media.style.willChange = on ? "transform" : "";
+      media.style.willChange = parallax ? "transform" : "";
       if (!wide.matches) media.style.transform = "";
-      window[on ? "addEventListener" : "removeEventListener"]("scroll", onScroll, { passive: true });
-      window[on ? "addEventListener" : "removeEventListener"]("resize", onScroll);
-      if (on) place();
+      window[how]("scroll", onScroll, { passive: true });
+      window[how]("resize", onScroll);
+      if (visible) place();
     }
+    storyRefresh = function () { collect(); place(); };
+    collect();
     if (wide.addEventListener) wide.addEventListener("change", listen);
     new IntersectionObserver(function (entries) {
       var now = entries[entries.length - 1].isIntersecting;
       if (now === visible) return;
       visible = now;
+      if (!visible) place();         // once more as it leaves, so a fast scroll past leaves it right
       listen();
     }).observe(sec);
+    // the sentence's size changes when the fonts arrive
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { place(); });
+    place();
     listen();
   }
 

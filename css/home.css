@@ -410,39 +410,78 @@
   padding: var(--space-8) clamp(1rem, 0.4rem + 2vw, 2rem);   /* its own spacing: the full-width Our story doesn't follow the page edge */
   text-align: center;
 }
-.story__label {
+.story__label {             /* the section heading (an h2), written small */
   display: inline-flex;
   align-items: center;
   gap: var(--space-3);
+  font-family: var(--font-body);
+  line-height: 1.4;
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-medium);
   letter-spacing: var(--letter-spacing-wider);
   text-transform: uppercase;
 }
 .story__label .square-mark { width: 0.5rem; height: 0.5rem; }
-.story__title {
+/* The sentence: Cormorant capitals, 28 → 44px, centred, up to 720px wide.
+   Key words (*marked* in the dashboard): italic, not capitals, 1.2× bigger,
+   with a thin hand-drawn line under them. */
+.story__statement {
+  max-width: 45rem;
   font-family: var(--font-heading);
-  font-size: var(--font-size-h-section);     /* the same size as every home page section heading */
   font-weight: var(--font-weight-heading);
-  line-height: 1.1;
-  letter-spacing: var(--letter-spacing-heading);
+  font-size: clamp(1.75rem, 1.2rem + 2.2vw, 2.75rem);
+  line-height: 1.28;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
+  text-wrap: balance;
+  overflow-wrap: break-word;
 }
-.story__body {
-  max-width: 40rem;
-  font-family: var(--font-heading);            /* the brand story: Cormorant, never under 20px */
-  font-size: clamp(1.25rem, 1.1rem + 0.5vw, 1.5rem);
-  font-weight: var(--font-weight-heading);
-  line-height: 1.55;
-  white-space: pre-line;      /* empty lines typed in the dashboard start a new paragraph */
+.story__key {
+  position: relative;
+  display: inline-block;
+  color: inherit;              /* white, like the rest (the site's <em> is ink-coloured) */
+  font-size: 1.2em;
+  font-style: italic;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  text-transform: none;
+}
+.story__curve {
+  position: absolute;
+  left: -3%;
+  bottom: -0.2em;
+  width: 106%;
+  height: 0.32em;
+  overflow: visible;
+  pointer-events: none;
+}
+.story__curve path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6px;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;          /* drawn: without JavaScript, and for reduced motion */
 }
 .story__label,
-.story__title,
-.story__body { text-shadow: 0 1px 1.5rem var(--color-overlay-photo); }
+.story__statement { text-shadow: 0 1px 1.5rem var(--color-overlay-photo); }
 
-/* Scrolling into view: the label, heading, text and button fade in and rise,
-   one after another (app.js: initMotion, the same as the rest of the page).
-   On tablets and computers the photo also moves a little slower than the
+/* Lighting up as you scroll (app.js: initStoryMotion adds .is-scrub and sets
+   each word's opacity, from 0.22 to 1). A key word's line draws itself when
+   its word is lit (.is-lit), and the button fades in after the last word
+   (.is-done). Only opacity and the line's drawing change. */
+.sw { white-space: nowrap; }    /* a word keeps the punctuation touching it on its line */
+.story.is-scrub .sw { opacity: 0.22; }
+.story.is-scrub .story__key .story__curve path { stroke-dashoffset: 1; transition: stroke-dashoffset 0.7s var(--ease-reveal); }
+.story.is-scrub .is-lit .story__curve path { stroke-dashoffset: 0; }
+.story.is-scrub .story__btn { opacity: 0; transition: opacity 0.6s var(--ease-reveal); }
+.story.is-scrub.is-done .story__btn,
+.story.is-scrub .story__btn:focus-visible { opacity: 1; }
+
+
+/* Scrolling into view: the label fades in and rises (app.js: initMotion, like
+   the rest of the page); the sentence lights up word by word (above). On tablets and computers the photo also moves a little slower than the
    page (app.js: initStoryMotion adds .is-parallax); not on phones, and not
    for visitors who asked for less motion. The photo is a bit taller than the
    section while it moves, so it never shows an edge. */

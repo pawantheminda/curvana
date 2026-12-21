@@ -193,11 +193,13 @@
        little slower than the page (not for visitors who turned off motion). -->
   <section class="story on-dark" id="about" aria-labelledby="story-title" data-story>
     <div class="story__media" data-home-photo="story"></div>
+    <!-- The sentence lights up word by word as you scroll (app.js: initStoryMotion).
+         Its words come from the dashboard (story_statement, supabase/10_our_story_text.sql);
+         this copy is shown until then, and without JavaScript. Key words are *marked* there. -->
     <div class="story__inner">
-      <p class="story__label reveal"><span class="square-mark" aria-hidden="true"></span>Our story</p>
-      <h2 class="story__title reveal" id="story-title">Designed for every curve.</h2>
-      <p class="story__body reveal" id="storyText">Curvana &amp; Co makes smart-casual pieces for sizes L to 4XL, so you can dress for work, weekends and everything between, and feel fully yourself in it.</p>
-      <a class="line-btn reveal" href="shop.html">Shop the collection</a>
+      <h2 class="story__label reveal" id="story-title"><span class="square-mark" aria-hidden="true"></span>Our story</h2>
+      <p class="story__statement" id="storyText" data-statement="Every body has a story. We design for every *curve*, so you can walk into any room feeling *confident*, comfortable and completely you.">Every body has a story. We design for every <span class="sw"><em class="story__key">curve<svg class="story__curve" viewBox="0 0 100 12" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="M2 7.5C14 3.5 27 10 41 6.5S67 2.5 80 6.2 93 9.2 98 5.2" pathLength="1"/></svg></em>,</span> so you can walk into any room feeling <span class="sw"><em class="story__key">confident<svg class="story__curve" viewBox="0 0 100 12" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="M2 7.5C14 3.5 27 10 41 6.5S67 2.5 80 6.2 93 9.2 98 5.2" pathLength="1"/></svg></em>,</span> comfortable and completely you.</p>
+      <a class="line-btn story__btn" href="shop.html">Shop the collection</a>
     </div>
   </section>
 
