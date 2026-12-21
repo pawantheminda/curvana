@@ -577,6 +577,16 @@
         var a = e.target.closest("a[href]");
         if (a && a.hash && a.pathname === location.pathname) { drawer.dataset.leaving = "1"; drawer.close(); }
       });
+      // Tab past the last link goes back to the X (and Shift+Tab from the X to the last link),
+      // so the keyboard never leaves the open menu
+      drawer.addEventListener("keydown", function (e) {
+        if (e.key !== "Tab") return;
+        var stops = $$("a[href], button:not([disabled])", drawer).filter(function (el) { return el.getClientRects().length; });
+        if (!stops.length) return;
+        var first = stops[0], last = stops[stops.length - 1];
+        if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+        else if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      });
     } else if (opener) {
       // a very old browser without <dialog>: the menu button opens the shop
       opener.addEventListener("click", function () { location.href = page("shop.html"); });

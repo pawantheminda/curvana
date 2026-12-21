@@ -107,28 +107,34 @@
     <nav class="drawer__nav" aria-label="Main">
       <ul class="drawer__list">
         <li><a href="./">Home</a></li>
-        <li><a href="shop.html">Shop</a></li>
-      </ul>
-      <div>
-        <p class="drawer__label" id="drawer-cats">Categories</p>
-        <!-- filled in from the categories in the database (js: app.js) -->
-        <ul class="drawer__cats" aria-labelledby="drawer-cats" data-category-links="drawer">
-          <li><a href="shop.html?category=dresses">Dresses</a></li>
-          <li><a href="shop.html?category=tops">Tops</a></li>
-          <li><a href="shop.html?category=co-ord-sets">Co-ord sets</a></li>
-          <li><a href="shop.html?category=pants">Pants</a></li>
-          <li><a href="shop.html?category=skirts">Skirts</a></li>
-        </ul>
-      </div>
-      <ul class="drawer__list drawer__list--small">
+        <li>
+          <a href="shop.html">Shop</a>
+          <div class="drawer__cat-block">
+            <p class="drawer__label" id="drawer-cats">Categories</p>
+            <!-- filled in from the categories in the database (js: app.js) -->
+            <ul class="drawer__cats" aria-labelledby="drawer-cats" data-category-links="drawer">
+              <li><a href="shop.html?category=dresses">Dresses</a></li>
+              <li><a href="shop.html?category=tops">Tops</a></li>
+              <li><a href="shop.html?category=co-ord-sets">Co-ord sets</a></li>
+              <li><a href="shop.html?category=pants">Pants</a></li>
+              <li><a href="shop.html?category=skirts">Skirts</a></li>
+            </ul>
+          </div>
+        </li>
         <li><a href="./#about">About</a></li>
         <li><a href="./#contact">Contact</a></li>
         <li><a href="size-guide.html">Size guide</a></li>
       </ul>
     </nav>
-    <a class="pill-btn pill-btn--ink drawer__cta wa-general" href="https://wa.me/94703699555" target="_blank" rel="noopener">
-      <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-wa"/></svg>Order on WhatsApp
-    </a>
+    <div class="drawer__foot">
+      <a class="drawer__cta wa-general" href="https://wa.me/94703699555" target="_blank" rel="noopener">
+        <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-wa"/></svg>Order on WhatsApp
+      </a>
+      <ul class="drawer__contact">
+        <li><a href="mailto:hello@curvanaco.lk" data-email><span data-email-text>hello@curvanaco.lk</span></a></li>
+        <li><a href="https://www.instagram.com/curvana.co" target="_blank" rel="noopener" data-instagram><span data-instagram-handle>@curvana.co</span></a></li>
+      </ul>
+    </div>
   </div>
 </dialog>
 

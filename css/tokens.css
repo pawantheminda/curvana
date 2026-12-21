@@ -199,6 +199,7 @@
   --duration-photo: 600ms;     /* a product or category photo fading in once it has loaded */
   --duration-zoom: 1200ms;     /* the slow zoom of a photo under the mouse */
   --duration-hero-fade: 1200ms;/* the crossfade between hero slides */
+  --duration-drawer: 350ms;    /* the menu drawer sliding in and out */
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
   --ease-reveal: cubic-bezier(0.22, 1, 0.36, 1);   /* soft ease-out: quick start, long gentle finish */
 
@@ -234,5 +235,6 @@
     --duration-photo: 0ms;
     --duration-zoom: 0ms;
     --duration-hero-fade: 0ms;
+    --duration-drawer: 0ms;
   }
 }

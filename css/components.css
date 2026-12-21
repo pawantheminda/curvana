@@ -346,7 +346,9 @@
 .search-input:focus-visible { outline-offset: 0; }
 .site-search .pill-btn { min-height: 3rem; padding-inline: var(--space-5); }
 
-/* ---------- Menu drawer (a <dialog>: keyboard, Escape and focus handled by the browser) ---------- */
+/* ---------- Menu drawer (a <dialog>: keyboard, Escape and focus handled by the browser) ----------
+   Square and off-white: the logo and X, the main links with thin lines between them,
+   the categories under Shop, then the black WhatsApp button and the email / Instagram lines. */
 .drawer {
   position: fixed;
   inset: 0 auto 0 0;
@@ -359,14 +361,14 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   border: 0;
-  border-radius: 0 var(--radius-xl) var(--radius-xl) 0;
-  background: var(--surface-page);
+  border-radius: 0;
+  background: var(--color-page);                       /* #F7F4EF */
   color: var(--text-primary);
   box-shadow: var(--shadow-drawer);
   transform: translateX(-105%);
-  transition: transform var(--duration-base) var(--ease-standard),
-              overlay var(--duration-base) allow-discrete,
-              display var(--duration-base) allow-discrete;
+  transition: transform var(--duration-drawer) var(--ease-standard),
+              overlay var(--duration-drawer) allow-discrete,
+              display var(--duration-drawer) allow-discrete;
 }
 .drawer[open] { transform: none; }
 @starting-style { .drawer[open] { transform: translateX(-105%); } }
@@ -376,52 +378,112 @@ body:has(.drawer[open]) { overflow: hidden; }
 .drawer__inner {
   display: flex;
   flex-direction: column;
-  gap: var(--space-6);
   min-height: 100%;
-  padding: var(--space-3) var(--space-5) var(--space-7);
+  padding: 0 var(--space-5) var(--space-6);
 }
-.drawer__head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); }
-.drawer__head .logo { justify-content: flex-start; font-size: inherit; }
-.drawer__head .logo__img { max-height: 1.375rem; }
-.drawer__close { margin-right: calc(-1 * var(--space-2)); }
-.drawer__nav { display: grid; gap: var(--space-6); }
-.drawer__list a {
+/* top: the logo image and the X, a thin line under them */
+.drawer__head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: 3rem;
-  padding-block: var(--space-2);
-  border-bottom: var(--border-width-hairline) solid var(--border-subtle);
-  font-size: var(--font-size-lg);
-  letter-spacing: var(--letter-spacing-wide);
-  text-transform: uppercase;
-  transition: color var(--duration-fast) var(--ease-standard);
+  gap: var(--space-4);
+  min-height: var(--header-height, 4rem);
+  border-bottom: var(--border-width-hairline) solid var(--color-line);
 }
-.drawer__list a:hover,
-.drawer__list a[aria-current="page"] { text-decoration: underline; text-underline-offset: 0.25em; }
+.drawer__head .logo { justify-content: flex-start; font-size: inherit; }
+.drawer__head .logo__img { max-height: 1.375rem; }
+/* the X: a square 44px button (the header's icons are round, this one matches the square drawer) */
+.drawer .drawer__close { width: 2.75rem; min-width: 2.75rem; height: 2.75rem; min-height: 2.75rem; margin-right: -0.75rem; border-radius: 0; }
+
+/* main links: Manrope caps, black, thin lines between them; the open page underlined */
+.drawer__nav { padding-top: var(--space-2); }
+.drawer__list > li + li { border-top: var(--border-width-hairline) solid var(--color-line); }
+.drawer__list > li > a {
+  display: flex;
+  align-items: center;
+  min-height: 3.25rem;
+  font-family: var(--font-body);
+  font-size: 0.8125rem;                                 /* 13px */
+  font-weight: var(--font-weight-medium);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-ink);
+}
+.drawer__list > li > a[aria-current="page"],
+.drawer__list > li > a:focus-visible { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.35em; }
+
+/* the categories, under Shop: a small label, then a plain list with the black square */
+.drawer__cat-block { padding: 0 0 var(--space-4); }
 .drawer__label {
-  margin-bottom: var(--space-2);
-  font-size: var(--font-size-2xs);
-  letter-spacing: var(--letter-spacing-wider);
+  margin-bottom: var(--space-1);
+  font-family: var(--font-body);
+  font-size: 0.625rem;                                  /* 10px */
+  font-weight: var(--font-weight-medium);
+  letter-spacing: 0.16em;
+  line-height: 1.4;
   text-transform: uppercase;
   color: var(--text-secondary);
 }
-.drawer__cats { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .drawer__cats a {
   display: inline-flex;
   align-items: center;
-  min-height: 2.75rem;
-  padding: 0 var(--space-4);
-  border: var(--border-width-hairline) solid var(--border-soft);
-  border-radius: var(--radius-pill);
-  background: var(--surface-card);
-  font-size: var(--font-size-sm);
-  transition: background-color var(--duration-fast) var(--ease-standard), color var(--duration-fast) var(--ease-standard);
+  gap: 0.625rem;
+  min-height: 2.25rem;
+  font-family: var(--font-body);
+  font-size: 0.75rem;                                   /* 12px */
+  font-weight: var(--font-weight-medium);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+  transition: color var(--duration-fast) var(--ease-standard);
 }
-.drawer__cats a:hover,
-.drawer__cats a[aria-current="page"] { background: var(--surface-accent); border-color: var(--surface-accent); color: var(--color-on-ink); }
-.drawer__list--small a { font-size: var(--font-size-sm); }
-.drawer__cta { margin-top: auto; width: 100%; }
+.drawer__cats a::before { content: ""; flex: none; width: 0.3125rem; height: 0.3125rem; background: var(--color-ink); }   /* 5px black square */
+.drawer__cats a[aria-current="page"],
+.drawer__cats a:focus-visible { color: var(--color-ink); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.3em; }
+
+/* bottom: the black WhatsApp button, then the email address and Instagram in small muted lines */
+.drawer__foot { margin-top: auto; padding-top: var(--space-6); }
+.drawer .drawer__cta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.625rem;
+  width: 100%;
+  min-height: 3.25rem;
+  padding: 0 var(--space-4);
+  border-radius: 0;
+  background: var(--color-ink);
+  color: var(--color-on-ink);
+  font-family: var(--font-body);
+  font-size: var(--font-size-button);
+  font-weight: var(--font-weight-button);               /* 600 */
+  letter-spacing: var(--letter-spacing-button);
+  text-transform: uppercase;
+  white-space: nowrap;
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+.drawer__cta .icon { width: 1.15rem; height: 1.15rem; }
+.drawer__contact { display: grid; justify-items: center; margin-top: var(--space-4); }
+.drawer__contact a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2rem;
+  font-family: var(--font-body);
+  font-size: 0.75rem;                                   /* 12px */
+  font-weight: var(--font-weight-medium);
+  letter-spacing: 0.06em;
+  text-transform: none;                                 /* the address and handle stay lower case */
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+  transition: color var(--duration-fast) var(--ease-standard);
+}
+.drawer__contact a:focus-visible { color: var(--color-ink); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.25em; }
+@media (hover: hover) and (pointer: fine) {
+  .drawer__list > li > a:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.35em; }
+  .drawer__cats a:hover,
+  .drawer__contact a:hover { color: var(--color-ink); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.3em; }
+  .drawer__cta:hover { background: var(--color-ink-muted); }
+}
 
 /* ---------- Wishlist heart (product cards; js/account.js) ---------- */
 .heart {
