@@ -175,8 +175,10 @@
 .prose p + ul,
 .prose ul + p { margin-top: var(--space-4); }
 .prose ul { display: grid; gap: var(--space-2); }
-.prose li { display: flex; gap: var(--space-3); }
-.prose li::before { content: ""; flex: none; width: var(--space-4); height: var(--border-width-hairline); margin-top: 0.8em; background: var(--color-line); }
+/* a short line before each point; the text wraps normally under it (a flex row
+   here made each bold label, sentence and note its own column, too wide for phones) */
+.prose li { position: relative; padding-left: calc(var(--space-4) + var(--space-3)); overflow-wrap: break-word; }
+.prose li::before { content: ""; position: absolute; left: 0; top: 0.8em; width: var(--space-4); height: var(--border-width-hairline); background: var(--color-line); }
 .prose strong { font-weight: var(--font-weight-regular); color: var(--text-primary); }
 .prose .table-box { margin-block: var(--space-4); }
 .prose .size-table td { white-space: normal; vertical-align: top; }
@@ -222,7 +224,8 @@
 }
 
 /* ---------- Size guide (size-guide.html) ---------- */
-.size-guide { max-width: 52rem; }
+/* the page sits on the page edge like every page; its table and text stay a comfortable width */
+:where(.size-guide) > * { max-width: 52rem; }
 .size-guide .size-table th[scope="row"] { color: var(--text-primary); font-size: var(--font-size-sm); letter-spacing: var(--letter-spacing-normal); text-transform: none; }
 .size-guide__how { margin-top: var(--space-7); }
 .size-guide__title { margin-bottom: var(--space-4); font-size: var(--font-size-xl); }

@@ -407,7 +407,7 @@
   align-items: center;
   gap: var(--space-5);
   max-width: 55rem;
-  padding: var(--space-8) var(--gutter-home);
+  padding: var(--space-8) clamp(1rem, 0.4rem + 2vw, 2rem);   /* its own spacing: the full-width Our story doesn't follow the page edge */
   text-align: center;
 }
 .story__label {
@@ -453,6 +453,8 @@
 
 /* ---------- 5. "One message away" ---------- */
 .contact { padding-bottom: var(--space-home); }
+/* the box lines up with the page edge, like Just landed and the header */
+.home-panel-wrap.contact { max-width: var(--container-home); margin-inline: auto; padding-inline: var(--gutter-home); }
 .contact__box {
   display: flex;
   flex-direction: column;

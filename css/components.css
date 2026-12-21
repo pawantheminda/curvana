@@ -169,17 +169,20 @@
 }
 /* The icons sit near the edges of the screen, not inside the content width:
    the menu icon's drawing is --header-edge from the left edge, the bag's from
-   the right (24px on computers and tablets, 16px on phones). Each icon is
+   the right: the page edge (--gutter-home: 40px on computers, 24px on tablets,
+   16px on phones), the same as the home page and shop content below it.
+   Past 1800px wide the header stops growing, like the content. Each icon is
    drawn in the middle of its round button, so the padding is the edge
    distance minus the button's own space around the drawing (--header-inset).
    The logo column can shrink on small phones; the two icon groups can't. */
-.site-header { --header-edge: 1rem; --header-inset: 0.875rem; }       /* inset: (48px button − 20px icon) / 2 */
-@media (min-width: 48em) { .site-header { --header-edge: 1.5rem; } }
+.site-header { --header-edge: var(--gutter-home); --header-inset: 0.875rem; }       /* inset: (48px button − 20px icon) / 2 */
 .site-header__inner {
   display: grid;
   grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr);
   align-items: center;
   gap: var(--space-3);
+  max-width: var(--container-home);
+  margin-inline: auto;
   min-height: var(--header-height);
   padding-block: 0.875rem;
   padding-left: max(env(safe-area-inset-left), calc(var(--header-edge) - var(--header-inset)));
@@ -970,7 +973,7 @@ html:not(.js) .newsletter__form { display: none; }
   flex-wrap: wrap;
   justify-content: space-between;
   gap: 2.5rem;
-  max-width: var(--container-home);
+  max-width: calc(var(--container-home) - 2 * var(--gutter-home));   /* lines up with the content above */
   margin-inline: auto;
 }
 .site-footer__brand { display: flex; flex: 1 1 17.5rem; flex-direction: column; gap: 0.625rem; }
@@ -990,7 +993,7 @@ html:not(.js) .newsletter__form { display: none; }
 .site-footer ul { display: grid; gap: 0.625rem; }
 .site-footer a:hover { text-decoration: underline; text-underline-offset: 0.2em; }
 .site-footer__base {
-  max-width: var(--container-home);
+  max-width: calc(var(--container-home) - 2 * var(--gutter-home));
   margin: var(--space-7) auto 0;
   padding-top: 1.25rem;
   border-top: var(--border-width-hairline) solid var(--border-subtle);

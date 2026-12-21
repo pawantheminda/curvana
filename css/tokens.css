@@ -115,7 +115,7 @@
 
   /* Home page headings (the approved design, on a 1440 screen) */
   /* every home page section heading (JUST LANDED, SHOP BY CATEGORY, OUR STORY, the contact box) is this one size */
-  --font-size-h-section: clamp(1.625rem, 3vw, 2.5rem);                /* 26 → 40, Cormorant */
+  --font-size-h-section: clamp(1.25rem, 2vw, 1.625rem);               /* 20 → 26, Cormorant */
 
   --line-height-tight: 1.05;
   --line-height-snug: 1.15;
@@ -150,11 +150,13 @@
   --space-home-tight: clamp(2.5rem, 2rem + 1.6vw, 3.5rem);   /* 40 → 56 */
 
   /* ---------- Layout ---------- */
-  --container-max: 85rem;   /* 1360 */
-  --container-home: 85rem;  /* 1360: the home page's content width */
-  --container-text: 38rem;
-  --gutter: clamp(1rem, 0.4rem + 2vw, 2rem);         /* 16 → 32 */
-  --gutter-home: clamp(1rem, 0.4rem + 2vw, 2rem);    /* 16 → 32 */
+  /* Every page shares one page edge and one width: the header's icons, the
+     home page, the shop and every other page (.container) line up on it. */
+  --container-home: 112.5rem;  /* 1800: on wider screens the header and page content stop growing and stay centred */
+  --container-max: var(--container-home);
+  --container-text: 38rem;     /* long text (privacy, size guide notes, page intros) stays this wide, for comfortable reading */
+  --gutter-home: 1rem;      /* the page edge: 16px on phones, 24px on tablets, 40px on computers (below) */
+  --gutter: var(--gutter-home);
   --inset-home: clamp(0.75rem, 0.4rem + 1vw, 1.25rem);  /* 12 → 20: the rounded full-width panels */
   --grid-columns: 12;
   --grid-gap: clamp(1rem, 0.5rem + 1.5vw, 1.5rem);
@@ -219,6 +221,8 @@
   --surface-hero-2: #3A332D;
   --surface-hero-3: #25211E;
 }
+@media (min-width: 48em) { :root { --gutter-home: 1.5rem; } }   /* tablets: 24px */
+@media (min-width: 64em) { :root { --gutter-home: 2.5rem; } }   /* computers: 40px */
 
 @media (prefers-reduced-motion: reduce) {
   :root {
