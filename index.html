@@ -219,62 +219,63 @@
   </section>
 </main>
 
-<!-- ===================== Footer (the same on every page; the Shop links come from the categories) ===================== -->
-<!-- ===================== Newsletter (the same on every page) =====================
-     "Join the Curvana list": app.js sends the address to the database
-     (subscribe_newsletter, supabase/09_newsletter.sql). No emails are sent. -->
-<section class="newsletter" aria-labelledby="newsletter-title">
-  <div class="newsletter__inner">
-    <h2 class="newsletter__title" id="newsletter-title">Join the Curvana list</h2>
-    <p class="newsletter__text">Be the first to hear about new arrivals, restocks and <span class="newsletter__nowrap">member-only</span> offers.</p>
-    <form class="newsletter__form" data-newsletter novalidate>
-      <label class="visually-hidden" for="newsletter-email">Email address</label>
-      <input class="newsletter__input" id="newsletter-email" name="email" type="email" placeholder="E-MAIL" autocomplete="email" autocapitalize="off" spellcheck="false" maxlength="254" required aria-describedby="newsletter-msg">
-      <!-- left empty by people; bots that fill in every box are ignored -->
-      <div class="newsletter__trap" aria-hidden="true"><label for="newsletter-company">Company</label><input id="newsletter-company" name="company" type="text" tabindex="-1" autocomplete="off"></div>
-      <button class="newsletter__btn" type="submit">Subscribe</button>
-    </form>
-    <p class="newsletter__msg" id="newsletter-msg" role="status" aria-live="polite"></p>
-    <noscript><p class="newsletter__msg">Please turn on JavaScript to sign up.</p></noscript>
-    <p class="newsletter__note">No spam. Unsubscribe any time. <a href="privacy.html#newsletter">Privacy policy</a></p>
-  </div>
-</section>
-
+<!-- ===================== Footer (the same on every page) =====================
+     Left: "Join the Curvana list" (app.js sends the address to the database:
+     subscribe_newsletter, supabase/09_newsletter.sql; no emails are sent).
+     Right: Shop / Help / Contact (the Shop links come from the categories).
+     Under a line: the logo and © (the year is filled in by app.js). -->
 <footer class="site-footer">
   <div class="site-footer__inner">
-    <div class="site-footer__brand">
-      <a class="site-footer__logo" href="./"><picture><source srcset="images/curvana-logo.svg" type="image/svg+xml"><img src="images/curvana-logo.png" width="1200" height="135" alt="Curvana &amp; Co" loading="lazy" decoding="async"></picture></a>
-      <p>Smart-casual fashion in sizes L – 4XL, made in Sri Lanka.</p>
-    </div>
-    <nav class="site-footer__col" aria-labelledby="footer-shop">
-      <h2 class="site-footer__label" id="footer-shop">Shop</h2>
-      <ul data-category-links="footer">
-        <li><a href="shop.html?new=1">New in</a></li>
-        <li><a href="shop.html?category=dresses">Dresses</a></li>
-        <li><a href="shop.html?category=tops">Tops</a></li>
-        <li><a href="shop.html?category=co-ord-sets">Co-ord sets</a></li>
-        <li><a href="shop.html?category=pants">Pants</a></li>
-        <li><a href="shop.html?category=skirts">Skirts</a></li>
-      </ul>
-    </nav>
-    <nav class="site-footer__col" aria-labelledby="footer-help">
-      <h2 class="site-footer__label" id="footer-help">Help</h2>
-      <ul>
-        <li><a href="size-guide.html">Size guide</a></li>
-        <li><a href="size-guide.html#delivery">Delivery</a></li>
-        <li><a href="privacy.html">Privacy</a></li>
-      </ul>
-    </nav>
-    <div class="site-footer__col">
-      <h2 class="site-footer__label">Contact</h2>
-      <ul>
-        <li><a class="wa-general" href="https://wa.me/94703699555" target="_blank" rel="noopener">WhatsApp<span class="visually-hidden">: <span class="wa-num">070 369 9555</span></span></a></li>
-        <li><a href="mailto:hello@curvanaco.lk" data-email><span data-email-text>hello@curvanaco.lk</span></a></li>
-        <li><a href="https://www.instagram.com/curvana.co" target="_blank" rel="noopener" data-instagram><span data-instagram-handle>@curvana.co</span></a></li>
-      </ul>
+    <section class="newsletter" aria-labelledby="newsletter-title">
+      <div class="newsletter__inner">
+        <h2 class="newsletter__title" id="newsletter-title">Join the Curvana list</h2>
+        <p class="newsletter__text">Be the first to hear about new arrivals, restocks and <span class="newsletter__nowrap">member-only</span> offers.</p>
+        <form class="newsletter__form" data-newsletter novalidate>
+          <label class="visually-hidden" for="newsletter-email">Email address</label>
+          <input class="newsletter__input" id="newsletter-email" name="email" type="email" placeholder="E-MAIL" autocomplete="email" autocapitalize="off" spellcheck="false" maxlength="254" required aria-describedby="newsletter-msg">
+          <!-- left empty by people; bots that fill in every box are ignored -->
+          <div class="newsletter__trap" aria-hidden="true"><label for="newsletter-company">Company</label><input id="newsletter-company" name="company" type="text" tabindex="-1" autocomplete="off"></div>
+          <button class="newsletter__btn" type="submit">Subscribe</button>
+        </form>
+        <p class="newsletter__msg" id="newsletter-msg" role="status" aria-live="polite"></p>
+        <noscript><p class="newsletter__msg">Please turn on JavaScript to sign up.</p></noscript>
+        <p class="newsletter__note">No spam. Unsubscribe any time. <a href="privacy.html#newsletter">Privacy policy</a></p>
+      </div>
+    </section>
+    <div class="site-footer__links">
+      <nav class="site-footer__col" aria-labelledby="footer-shop">
+        <h2 class="site-footer__label" id="footer-shop">Shop</h2>
+        <ul data-category-links="footer">
+          <li><a href="shop.html?new=1">New in</a></li>
+          <li><a href="shop.html?category=dresses">Dresses</a></li>
+          <li><a href="shop.html?category=tops">Tops</a></li>
+          <li><a href="shop.html?category=co-ord-sets">Co-ord sets</a></li>
+          <li><a href="shop.html?category=pants">Pants</a></li>
+          <li><a href="shop.html?category=skirts">Skirts</a></li>
+        </ul>
+      </nav>
+      <nav class="site-footer__col" aria-labelledby="footer-help">
+        <h2 class="site-footer__label" id="footer-help">Help</h2>
+        <ul>
+          <li><a href="size-guide.html">Size guide</a></li>
+          <li><a href="size-guide.html#delivery">Delivery</a></li>
+          <li><a href="privacy.html">Privacy</a></li>
+        </ul>
+      </nav>
+      <div class="site-footer__col">
+        <h2 class="site-footer__label">Contact</h2>
+        <ul>
+          <li><a class="wa-general" href="https://wa.me/94703699555" target="_blank" rel="noopener">WhatsApp<span class="visually-hidden">: <span class="wa-num">070 369 9555</span></span></a></li>
+          <li><a href="mailto:hello@curvanaco.lk" data-email><span data-email-text>hello@curvanaco.lk</span></a></li>
+          <li><a href="https://www.instagram.com/curvana.co" target="_blank" rel="noopener" data-instagram><span data-instagram-handle>@curvana.co</span></a></li>
+        </ul>
+      </div>
     </div>
   </div>
-  <p class="site-footer__base">&copy; <span data-year>2026</span> Curvana &amp; Co · curvanaco.lk</p>
+  <div class="site-footer__base">
+    <a class="site-footer__logo" href="./"><picture><source srcset="images/curvana-logo.svg" type="image/svg+xml"><img src="images/curvana-logo.png" width="1200" height="135" alt="Curvana &amp; Co, home" loading="lazy" decoding="async"></picture></a>
+    <p class="site-footer__copy">&copy; <span data-year>2026</span> Curvana &amp; Co · Sizes L – 4XL · Made in Sri Lanka</p>
+  </div>
 </footer>
 
 <!-- Data: products, categories and site settings come from Supabase (js/supabase-config.js).
