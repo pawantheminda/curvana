@@ -733,7 +733,7 @@ In `index.html`, `product.html`, `wishlist.html`, `account.html`, `privacy.html`
 | `robots.txt`, `sitemap.xml` | For search engines |
 | `netlify.toml` | Netlify settings, only for the old address `curvanaco.netlify.app`: no build step, and (once switched on) the redirect to curvanaco.lk |
 | `_headers` | Headers (Cloudflare, and Netlify until the move): keep `/admin`, `account.html`, `wishlist.html`, `bag.html`, `checkout.html` and `order.html` out of Google; don't allow `/admin`, `account.html`, `checkout.html` or `order.html` inside other websites' frames; never send the order page's private link on to other websites |
-| `favicon.svg`, `favicon-32.png`, `apple-touch-icon.png` | The black "C&" icon in the browser tab and on phone home screens, made from the logo's own letters |
+| `favicon.svg`, `favicon-32.png`, `apple-touch-icon.png` | The "C&" icon in the browser tab and on phone home screens: black letters (#141414) on a white square, so it shows on dark and light tabs, made from the logo's own letters. The two PNGs are drawn from `favicon.svg` |
 | `og-image.png` | Picture shown when the link is shared on WhatsApp or Instagram |
 
 **Design system.** `css/tokens.css` holds every colour, font size, space and motion value. The other stylesheets only use those tokens. The fonts are Cormorant Garamond (headings) and Manrope (everything else), served from `fonts/` (see **Fonts** above); the dashboard uses Helvetica Neue. There is no wine colour any more: near-black (#141414) on off-white (#F7F4EF). The header, menu drawer and footer are the same on every page: if you change one, change them all.
