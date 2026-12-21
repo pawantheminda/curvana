@@ -2364,18 +2364,36 @@
   }
   function isStockPhoto(ph) { return !!(ph && (ph.stock || /^\/?images\/stock\//.test(String(ph.src || "")))); }
 
-  /* one home page photo: upload / replace / remove, and its description */
+  /* The focus point of a home page photo: the spot that must stay in view
+     when the website cuts the photo to fit a wide screen or a tall phone.
+     Kept in the photo's own data as fx / fy (0–100, from the left and from
+     the top); the website uses them as object-position: fx% fy%. A photo
+     without them uses the middle (50% 50%). The uploaded file never changes. */
+  function focusOf(ph, fallback) {
+    var ok = function (n) { return typeof n === "number" && isFinite(n) && n >= 0 && n <= 100; };
+    if (ph && ok(ph.fx) && ok(ph.fy)) return { x: ph.fx, y: ph.fy };
+    return fallback || { x: 50, y: 50 };
+  }
+  /* the old "Keep in view" choice of a hero slide (top / middle / bottom) as a focus point */
+  function legacyFocus(f) { return { x: 50, y: f === "top" ? 0 : f === "bottom" ? 100 : 50 }; }
+
+  /* one home page photo: upload / replace / remove, its focus point and its description */
   function HomePhoto(o) {
-    // o: { root, key, value, folder, owner, title, hint, maxW, shape: "tall" | "wide" | "portrait" | "square", onChange }
+    // o: { root, key, value, folder, owner, title, hint, maxW, shape: "tall" | "wide" | "portrait" | "square", onChange,
+    //      previews: [{ label, w, h }] (shows the focus point picker), focusFrom: { x, y } (when the photo has none yet) }
     var self = this, v = o.value && typeof o.value === "object" && !isStockPhoto(o.value) ? o.value : {};
     this.o = o;
     this.v = { src: v.src || "", small: v.small || "", w: v.w || null, sw: v.sw || null, alt: v.alt || "" };
+    var f = focusOf(v, o.focusFrom);
+    this.fx = f.x; this.fy = f.y;
     this.busy = 0;
     o.root.classList.add("single-photo");
+    if (o.previews) this.bindFocus();
     o.root.addEventListener("click", function (e) {
       if (!e.target.closest("[data-hp=remove]")) return;
       self.forget();
       self.v.src = ""; self.v.small = ""; self.v.w = null; self.v.sw = null; self.preview = null;
+      self.fx = 50; self.fy = 50;
       self.render("[data-hp-file]");
       toast("Photo removed. Save to make it final, or Undo changes to get it back.");
     });
@@ -2401,14 +2419,88 @@
     if (v.w) out.w = v.w;
     if (v.sw) out.sw = v.sw;
     out.alt = v.alt.trim();
+    // the middle is the default: only a moved focus point is stored
+    if (this.o.previews && (this.fx !== 50 || this.fy !== 50)) { out.fx = this.fx; out.fy = this.fy; }
     return out;
+  };
+  /* the picker: the whole photo with a round marker, and previews of how the website cuts it */
+  HomePhoto.prototype.focusHTML = function (url) {
+    var o = this.o, id = "hp-" + o.key, pos = this.fx + "% " + this.fy + "%";
+    return '<div class="focus-pick">' +
+      '<div class="focus-pick__main">' +
+        '<p class="focus-pick__label" id="' + id + '-fp-label">Focus point</p>' +
+        '<div class="focus-pick__frame" data-fp-frame' + (this.busy ? ' data-busy="' + esc(this.busyText) + '"' : "") + ">" +
+          '<img src="' + esc(url) + '" alt="" decoding="async" draggable="false">' +
+          '<button class="focus-pick__marker" type="button" data-fp-marker style="left:' + this.fx + "%;top:" + this.fy + '%"' +
+            ' aria-labelledby="' + id + '-fp-label ' + id + '-fp-pos" aria-describedby="' + id + '-fp-hint"></button>' +
+        "</div>" +
+        '<p class="field__hint" id="' + id + '-fp-hint">Click or drag on the photo to choose the part that must always show (a face, for example). With the keyboard: the arrow keys move the marker, Shift + arrow moves it further.</p>' +
+        '<p class="focus-pick__pos" id="' + id + '-fp-pos" data-fp-pos aria-live="polite">' + this.posText() + "</p>" +
+      "</div>" +
+      '<div class="focus-pick__previews">' + o.previews.map(function (pv) {
+        return '<figure class="focus-pick__preview">' +
+          '<div class="focus-pick__crop" style="aspect-ratio:' + pv.w + " / " + pv.h + '"><img src="' + esc(url) + '" alt="" decoding="async" draggable="false" data-fp-preview style="object-position:' + pos + '"></div>' +
+          "<figcaption>" + esc(pv.label) + "</figcaption></figure>";
+      }).join("") + "</div>" +
+    "</div>";
+  };
+  HomePhoto.prototype.posText = function () { return Math.round(this.fx) + "% from the left, " + Math.round(this.fy) + "% from the top"; };
+  /* move the marker and the previews (no redraw: dragging stays smooth and keeps the keyboard focus) */
+  HomePhoto.prototype.setFocus = function (x, y) {
+    x = Math.round(Math.max(0, Math.min(100, x))); y = Math.round(Math.max(0, Math.min(100, y)));
+    if (x === this.fx && y === this.fy) return;
+    this.fx = x; this.fy = y;
+    var root = this.o.root, m = $("[data-fp-marker]", root), pos = $("[data-fp-pos]", root);
+    if (m) { m.style.left = x + "%"; m.style.top = y + "%"; }
+    if (pos) pos.textContent = this.posText();
+    $$("[data-fp-preview]", root).forEach(function (im) { im.style.objectPosition = x + "% " + y + "%"; });
+    this.o.onChange && this.o.onChange();
+  };
+  HomePhoto.prototype.bindFocus = function () {
+    var self = this, root = this.o.root, drag = null;
+    function at(e) {
+      var im = $("[data-fp-frame] img", root), r = im.getBoundingClientRect();
+      self.setFocus((e.clientX - r.left) / r.width * 100, (e.clientY - r.top) / r.height * 100);
+    }
+    root.addEventListener("pointerdown", function (e) {
+      var frame = e.target.closest("[data-fp-frame]");
+      if (!frame || self.busy || (e.pointerType === "mouse" && e.button !== 0)) return;
+      e.preventDefault();                               // no text selection or image drag
+      drag = e.pointerId;
+      try { frame.setPointerCapture(e.pointerId); } catch (err) { /* older browsers */ }
+      var m = $("[data-fp-marker]", root);
+      if (m) m.focus({ preventScroll: true });
+      frame.classList.add("is-dragging");
+      at(e);
+    });
+    root.addEventListener("pointermove", function (e) { if (drag === e.pointerId) at(e); });
+    function stop(e) {
+      if (drag !== e.pointerId) return;
+      drag = null;
+      var frame = $("[data-fp-frame]", root);
+      if (frame) frame.classList.remove("is-dragging");
+    }
+    root.addEventListener("pointerup", stop);
+    root.addEventListener("pointercancel", stop);
+    root.addEventListener("keydown", function (e) {
+      if (!e.target.matches("[data-fp-marker]")) return;
+      var step = e.shiftKey ? 10 : 1, dx = 0, dy = 0;
+      if (e.key === "ArrowLeft") dx = -step; else if (e.key === "ArrowRight") dx = step;
+      else if (e.key === "ArrowUp") dy = -step; else if (e.key === "ArrowDown") dy = step;
+      else return;
+      e.preventDefault();
+      self.setFocus(self.fx + dx, self.fy + dy);
+    });
   };
   HomePhoto.prototype.render = function (focusSel) {
     var o = this.o, v = this.v, url = this.preview || photoUrl(v.small || v.src), id = "hp-" + o.key;
+    var picker = !!(o.previews && url);
+    o.root.classList.toggle("single-photo--focus", picker);
     o.root.innerHTML =
+      (picker ? this.focusHTML(url) :
       '<div class="photo-card__img photo-card__img--' + (o.shape || "tall") + '"' + (this.busy ? ' data-busy="' + esc(this.busyText) + '"' : "") + ">" +
         (url ? '<img src="' + esc(url) + '" alt="" loading="lazy" decoding="async">' : '<span class="photo-card__missing">' + esc(o.missing || "No photo yet. The website shows a soft tinted shape.") + '</span>') +
-      "</div>" +
+      "</div>") +
       '<div class="single-photo__body">' +
         (o.title ? '<h3 class="single-photo__title">' + esc(o.title) + "</h3>" : "") +
         (o.hint ? '<p class="field__hint">' + esc(o.hint) + "</p>" : "") +
@@ -2443,6 +2535,7 @@
       made.forEach(function (p) { o.owner.uploads.add(p); });
       this.v.src = big; this.v.small = small;
       this.v.w = two.big.width; this.v.sw = two.small ? two.small.width : null;
+      this.fx = 50; this.fy = 50;                       // a new photo: its focus point starts in the middle
       this.preview = URL.createObjectURL((two.small || two.big).blob);
       toast("Photo uploaded. Remember to save.");
     } catch (err) {
@@ -2703,7 +2796,8 @@
     ed.form = $("[data-cat-form]", catPanel);
     ed.photo = new HomePhoto({
       root: $("[data-cat-photo]", catPanel), key: "cat", value: c && c.image, folder: "site/categories", owner: ed,
-      label: "category photo", maxW: 1600, shape: "portrait", onChange: refreshCategoryState
+      label: "category photo", maxW: 1600, shape: "portrait", onChange: refreshCategoryState,
+      previews: PREVIEW_CAT       // the same focus point as in Site photos & home page (it's one photo)
     });
     ed.snapshot = JSON.stringify(collectCategory());
     refreshCategoryState();
@@ -3160,6 +3254,12 @@
     return out;
   }
 
+  /* the shapes the website cuts each home page photo to (the focus point previews) */
+  var PREVIEW_HERO = [{ label: "Computer (1440 × 900)", w: 1440, h: 900 }, { label: "Phone (390 × 700)", w: 390, h: 700 }];
+  var PREVIEW_STORY = [{ label: "Computer (1440 × 733)", w: 1440, h: 733 }, { label: "Phone (390 × 544)", w: 390, h: 544 }];
+  var PREVIEW_TILE = [{ label: "Computer and phone (3 × 4)", w: 3, h: 4 }];
+  var PREVIEW_CAT = [{ label: "Computer and phone (4 × 5)", w: 4, h: 5 }];
+
   function openHome() {
     if (!homePanel) return;
     if (homeEd) { homeEd.closed = true; discardUploads(homeEd); homeEd = null; }
@@ -3178,7 +3278,7 @@
     homePanel.innerHTML = head +
       '<form class="eform" data-home-form novalidate autocomplete="off">' +
         '<datalist id="home-links">' + linkSuggestions().map(function (l) { return '<option value="' + esc(l[0]) + '">' + esc(l[1]) + "</option>"; }).join("") + "</datalist>" +
-        section("h1", "Hero slides", "The full-screen photos at the top of the home page, edge to edge, with the logo and menu on top of them. They change every 7 seconds (never for visitors who turned animations off). Wide photos work best (about 2400 × 1400), with the model near the middle: phones show a tall slice from the centre. Use “Keep in view” so faces aren’t cut off. Up to " + MAX_SLIDES + " slides.",
+        section("h1", "Hero slides", "The full-screen photos at the top of the home page, edge to edge, with the logo and menu on top of them. They change every 7 seconds (never for visitors who turned animations off). Wide photos work best (about 2400 × 1400). Phones show a tall slice of the photo, so set each photo’s focus point (the part that must always show, such as a face) and check the two previews. Up to " + MAX_SLIDES + " slides.",
           '<ol class="ed-list" data-slides></ol>' +
           '<div><button class="btn btn--outline btn--sm" type="button" data-home-act="add-slide">' + icon("i-plus") + "Add a slide</button></div>") +
         section("h1b", "New arrival tile", "The first tile in “Just landed”, the same size as a product photo, with “NEW ARRIVAL” and a “View all” button written over it (a soft dark layer keeps them readable). A tall photo works best (about 3 × 4), with the piece in the middle. Without a photo the tile is dark and plain.",
@@ -3211,13 +3311,13 @@
       li.innerHTML = '<div data-cat-photo></div>';
       catList.appendChild(li);
       ed.cats.push({ id: c.id, photo: new HomePhoto({ root: $("[data-cat-photo]", li), key: "hc-" + c.id.slice(0, 8), value: c.image, folder: "site/categories", owner: ed,
-        title: c.name, hint: note, maxW: 1600, shape: "portrait", onChange: refreshHomeState }) });
+        title: c.name, hint: note, maxW: 1600, shape: "portrait", onChange: refreshHomeState, previews: PREVIEW_CAT }) });
     });
     ed.story = new HomePhoto({ root: $('[data-home-photo="story"]', homePanel), key: "story", value: s.story_image, folder: "site/story", owner: ed,
-      title: "Our story photo", maxW: 2400, shape: "wide", onChange: refreshHomeState });
+      title: "Our story photo", maxW: 2400, shape: "wide", onChange: refreshHomeState, previews: PREVIEW_STORY });
     if (tileDb()) {
       ed.tile = new HomePhoto({ root: $('[data-home-photo="tile"]', homePanel), key: "tile", value: s.new_arrival_image, folder: "site/new-arrival", owner: ed,
-        title: "New arrival photo", maxW: 1600, shape: "portrait", missing: "No photo yet. The website shows a plain dark tile.", onChange: refreshHomeState });
+        title: "New arrival photo", maxW: 1600, shape: "portrait", missing: "No photo yet. The website shows a plain dark tile.", onChange: refreshHomeState, previews: PREVIEW_TILE });
     }
     renumberHome();
     ed.snapshot = JSON.stringify(collectHome());
@@ -3246,18 +3346,13 @@
       '<div class="grid-2">' +
         input("sl-" + key + "-headline", "headline", "Small headline (optional)", sl.headline || "", { max: 80, placeholder: "e.g. The linen edit",
           hint: "Shown above the button in small white capitals." }) +
-        '<div class="field"><label for="sl-' + key + '-focus">Keep in view</label>' +
-          '<select id="sl-' + key + '-focus" name="focus_point" aria-describedby="sl-' + key + '-focus-hint">' +
-            [["top", "Top of the photo (faces near the top)"], ["center", "Middle of the photo"], ["bottom", "Bottom of the photo"]].map(function (o) {
-              return '<option value="' + o[0] + '"' + ((sl.focus || "center") === o[0] ? " selected" : "") + ">" + o[1] + "</option>";
-            }).join("") +
-          "</select>" +
-          '<p class="field__hint" id="sl-' + key + '-focus-hint">The photo fills the whole screen, so some of it is cut off (more on phones). Choose the part that must always show, e.g. “Top” so faces aren’t cut off.</p></div>' +
       "</div>";
     ol.appendChild(li);
     var row = { key: key, li: li };
     row.photo = new HomePhoto({ root: $("[data-slide-photo]", li), key: "sl-" + key, value: sl.image, folder: "site/hero", owner: ed,
-      label: "slide photo", maxW: 2400, shape: "wide", onChange: refreshHomeState });
+      label: "slide photo", maxW: 2400, shape: "wide", onChange: refreshHomeState,
+      // the old "Keep in view" (top / middle / bottom) is where the marker starts, so nothing changes until it's moved
+      focusFrom: legacyFocus(sl.focus), previews: PREVIEW_HERO });
     ed.slides.push(row);
     if (focus) { renumberHome(); $("#sl-" + key + "-cta").focus(); }
   }
@@ -3289,7 +3384,7 @@
     ed.cats.forEach(function (r) { cats[r.id] = r.photo.value(); });
     var out = {
       hero_slides: ed.slides.map(function (r) {
-        return { image: r.photo.value(), cta: val(r.li, "cta"), link: val(r.li, "link"), headline: val(r.li, "headline"), focus: val(r.li, "focus_point") || "center" };
+        return { image: r.photo.value(), cta: val(r.li, "cta"), link: val(r.li, "link"), headline: val(r.li, "headline") };
       }),
       story_image: ed.story.value(),
       story_heading: ed.form.story_heading.value.trim(),

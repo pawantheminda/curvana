@@ -402,6 +402,58 @@ input[aria-invalid="true"], select[aria-invalid="true"], textarea[aria-invalid="
   .single-photo:has(.photo-card__img--wide) { grid-template-columns: minmax(0, 1fr); }
 }
 
+/* ---------- Focus point picker (Site photos & home page) ----------
+   The whole photo with a round marker; click or drag (mouse, finger or pen)
+   or use the arrow keys. Next to it, the photo cut the way the website cuts it. */
+.single-photo--focus { grid-template-columns: minmax(0, 1fr); }
+.focus-pick { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: var(--space-5); align-items: start; }
+.focus-pick__main { display: grid; gap: var(--space-2); justify-items: start; min-width: 0; }
+.focus-pick__label { font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); }
+.focus-pick__frame {
+  position: relative;
+  max-width: 100%;
+  cursor: crosshair;
+  touch-action: none;                 /* dragging a finger moves the marker, not the page */
+  user-select: none;
+  -webkit-user-select: none;
+  background: var(--surface-photo-2);
+}
+.focus-pick__frame img { display: block; max-width: 100%; max-height: 26rem; width: auto; height: auto; -webkit-user-drag: none; }
+.focus-pick__frame[data-busy]::after {
+  content: attr(data-busy);
+  position: absolute; inset: 0;
+  display: grid; place-items: center;
+  background: var(--color-veil);
+  font-size: var(--font-size-xs); color: var(--text-primary);
+}
+.focus-pick__marker {
+  position: absolute;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin: -0.75rem 0 0 -0.75rem;      /* centred on the point */
+  padding: 0;
+  border: 2px solid var(--color-white);
+  border-radius: 50%;
+  background: rgba(20, 20, 20, 0.35);
+  box-shadow: 0 0 0 1px rgba(20, 20, 20, 0.6), 0 1px 4px rgba(0, 0, 0, 0.4);
+  pointer-events: none;               /* the frame under it takes the clicks and drags */
+}
+.focus-pick__marker::after { content: ""; position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px 0 0 -2px; border-radius: 50%; background: var(--color-white); }
+.focus-pick__marker:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 3px; }
+.focus-pick__frame.is-dragging { cursor: grabbing; }
+.focus-pick__pos { font-size: var(--font-size-xs); color: var(--text-secondary); }
+.focus-pick__previews { display: flex; flex-wrap: wrap; gap: var(--space-4); align-items: flex-end; }
+.focus-pick__preview { display: grid; gap: var(--space-2); margin: 0; }
+.focus-pick__crop { height: 9rem; overflow: hidden; background: var(--surface-photo-2); }
+.focus-pick__crop img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.focus-pick__preview figcaption { font-size: var(--font-size-xs); color: var(--text-secondary); }
+/* in the narrow category cards: the photo, then its preview underneath */
+.ed-list--grid .focus-pick { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 48rem) {
+  .focus-pick { grid-template-columns: minmax(0, 1fr); }
+  .focus-pick__crop { height: 7.5rem; }
+}
+
 /* ---------- Save bar ---------- */
 .savebar {
   position: sticky; bottom: 0; z-index: var(--z-sticky);

@@ -212,8 +212,12 @@
      own photo is uploaded, the page shows a soft tinted shape instead. */
   function ownPhoto(ph) {
     if (!ph || typeof ph !== "object" || !has(ph.src) || ph.stock || /^\/?images\/stock\//.test(String(ph.src))) return null;
-    return photo(ph);
+    var out = photo(ph);
+    // its focus point (dashboard → Site photos & home page): the part that stays in view when it's cut to fit
+    if (isPct(ph.fx) && isPct(ph.fy)) { out.fx = ph.fx; out.fy = ph.fy; }
+    return out;
   }
+  function isPct(n) { return typeof n === "number" && isFinite(n) && n >= 0 && n <= 100; }
   /* a link typed in the dashboard: only web addresses and pages on this site */
   function safeLink(v, fallback) {
     v = String(v == null ? "" : v).trim();
@@ -244,8 +248,10 @@
       newArrivalImage: ownPhoto(r.new_arrival_image),
       /* the hero slides; before 06 is run there are none, and the page shows one plain slide */
       heroSlides: (Array.isArray(r.hero_slides) ? r.hero_slides : []).filter(function (s) { return s && typeof s === "object"; }).map(function (s) {
-        return { image: ownPhoto(s.image), cta: String(s.cta || "").trim(), link: safeLink(s.link, page("shop.html")), headline: String(s.headline || "").trim(),
-          focus: s.focus === "top" || s.focus === "bottom" ? s.focus : "center" };    // which part of the photo stays in view
+        var image = ownPhoto(s.image);
+        // slides saved before the focus point picker: "Keep in view" top / middle / bottom
+        if (image && image.fx == null && (s.focus === "top" || s.focus === "bottom")) { image.fx = 50; image.fy = s.focus === "top" ? 0 : 100; }
+        return { image: image, cta: String(s.cta || "").trim(), link: safeLink(s.link, page("shop.html")), headline: String(s.headline || "").trim() };
       }).filter(function (s) { return has(s.cta) || s.image; }),
       /* "or 3 × LKR … with Koko" on the product cards: Site settings → Koko instalments (06) */
       koko: r.koko_enabled === true,
@@ -732,6 +738,8 @@
     return '<img src="' + esc(ph.src) + '"' +
       (both ? ' srcset="' + esc(ph.small) + " " + (ph.sw || 800) + "w, " + esc(ph.src) + " " + (ph.w || 1600) + 'w" sizes="' + esc(o.sizes || "100vw") + '"' : "") +
       ' alt="' + esc(o.alt != null ? o.alt : ph.alt || "") + '"' +
+      // the focus point set in the dashboard: that part of the photo stays in view however it's cut
+      (isPct(ph.fx) && isPct(ph.fy) ? ' style="object-position:' + ph.fx + "% " + ph.fy + '%"' : "") +
       (o.eager ? ' fetchpriority="high"' : ' loading="lazy"') + ' decoding="async" onerror="this.remove()">';
   }
   function newestFirst(a, b) {
@@ -919,11 +927,11 @@
   function initHero() {
     var sec = $("#hero"), track = $("#heroTrack"), frame = $(".hero__frame", sec);
     var slides = SITE.heroSlides && SITE.heroSlides.length ? SITE.heroSlides
-      : [{ image: null, cta: "Shop now", link: page("shop.html"), headline: "", focus: "center" }];
+      : [{ image: null, cta: "Shop now", link: page("shop.html"), headline: "" }];
     var n = slides.length;
     track.innerHTML = slides.map(function (s, i) {
       var alt = s.image ? s.image.alt : "";
-      return '<div class="hero__slide' + (s.focus === "top" || s.focus === "bottom" ? " hero__slide--" + s.focus : "") + '" id="hero-slide-' + i + '" role="group" aria-roledescription="slide" aria-label="' + (i + 1) + " of " + n + '">' +
+      return '<div class="hero__slide" id="hero-slide-' + i + '" role="group" aria-roledescription="slide" aria-label="' + (i + 1) + " of " + n + '">' +
         '<div class="shape"' + (has(alt) ? "" : ' aria-hidden="true"') + ">" +
           imgTag(s.image, { eager: i === 0, sizes: "100vw" }) + "</div>" +
         (has(s.cta) || has(s.headline)

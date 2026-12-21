@@ -107,10 +107,9 @@
 .hero__slide .shape { position: absolute; inset: 0; background: var(--surface-hero); }
 .hero__slide:nth-child(3n + 2) .shape { background: var(--surface-hero-2); }
 .hero__slide:nth-child(3n + 3) .shape { background: var(--surface-hero-3); }
-/* the focus point (dashboard → Site photos & home page → each slide) */
+/* the middle of the photo stays in view, unless a focus point is set
+   (dashboard → Site photos & home page): app.js then writes it on the photo */
 .hero__slide .shape img { object-fit: cover; object-position: 50% 50%; }
-.hero__slide--top .shape img { object-position: 50% 0%; }
-.hero__slide--bottom .shape img { object-position: 50% 100%; }
 /* a soft dark band at the bottom, under the button and dots */
 .hero__slide::after {
   content: "";
