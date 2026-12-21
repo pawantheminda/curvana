@@ -551,6 +551,47 @@ body:has(.drawer[open]) { overflow: hidden; }
   transition: transform var(--duration-slow) var(--ease-standard);
 }
 .product-card:hover .product-card__media img { transform: scale(1.03); }
+
+/* With a mouse: pointing at a card fades in its second photo and shows "Choose options".
+   The second photo (.swap-photo) only loads on the first hover (app.js: initPhotoSwap).
+   Phones and touch screens never see either: tapping the card opens the product. */
+img.swap-photo {
+  opacity: 0;
+  transition: opacity var(--duration-swap) ease, transform var(--duration-slow) var(--ease-standard);
+}
+.product-card__choose { display: none; }
+@media (hover: hover) and (pointer: fine) {
+  [data-swap]:hover img.swap-photo.is-ready { opacity: 1; }
+  .product-card__choose {
+    position: absolute;
+    left: var(--space-3);
+    right: var(--space-3);
+    bottom: var(--space-3);
+    z-index: var(--z-overlap);             /* above the link that covers the whole card */
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 2.75rem;
+    padding-inline: var(--space-3);
+    background: var(--color-white);
+    color: var(--color-ink);
+    font-size: var(--font-size-2xs);
+    font-weight: var(--font-weight-button);
+    letter-spacing: var(--letter-spacing-wide);
+    text-transform: uppercase;
+    white-space: nowrap;
+    opacity: 0;
+    transform: translateY(0.5rem);
+    pointer-events: none;
+    transition: opacity var(--duration-base) var(--ease-standard),
+                transform var(--duration-base) var(--ease-standard),
+                background-color var(--duration-fast) var(--ease-standard),
+                color var(--duration-fast) var(--ease-standard);
+  }
+  .product-card:hover .product-card__choose,
+  .product-card:focus-within .product-card__choose { opacity: 1; transform: none; pointer-events: auto; }
+  .product-card__choose:hover { background: var(--color-ink); color: var(--color-white); }
+}
 /* "Sale", "New", "Sold out": small square black labels in the photo's top-left corner */
 .product-card__tags {
   position: absolute;

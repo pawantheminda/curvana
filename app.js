@@ -679,6 +679,14 @@
     if (!has(ph.small) || ph.small === ph.src || !ph.sw) return "";
     return ' srcset="' + esc(ph.small) + " " + ph.sw + "w, " + esc(ph.src) + " " + (ph.w || 1600) + 'w" sizes="' + esc(sizes || CARD_SIZES) + '"';
   }
+  /* The second photo of a card (or wishlist row), shown when a mouse points at
+     it. It has no src until then (data-src), so it costs nothing on phones or
+     until someone actually hovers: see initPhotoSwap. */
+  function swapImg(ph2, sizes) {
+    if (!ph2 || !has(ph2.src)) return "";
+    var set = cardSrcset(ph2, sizes).replace(" srcset=", " data-srcset=").replace(" sizes=", " data-sizes=");
+    return '<img class="swap-photo" data-src="' + esc(ph2.src) + '"' + set + ' alt="" decoding="async" aria-hidden="true">';
+  }
   function cardHTML(p, o) {
     o = o && typeof o === "object" && !Array.isArray(o) ? o : {};     // also used as list.map(cardHTML)
     var out = !inStock(p).length, isNew = p.isNew && !out, sale = !!p.wasPrice && !out;
@@ -691,9 +699,13 @@
           cs.slice(0, SHOWN).map(swatchSq).join("") +
           (cs.length > SHOWN ? '<span class="product-card__more" aria-hidden="true">+' + (cs.length - SHOWN) + "</span>" : "") + "</p>"
       : "";
-    return '<li class="product-card">' +
+    var ph2 = ph && has(ph.src) ? (p.photos || [])[1] : null;
+    return '<li class="product-card"' + (ph2 && has(ph2.src) ? " data-swap" : "") + ">" +
       '<div class="product-card__media">' +
         (ph && has(ph.src) ? '<img src="' + esc(ph.src) + '"' + cardSrcset(ph, o.sizes) + ' alt="" loading="lazy" decoding="async" onerror="this.remove()">' : "") +
+        swapImg(ph2, o.sizes) +
+        // opens the quick view (colour, size, Add to bag) on the same page: shown when a mouse points at the card or the keyboard reaches it
+        '<button class="product-card__choose" type="button" data-quick="' + esc(p.id) + '">Choose options<span class="visually-hidden">: ' + esc(p.name) + "</span></button>" +
         (sale || isNew || out ? '<span class="product-card__tags" aria-hidden="true">' +
           (sale ? '<span class="product-card__tag product-card__tag--sale">Sale</span>' : "") +
           (isNew ? '<span class="product-card__tag">New</span>' : "") +
@@ -726,6 +738,28 @@
     var t = String(b.createdAt).localeCompare(String(a.createdAt));     // the database's dates sort as text
     return t || (a.position === b.position ? 0 : a.position < b.position ? -1 : 1);
   }
+
+  /* ---------- product cards: the second photo on hover (mouse only) ----------
+     The first time a mouse points at a card (or the card's link gets keyboard
+     focus), its second photo starts loading; once loaded it fades in over the
+     first while the mouse is there (CSS: .swap-photo.is-ready). Phones and
+     touch screens never load it. */
+  function initPhotoSwap() {
+    var mouse = window.matchMedia && matchMedia("(hover: hover) and (pointer: fine)");
+    function load(box) {
+      var img = box && box.querySelector(".swap-photo:not([src])");
+      if (!img || !mouse || !mouse.matches) return;
+      img.onload = function () { img.classList.add("is-ready"); };
+      img.onerror = function () { img.remove(); };
+      if (img.dataset.srcset) { img.sizes = img.dataset.sizes || ""; img.srcset = img.dataset.srcset; }
+      img.src = img.dataset.src;
+    }
+    document.addEventListener("pointerover", function (e) {
+      if (e.pointerType === "mouse") load(e.target.closest && e.target.closest("[data-swap]"));
+    }, { passive: true });
+    document.addEventListener("focusin", function (e) { load(e.target.closest && e.target.closest("[data-swap]")); });
+  }
+  initPhotoSwap();
 
   /* ================= HOME PAGE ================= */
 
@@ -1140,7 +1174,320 @@
     }).join("");
   }
 
-  /* ================= PRODUCT PAGE ================= */
+  /* ================= BUYING A PIECE: photos, colour, size, quantity, Add to bag =================
+     One set of rules for the product page and the quick view, so the bag,
+     the stock limits and the messages are the same in both. buyer() makes
+     the HTML pieces; bind(box) wires them up inside that box. The quick view
+     uses the id prefix "qv-", so its ids never clash with the product page's. */
+  var MAX_QTY = 10;
+  var fineMouse = window.matchMedia ? matchMedia("(hover: hover) and (pointer: fine)") : { matches: false };
+  var cursorHiders = [];     // every open gallery's "hide the round cursor"
+  function hideCursors() { cursorHiders.forEach(function (f) { f(); }); }
+  window.addEventListener("scroll", hideCursors, { passive: true });
+  window.addEventListener("blur", hideCursors);
+  document.addEventListener("visibilitychange", hideCursors);
+
+  function buyer(p, o) {
+    o = o || {};
+    var idp = o.idp || "";                       // id prefix
+    var box = null;                              // the element bind() wired up
+    var idx = PRODUCTS.indexOf(p);
+    var multi = p.colours.length > 1;
+    var cur = colourOf(p, o.colour) || p.colours[0];
+    var stock = colourSizes(cur);                 // sizes in stock in this colour
+    var anyStock = inStock(p).length > 0;          // in stock in any colour
+    var selected = stock.length === 1 ? stock[0] : "";
+    var qty = 1;
+    var canBuy = anyStock && !!CART && has(p.uuid);   // the bag needs js/cart.js; without it, WhatsApp only
+    var hideCursor = function () {};
+    var cursorHider = function () { hideCursor(); };
+    cursorHiders.push(cursorHider);
+
+    function el(id) { return box && box.querySelector("#" + idp + id); }
+    function titleText() { return p.name + (has(cur.name) ? " in " + cur.name : ""); }
+    function pageLink() { return new URL(productUrl(p, cur.id), location.href).href; }
+
+    /* gallery: the photos of the chosen colour */
+    function galleryHTML() {
+      var photos = cur.photos.length ? cur.photos : [{ src: "", alt: "" }];
+      var slides = photos.map(function (ph, i) {
+        return photoBox(ph, "Photo " + (i + 1) + " coming soon", { bg: tone(idx + i), eager: i === 0 && !idp });
+      }).join("");
+      var thumbs = photos.length > 1 ? '<div class="thumbs" role="group" aria-label="Choose photo">' + photos.map(function (ph, i) {
+        return '<button type="button" class="thumb" data-i="' + i + '" aria-label="Show photo ' + (i + 1) + '"' + (i === 0 ? ' aria-current="true"' : "") + ">" +
+          photoBox({ src: ph.small || ph.src, alt: "" }, "", { bg: tone(idx + i) }) + "</button>";
+      }).join("") + "</div>" : "";
+      var many = photos.length > 1;
+      return '<div class="gal-stage">' + (many ? '<div class="count" aria-hidden="true"><span id="' + idp + 'cur">1</span> / ' + photos.length + "</div>" : "") +
+        '<div class="track" id="' + idp + 'track" tabindex="0" role="region" aria-label="' + esc(titleText()) + (many ? ", " + photos.length + " photos. Use the arrow keys or swipe to see more" : ", photo") + '">' + slides + "</div>" +
+        (many
+          // previous / next: for keyboards and screen readers (they appear when focused); a mouse uses the round cursor, phones swipe
+          ? '<button class="gal-btn gal-btn--prev" type="button" data-gal="prev">' + icon("chev-l") + '<span class="visually-hidden">Previous photo</span></button>' +
+            '<button class="gal-btn gal-btn--next" type="button" data-gal="next">' + icon("chev-r") + '<span class="visually-hidden">Next photo</span></button>' +
+            '<span class="gal-cursor" aria-hidden="true">' + icon("arrow-r") + "</span></div>" +
+            '<div class="gal-dots" aria-hidden="true">' + photos.map(function (ph, i) { return '<span class="gal-dot' + (i === 0 ? " is-on" : "") + '"></span>'; }).join("") + "</div>"
+          : "</div>") +
+        thumbs;
+    }
+
+    /* colour: round swatches (radio buttons, so arrow keys and screen readers work), or just the name */
+    function colourHTML() {
+      if (!multi) {
+        return has(cur.name) ? '<p class="pick-label">Colour: <span class="pick-label__value">' + esc(cur.name) + "</span></p>" : "";
+      }
+      return '<fieldset class="swatches">' +
+        '<legend class="pick-label">Colour: <span class="pick-label__value" id="' + idp + 'colourName">' + esc(cur.name) + "</span></legend>" +
+        '<div class="swatch-row">' + p.colours.map(function (c) {
+          var out = !colourSizes(c).length;
+          return '<label class="swatch' + (out ? " is-out" : "") + '" title="' + esc(c.name) + (out ? " (sold out)" : "") + '">' +
+            '<input class="swatch__input" type="radio" name="' + idp + 'colour" value="' + esc(c.id) + '"' + (c === cur ? " checked" : "") + ">" +
+            swatchDot(c, "swatch__dot") +
+            '<span class="visually-hidden">' + esc(c.name) + (out ? ", sold out" : "") + "</span>" +
+          "</label>";
+        }).join("") + "</div>" +
+      "</fieldset>";
+    }
+
+    function sizeBtnsHTML() {
+      return ALL_SIZES.map(function (s) {
+        var ok = stock.indexOf(s) > -1;
+        return '<button type="button" class="size" data-s="' + s + '" aria-pressed="' + (s === selected) + '"' +
+          (ok ? "" : ' disabled aria-label="' + s + ', sold out' + (multi && has(cur.name) ? " in " + esc(cur.name) : "") + '"') + ">" + s + "</button>";
+      }).join("");
+    }
+    function sizeLabel() {
+      return "Size" + (stock.length ? "" : " · Sold out" + (multi && anyStock && has(cur.name) ? " in " + esc(cur.name) : ""));
+    }
+    /* "Size", the size guide link, the size buttons and "Only 2 left" */
+    function sizesHTML() {
+      return '<div class="pick"><span id="' + idp + 'sizeLabel">' + sizeLabel() + '</span><a href="' + page("size-guide.html") + '">Size guide</a></div>' +
+        '<div class="sizes" id="' + idp + 'sizes" role="group" aria-label="Choose your size">' + sizeBtnsHTML() + "</div>" +
+        '<p class="stock-note" id="' + idp + 'stockNote"></p>';
+    }
+    function qtyHTML() {
+      return '<div class="qty qty--pdp" role="group" aria-label="Quantity">' +
+        '<button class="qty__btn" type="button" data-step="-1" aria-label="One fewer">−</button>' +
+        '<span class="qty__n" id="' + idp + 'qtyN" aria-live="polite">1</span>' +
+        '<button class="qty__btn" type="button" data-step="1" aria-label="One more">+</button>' +
+      "</div>";
+    }
+    function hintHTML() { return '<p class="hint" id="' + idp + 'hint" role="status" aria-live="polite"></p>'; }
+
+    /* the most of this colour and size one order can have (a stock count, if there is one) */
+    function maxQty() {
+      var n = selected && typeof cur.stock[selected] === "number" ? cur.stock[selected] : MAX_QTY;
+      return Math.max(1, Math.min(MAX_QTY, n));
+    }
+    function renderQty() {
+      var n = el("qtyN");
+      if (!n) return;
+      qty = Math.max(1, Math.min(maxQty(), qty));
+      n.textContent = String(qty);
+      $('[data-step="-1"]', box).disabled = qty <= 1;
+      $('[data-step="1"]', box).disabled = qty >= maxQty();
+    }
+
+    function message() {
+      var colourBit = has(cur.name) ? " in " + cur.name : "";
+      if (!anyStock || !stock.length) {
+        return "Hi Curvana & Co! Will " + p.name + colourBit + " be back in stock? My size is: \n\n" + pageLink();
+      }
+      return "Hi Curvana & Co! I'd like to order:\n\n" +
+        "Product: " + p.name + "\n" +
+        (has(p.code) ? "Product code: " + p.code + "\n" : "") +
+        (has(cur.name) ? "Colour: " + cur.name + "\n" : "") +
+        "Size: " + selected + "\n" +
+        (qty > 1 ? "Quantity: " + qty + "\n" : "") +
+        "Price: " + (has(p.price) ? priceText(p) + (qty > 1 ? " each" : "") : "please let me know") + "\n\n" +
+        pageLink();
+    }
+    function setHint(html, kind) {
+      var hint = el("hint");
+      if (!hint) return;
+      hint.innerHTML = html || "";
+      hint.className = "hint" + (kind ? " hint--" + kind : "");
+    }
+    /* WhatsApp links: data-order="main" (no bag: the big button), "small" (the link under Add to bag), "bar" (phones' sticky bar) */
+    function updateOrder() {
+      var colourOut = !stock.length;
+      // this colour sold out in every size: no "Add to bag"; asking on WhatsApp becomes the main button
+      var buyRow = $(".buy-row", box);
+      if (buyRow) buyRow.hidden = colourOut;
+      var buyNow = $("[data-buy-now]", box);
+      if (buyNow) buyNow.hidden = colourOut;
+      $$("[data-order]", box).forEach(function (b) {
+        var kind = b.getAttribute("data-order"), small = kind === "small";
+        if (small) {
+          b.classList.toggle("wa-link--main", colourOut);
+          var spot = colourOut ? buyRow : ($(".wish-btn", box) || el("hint"));      // first under the sizes when it's the main button
+          if (spot && spot.nextElementSibling !== b && !(colourOut && b.previousElementSibling === buyRow)) spot.parentNode.insertBefore(b, spot.nextElementSibling);
+        }
+        $("span", b).textContent = !anyStock ? "Ask about restock"
+          : colourOut ? (small ? "Ask about " + (has(cur.name) ? cur.name : "this colour") + " on WhatsApp" : "Ask about restock")
+          : small ? (selected ? "Or order size " + selected + " on WhatsApp" : "Or order on WhatsApp")
+          : kind === "bar" ? (selected ? "Order size " + selected : "Order on WhatsApp")
+          : selected ? "Order size " + selected + " on WhatsApp" : "Order on WhatsApp";
+        b.href = waLink(message());
+      });
+      var left = selected && typeof cur.stock[selected] === "number" ? cur.stock[selected] : null;
+      var note = el("stockNote");
+      if (note) note.textContent = left !== null && left > 0 && left <= 3
+        ? "Only " + left + " left in size " + selected + (multi && has(cur.name) ? " in " + cur.name : "") + "." : "";
+      renderQty();
+      if (o.onUpdate) o.onUpdate(api);
+    }
+    function needSize() {
+      var sizesBox = el("sizes"), target = sizesBox;
+      var scroll = { behavior: reduceMotion ? "auto" : "smooth", block: "center" };
+      if (!stock.length) {
+        setHint("Sorry, " + (has(cur.name) ? esc(cur.name) : "this colour") + " is sold out. Please choose another colour, or ask us about a restock on WhatsApp.", "warn");
+        target = $(".swatches", box) || sizesBox;
+        target.scrollIntoView(scroll);
+        var other = $(".swatch:not(.is-out) .swatch__input", box);
+        if (other) other.focus({ preventScroll: true });
+        return;
+      }
+      setHint("Please choose your size first.", "warn");
+      target.scrollIntoView(scroll);
+      target.classList.remove("nudge"); void target.offsetWidth; target.classList.add("nudge");
+      var first = $(".size:not(:disabled)", sizesBox);
+      if (first) first.focus({ preventScroll: true });
+    }
+    /* Add to bag; returns true when the piece is in the bag (just added, or already there) */
+    function add(toast) {
+      if (!stock.length || !selected) { needSize(); return false; }
+      var what = "size " + esc(selected) + (multi && has(cur.name) ? " in " + esc(cur.name) : "");
+      var r = CART.add(p.uuid, cur.id, selected, qty);
+      var bag = '<a href="' + page("bag.html") + '">View bag</a>';
+      if (r.ok) {
+        setHint("Added " + (r.added > 1 ? r.added + " × " : "") + what + " to your bag" +
+          (r.capped ? " (" + r.qty + " in your bag now, " + (r.max < MAX_QTY ? "all we have" : "the most for one order") + ")" : r.qty > r.added ? " (" + r.qty + " in your bag now)" : "") +
+          " · " + bag, "ok");
+        CART.pulse();
+        if (toast && ACC) ACC.toast("Added to your bag.", null, { href: page("bag.html"), text: "View bag" });
+        return true;
+      }
+      if (r.reason === "max") {
+        setHint("You already have " + r.qty + " of " + what + " in your bag" +
+          (r.max < MAX_QTY ? ", which is all we have" : ", the most for one order") + ". " + bag, "warn");
+        return true;
+      }
+      if (r.reason === "full") setHint("Your bag is full (20 different pieces). Please check out first. " + bag, "warn");
+      else setHint("Sorry, this size isn't available in this colour.", "warn");
+      return false;
+    }
+
+    /* --- colour: new photos, sizes and links --- */
+    function setColour(colourId) {
+      var c = colourOf(p, colourId);
+      if (!c || c === cur) return;
+      cur = c;
+      stock = colourSizes(cur);
+      if (selected && stock.indexOf(selected) < 0) selected = "";
+      if (!selected && stock.length === 1) selected = stock[0];
+      hideCursor();
+      el("gallery").innerHTML = galleryHTML();
+      bindGallery();
+      var nameEl = el("colourName");
+      if (nameEl) nameEl.textContent = cur.name;
+      el("sizeLabel").innerHTML = sizeLabel();
+      el("sizes").innerHTML = sizeBtnsHTML();
+      setHint("");
+      updateOrder();
+      if (o.onColour) o.onColour(api);
+    }
+
+    /* --- gallery (drawn again when the colour changes) ---
+       One photo at a time, sliding sideways (just switching for visitors who
+       turned animations off). Phones swipe and see dots; a mouse gets a round
+       white cursor with an arrow: left half goes back, right half goes on,
+       wrapping round at the ends. Keyboard: arrow keys on the photo, or the
+       previous/next buttons, which appear when focused. Thumbnails as before. */
+    function bindGallery() {
+      var gal = el("gallery"), track = el("track"), n = track.children.length;
+      var thumbBtns = $$(".thumb", gal), dots = $$(".gal-dot", gal), count = el("cur"), cursor = $(".gal-cursor", gal);
+      function at() { return Math.round(track.scrollLeft / Math.max(1, track.clientWidth)); }
+      function go(i) {
+        if (n < 2) return;
+        i = (i % n + n) % n;
+        track.scrollTo({ left: track.clientWidth * i, behavior: reduceMotion ? "auto" : "smooth" });
+      }
+      function mark() {
+        var i = at();
+        if (count) count.textContent = i + 1;
+        thumbBtns.forEach(function (t) { t.setAttribute("aria-current", Number(t.dataset.i) === i); });
+        dots.forEach(function (d, k) { d.classList.toggle("is-on", k === i); });
+      }
+      thumbBtns.forEach(function (t) { t.onclick = function () { go(Number(t.dataset.i)); }; });
+      track.addEventListener("scroll", mark, { passive: true });
+      track.addEventListener("keydown", function (e) {
+        if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+        e.preventDefault();
+        go(at() + (e.key === "ArrowRight" ? 1 : -1));
+      });
+      $$("[data-gal]", gal).forEach(function (b) {
+        b.onclick = function () { go(at() + (b.getAttribute("data-gal") === "next" ? 1 : -1)); };
+      });
+      if (!cursor) { hideCursor = function () {}; return; }
+      // the round cursor: follows a mouse over the photo, never shown for touch or pens
+      var side = 1, mouseIn = false;
+      hideCursor = function () { mouseIn = false; gal.classList.remove("has-cursor"); };
+      track.addEventListener("pointermove", function (e) {
+        if (e.pointerType !== "mouse" || !fineMouse.matches) { hideCursor(); return; }
+        var g = cursor.parentNode.getBoundingClientRect(), t = track.getBoundingClientRect();
+        side = e.clientX < t.left + t.width / 2 ? -1 : 1;
+        cursor.style.transform = "translate(" + (e.clientX - g.left) + "px, " + (e.clientY - g.top) + "px)";
+        cursor.classList.toggle("is-back", side < 0);
+        mouseIn = true;
+        gal.classList.add("has-cursor");
+      });
+      track.addEventListener("pointerleave", hideCursor);
+      track.addEventListener("pointercancel", hideCursor);
+      track.addEventListener("click", function () { if (mouseIn && fineMouse.matches) go(at() + side); });
+    }
+
+    /* wire up everything inside "el": the gallery (id idp+"gallery"), sizes, quantity, buttons */
+    function bind(container) {
+      box = container;
+      el("sizes").addEventListener("click", function (e) {
+        var b = e.target.closest(".size");
+        if (!b || b.disabled) return;
+        selected = selected === b.dataset.s ? "" : b.dataset.s;
+        $$(".size", el("sizes")).forEach(function (x) { x.setAttribute("aria-pressed", x.dataset.s === selected); });
+        setHint("");
+        updateOrder();
+      });
+      box.addEventListener("click", function (e) {
+        var step = e.target.closest("[data-step]");
+        if (step && !step.disabled) { qty += Number(step.getAttribute("data-step")); renderQty(); updateOrder(); return; }
+        var addB = e.target.closest("[data-add]");
+        if (addB) { add(addB.getAttribute("data-add") === "toast"); return; }
+        if (e.target.closest("[data-buy-now]")) { if (add(false)) location.href = page("checkout.html"); return; }
+        var order = e.target.closest("[data-order]");
+        if (order && stock.length && !selected) { e.preventDefault(); needSize(); }
+      });
+      box.addEventListener("change", function (e) {
+        if (e.target.matches && e.target.matches(".swatch__input")) setColour(e.target.value);
+      });
+      updateOrder();
+      bindGallery();
+    }
+    function destroy() {
+      hideCursor();
+      cursorHiders = cursorHiders.filter(function (f) { return f !== cursorHider; });
+    }
+
+    var api = {
+      p: p, idx: idx, multi: multi, anyStock: anyStock, canBuy: canBuy,
+      cur: function () { return cur; },
+      selected: function () { return selected; },
+      titleText: titleText, galleryHTML: galleryHTML, colourHTML: colourHTML, sizesHTML: sizesHTML,
+      qtyHTML: qtyHTML, hintHTML: hintHTML, setHint: setHint, bind: bind, destroy: destroy
+    };
+    return api;
+  }
+
+  /* ================= PRODUCT PAGE (product.html?id=…) ================= */
   function initProduct() {
     var root = $("#product");
     if (!root) return;
@@ -1158,41 +1505,34 @@
       return;
     }
 
-    var idx = PRODUCTS.indexOf(p);
-    var multi = p.colours.length > 1;
     /* the colour shown: from the link (?colour=olive), otherwise the first one */
-    var cur = colourOf(p, q.get("colour")) || p.colours[0];
-    var stock = colourSizes(cur);                 // sizes in stock in this colour
-    var anyStock = inStock(p).length > 0;          // in stock in any colour
-    var selected = stock.length === 1 ? stock[0] : "";
-    var qty = 1;
-    var MAX_QTY = 10;
-    var canBuy = anyStock && !!CART && has(p.uuid);   // the bag needs js/cart.js; without it, WhatsApp only
-
-    function titleText() { return p.name + (has(cur.name) ? " in " + cur.name : ""); }
-    function pageLink() { return new URL(productUrl(p, cur.id), location.href).href; }
+    var b = buyer(p, {
+      colour: q.get("colour"),
+      onUpdate: function (api) {
+        var cur = api.cur(), selected = api.selected();
+        $$("#product tr[data-size]").forEach(function (tr) { tr.classList.toggle("is-selected", tr.dataset.size === selected); });
+        var bb = $("#bbPrice");
+        if (bb) bb.textContent = fmtPrice(p.price) + (p.wasPrice ? " (−" + p.salePct + "%)" : "") + (api.multi && has(cur.name) ? " · " + cur.name : "");
+      },
+      onColour: function (api) {
+        var cur = api.cur();
+        $$('[data-heart="' + p.uuid + '"]', root).forEach(function (h) { h.setAttribute("data-heart-colour", cur.id); });
+        document.title = api.titleText() + " — Curvana & Co";
+        try {
+          var u = new URL(location.href);
+          u.searchParams.set("colour", cur.id);
+          history.replaceState(null, "", u.pathname + u.search + u.hash);
+        } catch (err) { /* the link just doesn't change */ }
+      }
+    });
+    var canBuy = b.canBuy;
 
     /* page title + description for the browser tab and Google */
-    document.title = titleText() + " — Curvana & Co";
+    document.title = b.titleText() + " — Curvana & Co";
     var metaDesc = $('meta[name="description"]');
     if (metaDesc) metaDesc.setAttribute("content", has(p.description)
       ? p.description
-      : titleText() + " by Curvana & Co. Plus-size " + p.category.toLowerCase() + " in sizes L–4XL. Islandwide delivery in Sri Lanka. Order on WhatsApp.");
-
-    /* gallery: the photos of the chosen colour */
-    function galleryHTML() {
-      var photos = cur.photos.length ? cur.photos : [{ src: "", alt: "" }];
-      var slides = photos.map(function (ph, i) {
-        return photoBox(ph, "Photo " + (i + 1) + " coming soon", { bg: tone(idx + i), eager: i === 0 });
-      }).join("");
-      var thumbs = photos.length > 1 ? '<div class="thumbs" role="group" aria-label="Choose photo">' + photos.map(function (ph, i) {
-        return '<button type="button" class="thumb" data-i="' + i + '" aria-label="Show photo ' + (i + 1) + '"' + (i === 0 ? ' aria-current="true"' : "") + ">" +
-          photoBox({ src: ph.small || ph.src, alt: "" }, "", { bg: tone(idx + i) }) + "</button>";
-      }).join("") + "</div>" : "";
-      return (photos.length > 1 ? '<div class="count" aria-hidden="true"><span id="cur">1</span> / ' + photos.length + "</div>" : "") +
-        '<div class="track" id="track" tabindex="0" role="region" aria-label="' + esc(titleText()) + ', photos. Swipe to see more">' + slides + "</div>" +
-        thumbs;
-    }
+      : b.titleText() + " by Curvana & Co. Plus-size " + p.category.toLowerCase() + " in sizes L–4XL. Islandwide delivery in Sri Lanka. Order on WhatsApp.");
 
     /* measurements table */
     var mRows = p.measurements || {};
@@ -1237,63 +1577,27 @@
       return '<details class="acc"' + (open ? " open" : "") + "><summary>" + title + icon("plus") + '</summary><div class="acc-body">' + body + "</div></details>";
     }
 
-    /* colour: round swatches (radio buttons, so arrow keys and screen readers work), or just the name */
-    function colourHTML() {
-      if (!multi) {
-        return has(cur.name) ? '<p class="pick-label">Colour: <span class="pick-label__value">' + esc(cur.name) + "</span></p>" : "";
-      }
-      return '<fieldset class="swatches">' +
-        '<legend class="pick-label">Colour: <span class="pick-label__value" id="colourName">' + esc(cur.name) + "</span></legend>" +
-        '<div class="swatch-row">' + p.colours.map(function (c) {
-          var out = !colourSizes(c).length;
-          return '<label class="swatch' + (out ? " is-out" : "") + '" title="' + esc(c.name) + (out ? " (sold out)" : "") + '">' +
-            '<input class="swatch__input" type="radio" name="colour" value="' + esc(c.id) + '"' + (c === cur ? " checked" : "") + ">" +
-            swatchDot(c, "swatch__dot") +
-            '<span class="visually-hidden">' + esc(c.name) + (out ? ", sold out" : "") + "</span>" +
-          "</label>";
-        }).join("") + "</div>" +
-      "</fieldset>";
-    }
-
-    function sizeBtnsHTML() {
-      return ALL_SIZES.map(function (s) {
-        var ok = stock.indexOf(s) > -1;
-        return '<button type="button" class="size" data-s="' + s + '" aria-pressed="' + (s === selected) + '"' +
-          (ok ? "" : ' disabled aria-label="' + s + ', sold out' + (multi && has(cur.name) ? " in " + esc(cur.name) : "") + '"') + ">" + s + "</button>";
-      }).join("");
-    }
-    function sizeLabel() {
-      return "Size" + (stock.length ? "" : " · Sold out" + (multi && anyStock && has(cur.name) ? " in " + esc(cur.name) : ""));
-    }
-
     root.innerHTML =
       '<div class="container pdp-wrap">' +
         '<nav class="crumbs" aria-label="Breadcrumb"><a href="' + page("shop.html") + '">Shop</a><span aria-hidden="true">/</span>' +
           (has(p.category) ? '<a href="' + esc(categoryUrl(p.category)) + '">' + esc(p.category) + '</a><span aria-hidden="true">/</span>' : "") +
           '<span aria-current="page">' + esc(p.name) + "</span></nav>" +
         '<div class="pdp">' +
-          '<div class="gallery" id="gallery">' + galleryHTML() + "</div>" +
+          '<div class="gallery" id="gallery">' + b.galleryHTML() + "</div>" +
           '<div class="info">' +
             '<p class="eyebrow">' + esc(p.category) + (p.wasPrice ? " · Sale" : "") + (p.isNew ? " · New" : "") + "</p>" +
             '<h1 class="info__title">' + esc(p.name) + "</h1>" +
             priceHTML(p, "info__price") +
-            '<div class="colour-pick">' + colourHTML() + "</div>" +
-            '<div class="pick"><span id="sizeLabel">' + sizeLabel() + '</span><a href="' + page("size-guide.html") + '">Size guide</a></div>' +
-            '<div class="sizes" id="sizes" role="group" aria-label="Choose your size">' + sizeBtnsHTML() + "</div>" +
-            '<p class="stock-note" id="stockNote"></p>' +
+            '<div class="colour-pick">' + b.colourHTML() + "</div>" +
+            b.sizesHTML() +
             (canBuy
-              ? '<div class="buy-row">' +
-                  '<div class="qty qty--pdp" role="group" aria-label="Quantity">' +
-                    '<button class="qty__btn" type="button" data-step="-1" aria-label="One fewer">−</button>' +
-                    '<span class="qty__n" id="qtyN" aria-live="polite">1</span>' +
-                    '<button class="qty__btn" type="button" data-step="1" aria-label="One more">+</button>' +
-                  "</div>" +
-                  '<button class="btn btn--solid btn--lg add-btn" id="addBtn" type="button">' + icon("bag") + "<span>Add to bag</span></button>" +
+              ? '<div class="buy-row">' + b.qtyHTML() +
+                  '<button class="btn btn--solid btn--lg add-btn" id="addBtn" type="button" data-add>' + icon("bag") + "<span>Add to bag</span></button>" +
                 "</div>"
-              : '<a class="btn btn--solid btn--lg order-btn" id="orderBtn" href="#" target="_blank" rel="noopener">' + icon("wa") + "<span></span></a>") +
-            '<p class="hint" id="hint" role="status" aria-live="polite"></p>' +
+              : '<a class="btn btn--solid btn--lg order-btn" id="orderBtn" data-order="main" href="#" target="_blank" rel="noopener">' + icon("wa") + "<span></span></a>") +
+            b.hintHTML() +
             heart(p, "button") +
-            (canBuy ? '<a class="wa-link" id="orderBtn" href="#" target="_blank" rel="noopener">' + icon("wa") + "<span></span></a>" : "") +
+            (canBuy ? '<a class="wa-link" id="orderBtn" data-order="small" href="#" target="_blank" rel="noopener">' + icon("wa") + "<span></span></a>" : "") +
             '<ul class="assure"><li>Cash on delivery or bank transfer</li><li>Islandwide delivery across Sri Lanka</li><li>Questions about fit? Ask us on WhatsApp</li></ul>' +
             (has(p.description) ? '<p class="desc">' + esc(p.description) + "</p>" : '<div class="desc desc--empty"></div>') +
             acc("Size &amp; fit", fitDl + mTable + mNote, true) +
@@ -1311,184 +1615,12 @@
       '<div class="buybar" id="buybar" aria-hidden="true">' +
         '<div class="bb-text"><b>' + esc(p.name) + '</b><span id="bbPrice"></span></div>' +
         (canBuy
-          ? '<button class="btn btn--solid add-btn" id="addBtn2" type="button" tabindex="-1">' + icon("bag") + "<span>Add to bag</span></button>"
-          : '<a class="btn btn--solid order-btn" id="orderBtn2" href="#" target="_blank" rel="noopener" tabindex="-1">' + icon("wa") + "<span></span></a>") +
+          ? '<button class="btn btn--solid add-btn" id="addBtn2" type="button" data-add="toast" tabindex="-1">' + icon("bag") + "<span>Add to bag</span></button>"
+          : '<a class="btn btn--solid order-btn" id="orderBtn2" data-order="bar" href="#" target="_blank" rel="noopener" tabindex="-1">' + icon("wa") + "<span></span></a>") +
       "</div>";
 
-    /* --- order buttons: "Add to bag" (main), "Order on WhatsApp" (small link), restock (sold out) --- */
-    var orderBtns = [$("#orderBtn"), $("#orderBtn2")].filter(Boolean);
-    var addBtns = [$("#addBtn"), $("#addBtn2")].filter(Boolean);
-    var hint = $("#hint"), stockNote = $("#stockNote"), sizesBox = $("#sizes");
-
-    /* the most of this colour and size one order can have (a stock count, if there is one) */
-    function maxQty() {
-      var n = selected && typeof cur.stock[selected] === "number" ? cur.stock[selected] : MAX_QTY;
-      return Math.max(1, Math.min(MAX_QTY, n));
-    }
-    function renderQty() {
-      var n = $("#qtyN");
-      if (!n) return;
-      qty = Math.max(1, Math.min(maxQty(), qty));
-      n.textContent = String(qty);
-      $('[data-step="-1"]', root).disabled = qty <= 1;
-      $('[data-step="1"]', root).disabled = qty >= maxQty();
-    }
-
-    function message() {
-      var colourBit = has(cur.name) ? " in " + cur.name : "";
-      if (!anyStock) {
-        return "Hi Curvana & Co! Will " + p.name + colourBit + " be back in stock? My size is: \n\n" + pageLink();
-      }
-      if (!stock.length) {
-        return "Hi Curvana & Co! Will " + p.name + colourBit + " be back in stock? My size is: \n\n" + pageLink();
-      }
-      return "Hi Curvana & Co! I'd like to order:\n\n" +
-        "Product: " + p.name + "\n" +
-        (has(p.code) ? "Product code: " + p.code + "\n" : "") +
-        (has(cur.name) ? "Colour: " + cur.name + "\n" : "") +
-        "Size: " + selected + "\n" +
-        (qty > 1 ? "Quantity: " + qty + "\n" : "") +
-        "Price: " + (has(p.price) ? priceText(p) + (qty > 1 ? " each" : "") : "please let me know") + "\n\n" +
-        pageLink();
-    }
-    function setHint(html, kind) {
-      hint.innerHTML = html || "";
-      hint.className = "hint" + (kind ? " hint--" + kind : "");
-    }
-    function updateOrder() {
-      var colourOut = !stock.length;
-      // this colour sold out in every size: no "Add to bag"; asking on WhatsApp becomes the main button
-      var buyRow = $(".buy-row", root);
-      if (buyRow) buyRow.hidden = colourOut;
-      orderBtns.forEach(function (b) {
-        var small = b.id === "orderBtn" && canBuy;
-        if (small) {
-          b.classList.toggle("wa-link--main", colourOut);
-          var spot = colourOut ? buyRow : $(".wish-btn", root);      // first under the sizes when it's the main button
-          if (spot && spot.nextElementSibling !== b && !(colourOut && b.previousElementSibling === buyRow)) spot.parentNode.insertBefore(b, spot.nextElementSibling);
-        }
-        $("span", b).textContent = !anyStock ? "Ask about restock"
-          : colourOut ? (small ? "Ask about " + (has(cur.name) ? cur.name : "this colour") + " on WhatsApp" : "Ask about restock")
-          : small ? (selected ? "Or order size " + selected + " on WhatsApp" : "Or order on WhatsApp")
-          : b.id === "orderBtn2" ? (selected ? "Order size " + selected : "Order on WhatsApp")
-          : selected ? "Order size " + selected + " on WhatsApp" : "Order on WhatsApp";
-        b.href = waLink(message());
-      });
-      $$("#product tr[data-size]").forEach(function (tr) { tr.classList.toggle("is-selected", tr.dataset.size === selected); });
-      var left = selected && typeof cur.stock[selected] === "number" ? cur.stock[selected] : null;
-      stockNote.textContent = left !== null && left > 0 && left <= 3
-        ? "Only " + left + " left in size " + selected + (multi && has(cur.name) ? " in " + cur.name : "") + "." : "";
-      var bb = $("#bbPrice");
-      if (bb) bb.textContent = fmtPrice(p.price) + (p.wasPrice ? " (−" + p.salePct + "%)" : "") + (multi && has(cur.name) ? " · " + cur.name : "");
-      renderQty();
-    }
-    function needSize() {
-      var box = sizesBox;
-      if (!stock.length) {
-        setHint("Sorry, " + (has(cur.name) ? esc(cur.name) : "this colour") + " is sold out. Please choose another colour, or ask us about a restock on WhatsApp.", "warn");
-        box = $(".swatches") || sizesBox;
-        box.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "center" });
-        var other = $(".swatch:not(.is-out) .swatch__input", root);
-        if (other) other.focus({ preventScroll: true });
-        return;
-      }
-      setHint("Please choose your size first.", "warn");
-      box.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "center" });
-      box.classList.remove("nudge"); void box.offsetWidth; box.classList.add("nudge");
-      var first = $("#sizes .size:not(:disabled)");
-      if (first) first.focus({ preventScroll: true });
-    }
-    orderBtns.forEach(function (b) {
-      b.addEventListener("click", function (e) {
-        if (stock.length && !selected) { e.preventDefault(); needSize(); }
-      });
-    });
-    addBtns.forEach(function (b) {
-      b.addEventListener("click", function () {
-        if (!stock.length || !selected) { needSize(); return; }
-        var what = "size " + esc(selected) + (multi && has(cur.name) ? " in " + esc(cur.name) : "");
-        var r = CART.add(p.uuid, cur.id, selected, qty);
-        if (r.ok) {
-          setHint("Added " + (r.added > 1 ? r.added + " × " : "") + what + " to your bag" +
-            (r.capped ? " (" + r.qty + " in your bag now, " + (r.max < MAX_QTY ? "all we have" : "the most for one order") + ")" : r.qty > r.added ? " (" + r.qty + " in your bag now)" : "") +
-            ' · <a href="bag.html">View bag</a>', "ok");
-          CART.pulse();
-          if (b.id === "addBtn2" && ACC) ACC.toast("Added to your bag.", null, { href: "bag.html", text: "View bag" });
-        } else if (r.reason === "max") {
-          setHint("You already have " + r.qty + " of " + what + " in your bag" +
-            (r.max < MAX_QTY ? ", which is all we have" : ", the most for one order") + '. <a href="bag.html">View bag</a>', "warn");
-        } else if (r.reason === "full") {
-          setHint('Your bag is full (20 different pieces). Please check out first. <a href="bag.html">View bag</a>', "warn");
-        } else {
-          setHint("Sorry, this size isn't available in this colour.", "warn");
-        }
-      });
-    });
-    sizesBox.addEventListener("click", function (e) {
-      var b = e.target.closest(".size");
-      if (!b || b.disabled) return;
-      selected = selected === b.dataset.s ? "" : b.dataset.s;
-      $$("#sizes .size").forEach(function (x) { x.setAttribute("aria-pressed", x.dataset.s === selected); });
-      setHint("");
-      updateOrder();
-    });
-    root.addEventListener("click", function (e) {
-      var b = e.target.closest("[data-step]");
-      if (!b || b.disabled) return;
-      qty += Number(b.getAttribute("data-step"));
-      renderQty();
-      updateOrder();
-    });
-
-    /* --- colour: new photos, sizes and links --- */
-    function setColour(colourId) {
-      var c = colourOf(p, colourId);
-      if (!c || c === cur) return;
-      cur = c;
-      stock = colourSizes(cur);
-      if (selected && stock.indexOf(selected) < 0) selected = "";
-      if (!selected && stock.length === 1) selected = stock[0];
-      $("#gallery").innerHTML = galleryHTML();
-      bindGallery();
-      var nameEl = $("#colourName");
-      if (nameEl) nameEl.textContent = cur.name;
-      $("#sizeLabel").innerHTML = sizeLabel();
-      sizesBox.innerHTML = sizeBtnsHTML();
-      $$('[data-heart="' + p.uuid + '"]', root).forEach(function (h) { h.setAttribute("data-heart-colour", cur.id); });
-      setHint("");
-      updateOrder();
-      document.title = titleText() + " — Curvana & Co";
-      try {
-        var u = new URL(location.href);
-        u.searchParams.set("colour", cur.id);
-        history.replaceState(null, "", u.pathname + u.search + u.hash);
-      } catch (err) { /* the link just doesn't change */ }
-    }
-    root.addEventListener("change", function (e) {
-      if (e.target.matches && e.target.matches(".swatch__input")) setColour(e.target.value);
-    });
-    $$('[data-heart="' + p.uuid + '"]', root).forEach(function (h) { h.setAttribute("data-heart-colour", cur.id); });
-    updateOrder();
-
-    /* --- gallery: thumbnails + counter (drawn again when the colour changes) --- */
-    function bindGallery() {
-      var track = $("#track");
-      var thumbBtns = $$(".thumb", root);
-      thumbBtns.forEach(function (t) {
-        t.onclick = function () { track.scrollTo({ left: track.clientWidth * Number(t.dataset.i) }); };
-      });
-      var count = $("#cur");
-      track.addEventListener("scroll", function () {
-        var i = Math.round(track.scrollLeft / Math.max(1, track.clientWidth));
-        if (count) count.textContent = i + 1;
-        thumbBtns.forEach(function (t) { t.setAttribute("aria-current", Number(t.dataset.i) === i); });
-      }, { passive: true });
-      track.addEventListener("keydown", function (e) {
-        if (e.key === "ArrowRight") track.scrollBy({ left: track.clientWidth });
-        if (e.key === "ArrowLeft") track.scrollBy({ left: -track.clientWidth });
-      });
-    }
-    bindGallery();
+    $$('[data-heart="' + p.uuid + '"]', root).forEach(function (h) { h.setAttribute("data-heart-colour", b.cur().id); });
+    b.bind(root);
 
     /* --- phones: show a sticky order bar once the main button scrolls away --- */
     var bar = $("#buybar");
@@ -1502,6 +1634,89 @@
       }).observe($("#addBtn") || $("#orderBtn"));
     }
   }
+
+  /* ================= QUICK VIEW (the "Choose options" buttons) =================
+     A popup with the photos and everything needed to buy, on the same page.
+     Any button with data-quick="<product web address>" (and optionally
+     data-quick-colour) opens it: the product cards and the wishlist rows.
+     It's a <dialog>: Esc closes it, focus stays inside while it's open and
+     goes back to the button afterwards; the page behind doesn't scroll. */
+  var quick = null;          // { dlg, body, buyer, opener }
+  function quickDialog() {
+    if (quick) return quick;
+    var dlg = document.createElement("dialog");
+    dlg.className = "qv";
+    dlg.setAttribute("aria-labelledby", "qv-title");
+    dlg.innerHTML = '<button class="qv__close" type="button" data-qv-close>' + icon("close") + '<span class="visually-hidden">Close</span></button>' +
+      '<div class="qv__panel"><div class="qv__body"></div></div>';
+    document.body.appendChild(dlg);
+    quick = { dlg: dlg, body: $(".qv__body", dlg), buyer: null, opener: null };
+    // the dim background is the <dialog> itself: close on a click that started and ended there (not a text selection dragged out)
+    var downOnBackdrop = false;
+    dlg.addEventListener("pointerdown", function (e) { downOnBackdrop = e.target === dlg; });
+    dlg.addEventListener("click", function (e) {
+      if ((e.target === dlg && downOnBackdrop) || e.target.closest("[data-qv-close]")) dlg.close();      // the dim background, or X
+      downOnBackdrop = false;
+    });
+    dlg.addEventListener("close", function () {
+      if (dlg.open) return;
+      document.documentElement.classList.remove("qv-open");
+      if (quick.buyer) quick.buyer.destroy();
+      quick.buyer = null;
+      quick.body.innerHTML = "";
+      var back = quick.opener && document.contains(quick.opener) ? quick.opener : $("main h1, h1");
+      if (back) { if (!back.hasAttribute("tabindex") && !/^(A|BUTTON|INPUT)$/.test(back.tagName)) back.setAttribute("tabindex", "-1"); back.focus({ preventScroll: true }); }
+    });
+    return quick;
+  }
+  function openQuick(p, colourId, opener) {
+    var qv = quickDialog();
+    if (qv.dlg.open) return;
+    var b = buyer(p, {
+      idp: "qv-",
+      colour: colourId,
+      onColour: function (api) { var more = $(".qv__more", qv.body); if (more) more.href = productUrl(p, api.cur().id); }
+    });
+    qv.buyer = b;
+    qv.opener = opener || null;
+    var url = productUrl(p, b.cur().id);
+    qv.body.innerHTML =
+      '<div class="qv__gallery gallery" id="qv-gallery">' + b.galleryHTML() + "</div>" +
+      '<div class="qv__info">' +
+        '<h2 class="qv__title" id="qv-title">' + esc(p.name) + "</h2>" +
+        priceHTML(p, "qv__price") +
+        kokoHTML(p.price) +
+        '<div class="colour-pick">' + b.colourHTML() + "</div>" +
+        b.sizesHTML() +
+        (b.canBuy
+          ? '<div class="buy-row">' + b.qtyHTML() +
+              '<button class="btn btn--outline btn--lg add-btn" type="button" data-add>Add to bag</button>' +
+            "</div>" +
+            '<button class="btn btn--solid btn--lg qv__buy" type="button" data-buy-now>Buy now</button>' +
+            b.hintHTML() +
+            '<a class="wa-link" data-order="small" href="#" target="_blank" rel="noopener">' + icon("wa") + "<span></span></a>"
+          : '<a class="btn btn--solid btn--lg order-btn" data-order="main" href="#" target="_blank" rel="noopener">' + icon("wa") + "<span></span></a>" + b.hintHTML()) +
+        '<a class="qv__more" href="' + url + '">View full details</a>' +
+      "</div>";
+    document.documentElement.classList.add("qv-open");
+    qv.dlg.showModal();
+    $(".qv__panel", qv.dlg).scrollTop = 0;
+    b.bind(qv.body);
+    var title = $("#qv-title", qv.body);
+    title.setAttribute("tabindex", "-1");
+    title.focus({ preventScroll: true });       // the name is read first; Tab goes on to the photos and options
+  }
+  function initQuickView() {
+    document.addEventListener("click", function (e) {
+      var b = e.target.closest && e.target.closest("[data-quick]");
+      if (!b) return;
+      var p = PRODUCTS.filter(function (x) { return x.id === b.getAttribute("data-quick"); })[0];
+      if (!p) return;                       // not loaded: the button's own link (if any) still works
+      e.preventDefault();
+      openQuick(p, b.getAttribute("data-quick-colour"), b);
+    });
+  }
+  initQuickView();
 
   /* ================= WISHLIST PAGE (wishlist.html) ================= */
   function initWishlist() {
@@ -1544,14 +1759,16 @@
       }).join("") + "</ul>";
     }
     function wishPhoto(ph) { return ph && has(ph.small) ? { src: ph.small, alt: ph.alt } : ph; }
+    /* the second photo of the saved colour, if there is one */
+    function wishPhoto2(c) { var a = c.photos[0], b2 = c.photos[1]; return a && has(a.src) && b2 && has(b2.src) ? wishPhoto(b2) : null; }
     function itemHTML(p) {
       var c = savedColour(p), url = productUrl(p, c.id), stock = colourSizes(c), out = !stock.length;
       var others = p.colours.length - 1;
       var range = !stock.length ? "Sold out" + (others && inStock(p).length ? " in this colour" : "")
         : stock.length === ALL_SIZES.length ? "Sizes L – 4XL" : "In stock: " + stock.join(", ");
       return '<li class="wish-item">' +
-        '<a class="wish-item__media" href="' + url + '" tabindex="-1" aria-hidden="true">' +
-          photoBox(wishPhoto(c.photos[0] || p.photos[0]), "No photo", { bg: tone(PRODUCTS.indexOf(p)) }) + "</a>" +
+        '<a class="wish-item__media" href="' + url + '" tabindex="-1" aria-hidden="true"' + (wishPhoto2(c) ? " data-swap" : "") + ">" +
+          photoBox(wishPhoto(c.photos[0] || p.photos[0]), "No photo", { bg: tone(PRODUCTS.indexOf(p)), extra: swapImg(wishPhoto2(c), "9rem") }) + "</a>" +
         '<div class="wish-item__body">' +
           '<h2 class="wish-item__name"><a href="' + url + '">' + esc(p.name) + "</a></h2>" +
           '<p class="wish-item__meta">' + (has(c.name) ? (others ? swatchDot(c) : "") + esc(c.name) : "") +
@@ -1561,6 +1778,7 @@
           '<p class="wish-item__meta">' + esc(range) + "</p>" +
           sizesHTML(c) +
           '<div class="wish-item__actions">' +
+            (!inStock(p).length ? "" : '<button class="btn btn--outline" type="button" data-quick="' + esc(p.id) + '" data-quick-colour="' + esc(c.id) + '">Choose options<span class="visually-hidden">: ' + esc(nameWithColour(p, c)) + "</span></button>") +
             '<a class="btn btn--solid" href="' + esc(waLink(orderMessage(p, c))) + '" target="_blank" rel="noopener">' + icon("wa") +
               (out ? "Ask about restock" : "Order on WhatsApp") + '<span class="visually-hidden">: ' + esc(nameWithColour(p, c)) + "</span></a>" +
             '<button class="link-btn" type="button" data-remove="' + esc(p.uuid) + '">Remove<span class="visually-hidden"> ' + esc(p.name) + " from your wishlist</span></button>" +
