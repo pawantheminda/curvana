@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- The pages search engines should list. Product pages are found through
-     the links on the home page and the shop. Addresses are without ".html" because that's
-     how Cloudflare serves them (/privacy.html is sent on to /privacy). -->
+<!-- The public pages search engines should list, with clean addresses (no ".html":
+     Cloudflare sends /privacy.html on to /privacy). Not listed: the admin dashboard
+     and the customer pages (account, wishlist, bag, checkout, order) and the 404 page.
+     Product pages (/product?id=…) aren't listed here because they change with the
+     stock: search engines find them through the links on the home page and the shop,
+     and each one names its own address (canonical). -->
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
     <loc>https://curvanaco.lk/</loc>

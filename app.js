@@ -1722,6 +1722,10 @@
 
     if (!p) {
       document.title = "Not found — Curvana & Co";
+      // a missing product: keep this address out of search results
+      var robots = document.createElement("meta");
+      robots.name = "robots"; robots.content = "noindex";
+      document.head.appendChild(robots);
       root.innerHTML = '<div class="container pdp-empty">' +
         '<p class="eyebrow">Not found</p><h1>This piece isn\'t available.</h1>' +
         "<p>It may have sold out or moved. Browse the full collection instead.</p>" +
@@ -1753,6 +1757,11 @@
 
     /* page title + description for the browser tab and Google */
     document.title = b.titleText() + " — Curvana & Co";
+    // canonical address: the product itself, without the colour choice (?colour=…)
+    var site = (CFG && CFG.siteUrl) || location.origin;
+    var canon = $('link[rel="canonical"]');
+    if (!canon) { canon = document.createElement("link"); canon.rel = "canonical"; document.head.appendChild(canon); }
+    canon.href = site + "/product?id=" + encodeURIComponent(p.id);
     var metaDesc = $('meta[name="description"]');
     if (metaDesc) metaDesc.setAttribute("content", has(p.description)
       ? p.description
