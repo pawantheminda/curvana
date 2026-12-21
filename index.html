@@ -151,20 +151,21 @@
   </section>
 
   <!-- ===================== 2. Just landed =====================
-       The newest products on the shop (sold out in every colour: left out) -->
+       A "NEW ARRIVAL" photo tile (dashboard → Site photos & home page), then
+       the newest products on the shop (sold out in every colour: left out).
+       Swipe on phones; round arrows over the photos elsewhere. -->
   <section class="home-wrap landed" aria-labelledby="landed-title" id="new">
     <div class="home-head">
       <h2 class="home-title" id="landed-title">Just landed</h2>
-      <div class="landed__tools">
-        <a class="view-all" href="shop.html?new=1">View all<span class="visually-hidden"> new pieces</span></a>
-        <button class="round-btn" type="button" data-landed-prev aria-controls="landedViewport" disabled><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-chev-l"/></svg><span class="visually-hidden">Scroll products left</span></button>
-        <button class="round-btn" type="button" data-landed-next aria-controls="landedViewport" disabled><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-chev-r"/></svg><span class="visually-hidden">Scroll products right</span></button>
-      </div>
     </div>
-    <div class="landed__viewport" id="landedViewport" tabindex="0" role="region" aria-label="Just landed, scroll sideways for more">
-      <ul class="landed__track" id="landedTrack">
-        <noscript><li class="landed__empty">Please turn on JavaScript to see our newest pieces, or message us on WhatsApp: 070 369 9555.</li></noscript>
-      </ul>
+    <div class="landed__rail">
+      <button class="landed__arrow landed__arrow--prev" type="button" data-landed-prev aria-controls="landedViewport" hidden><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-chev-l"/></svg><span class="visually-hidden">Scroll products left</span></button>
+      <button class="landed__arrow landed__arrow--next" type="button" data-landed-next aria-controls="landedViewport" hidden><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-chev-r"/></svg><span class="visually-hidden">Scroll products right</span></button>
+      <div class="landed__viewport" id="landedViewport" tabindex="0" role="region" aria-label="Just landed, scroll sideways for more">
+        <ul class="landed__track" id="landedTrack">
+          <noscript><li class="landed__empty">Please turn on JavaScript to see our newest pieces, or message us on WhatsApp: 070 369 9555.</li></noscript>
+        </ul>
+      </div>
     </div>
   </section>
 

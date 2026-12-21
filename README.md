@@ -67,7 +67,7 @@ The **Products** tab lists every product, including hidden ones, in the order cu
 3. **2 · Colours, photos & sizes**: one box per colour. A new product starts with one.
    - **Colour name**, for example *Olive*. Required, and each colour of a product needs a different name.
    - **Swatch**: the colour customers tap. It's filled in from the name for common colours (black, ivory, olive, wine, navy …). To match the fabric exactly, click the coloured square and pick, or type a code like `#6B6B3A`. Empty shows a plain ring.
-   - **Photos**: click **Choose photos** (or drag photos onto the box) and pick one or several (up to 20 per colour). Photos straight from a phone are fine. Each one is made smaller before it's uploaded (at most 1600 pixels wide, JPEG), so it uploads quickly and doesn't fill up the storage. The **first** photo is the **main photo**; use the **‹ ›** arrows to change the order. In **What's in the photo?**, write a few words, for example *"The Wrap Midi in olive, back view"*: it helps blind visitors and Google. **Delete** takes a photo out; the file is only deleted for good when you save.
+   - **Photos**: click **Choose photos** (or drag photos onto the box) and pick one or several (up to 20 per colour). Photos straight from a phone are fine. Each one is made smaller before it's uploaded: at most 2000 pixels on the long side, as WebP at quality 0.88 (JPEG in Safari, which can't make WebP), usually 100–300 KB and kept under about 400 KB. An 800-pixel-wide copy is uploaded with it for the product cards, so high-DPI screens (125 %, 150 %, phones) get a photo close to the size they show and cards stay crisp; the product page uses the big one. Upload the **original** photo from the camera or the photographer, not one saved from the website or WhatsApp, which has already lost detail. Photos uploaded before December 2026 have no card copy (cards use the big one); to give them one, upload the original again and delete the old one. The **first** photo is the **main photo**; use the **‹ ›** arrows to change the order. In **What's in the photo?**, write a few words, for example *"The Wrap Midi in olive, back view"*: it helps blind visitors and Google. **Delete** takes a photo out; the file is only deleted for good when you save.
    - **Sizes**: one switch per size, for this colour. Switch a size **off** when it sells out in this colour. It then shows crossed out when customers pick this colour. All sizes off shows this colour as sold out. **How many** counts stock (see [Stock counts](#stock-counts)).
    - **Add another colour** adds a box (up to 12). The **first colour is the main one**: its first photo is shown on the shop page. Use **▲ ▼** on a box to change the order, and **Remove** to take a colour out (it's only final when you save; **Cancel** puts it back).
 4. **3 · Measurements**: one line per measurement, for example *Bust*, with the inches for each size. Measure the clothing, not the body. They're the same for every colour. **Add measurement** adds a line, **✕** removes one.
@@ -138,6 +138,7 @@ The **Discounts** tab lists your promo codes, newest first. (Before 07 is run it
 The **Site photos & home page** tab has everything on the home page that isn't a product:
 
 - **Hero slides** (up to 6): the full-screen photos at the top, edge to edge, with the logo and menu on top of them. Each has a photo, the button text (for example *Shop dresses*), where the button goes (for example `shop.html?category=dresses`), an optional headline, and **Keep in view**: *Top*, *Middle* or *Bottom* of the photo. The photo always fills the screen, so some of it is cut off (on phones, the sides; on wide screens, the top and bottom): choose *Top* when faces are near the top, so they're never cut off. **Add a slide**, the arrows to reorder, and **Remove**. Wide photos work best (about 2400 × 1400), with the model near the middle, because phones show a tall slice from the centre. A slide without a photo shows a dark plain background until you add one. They change every 7 seconds, stop while someone points at them, and never move by themselves for visitors who turned animations off.
+- **New arrival tile:** the first tile in *Just landed*, the same size as a product photo, with **NEW ARRIVAL** and a **View all** button written over it. Upload a photo and say what's in it, the same way as the other photos. A tall photo works best (about 3 × 4, the piece in the middle); a soft dark layer keeps the writing readable. Without a photo the tile is a plain dark colour, like an empty hero slide. (Needs `08_new_arrival_tile.sql`: until it's run, this part says so and has no upload button.)
 - **Category photos:** the same photos as in the Categories tab, all in one place.
 - **Our story:** the full-width photo (wide, about 2400 × 1400), the heading and the text.
 
@@ -227,10 +228,10 @@ To check it again later, run just the last `select` of the file.
 *What customers see, from the top.* The design is `design-reference/homepage-final.html` (only for reference: it's never published).
 
 - **Header (every page):** the menu and search on the left, the logo in the middle (`images/curvana-logo.svg`, with `curvana-logo.png` as a fallback; it links home), and account, wishlist and bag on the right. The menu opens a drawer with Home, Shop, the categories, About, Contact, Size guide and **Order on WhatsApp**.
-- **Header on the home page:** it sits on top of the hero photo, with no background: the white logo (`images/curvana-logo-white.svg`) and white icons, over a soft dark band at the top so they read on light and dark photos. Once the page scrolls past the hero (or the search box opens) it turns into the normal off-white header with the black logo. Every other page has the normal header.
+- **Header on the home page:** it sits on top of the hero photo, with no background: the white logo (`images/curvana-logo-white.svg`) and white icons, over a soft dark band at the top so they read on light and dark photos. As soon as the hero's writing, button, arrows or dots would slide under it while scrolling (or the search box opens), it turns into the normal off-white header with the black logo, so the logo never sits on top of the hero's writing. Every other page has the normal header.
 - **Hero slider:** full-screen photos, edge to edge with no rounded corners (the height of the screen, at least 560 px; about 85% of the screen on phones). A square white **Shop now** button in the middle near the bottom, small arrows (not on phones: swipe), and dots. The photos change every 7 seconds, except for visitors who turned animations off (see [Site photos & home page](#site-photos--home-page)).
-- **Just landed:** the newest pieces from the database, newest first. Pieces sold out in every colour are left out. **View all** opens the shop.
-- **Product cards:** the name in capitals, "LKR 6,890", square colour swatches and, when switched on, the Koko line. All prices on the website are written "LKR …".
+- **Just landed:** one row that scrolls sideways. First the **New arrival tile** (its photo is set in [Site photos & home page](#site-photos--home-page)) with **View all**, which opens the shop's *New in* list (`shop.html?new=1`). Then up to 12 of the newest pieces, newest first; pieces sold out in every colour are left out. About 4 pieces show on a computer, 2½ on a tablet and 1½ on a phone, so it's clear there's more. On computers and tablets a round white arrow on the right of the photos moves the row along, and a left arrow appears once it has moved; phones swipe instead. Keyboard users can Tab to the arrows, or to the row and use the arrow keys.
+- **Product cards** (Just landed, the shop and the wishlist): square photos with no rounded corners (an empty beige box when there's no photo), small square black **NEW**, **SALE** and **SOLD OUT** labels at the top left, and a plain outline heart at the top right. Under the photo: the name in capitals, "LKR 6,890" (on sale: the old price crossed out, the new price and "−20%"), the Koko line only when it's switched on, and square colour swatches. All prices on the website are written "LKR …".
 - **Shop by category:** the first four categories as big photos, 2 × 2 (one column on phones).
 - **Our story:** a full-width photo with a soft dark layer and white writing. The writing fades in and the photo moves slightly as you scroll, except for visitors who turned animations off: for them everything is simply there.
 - **"Your next favourite piece is one message away."** with the WhatsApp button (the number from Site settings) and hello@curvanaco.lk.
@@ -251,6 +252,12 @@ Other pages: `shop.html` (every piece, with category filters and search) and `si
 - Everyone can read categories; only admins can change them.
 
 Before 06 is run, the website still works: the categories come from the products, the hero shows one "Shop now" slide, and the dashboard's Categories tab says to run 06.
+
+### The New arrival photo: run 08_new_arrival_tile.sql
+
+*For Pawan, once, after 07.* Supabase → **SQL Editor** → **New query** → paste all of `supabase/08_new_arrival_tile.sql` → **Run**. The check at the bottom should show **one row, every column `true`**: `new_arrival_column_added`, `visitors_can_see_the_photo`, `visitors_cant_change_it`, `row_security_on`. It only adds one empty column to the settings, so it's safe to run again. Then reload the dashboard: **Site photos & home page** gets an upload button for the tile.
+
+Before 08 is run, the website still works: the tile shows with its plain dark background.
 
 ---
 
@@ -518,9 +525,9 @@ The old admin panel (Decap CMS) has been removed from the code. These settings b
 | On the website | Comes from |
 |---|---|
 | Products: Just landed, the shop, product pages, "You may also like" | Supabase table `products`, only rows with `published` ticked, in `position` order (1 first, empty last, then by name) |
-| WhatsApp number, email, Instagram, delivery charge and time, exchange policy, hero slides, "Our story", Koko switch, size guide | Supabase table `site_settings` (its one row) |
+| WhatsApp number, email, Instagram, delivery charge and time, exchange policy, hero slides, the New arrival tile photo, "Our story", Koko switch, size guide | Supabase table `site_settings` (its one row) |
 | Categories: names, order, shown or hidden, photos | Supabase table `categories` (after 06) |
-| Photos uploaded in the dashboard | Supabase Storage, bucket `product-photos` (`products/<product id>/…`, `site/hero/…`, `site/story/…`, `site/categories/…`) |
+| Photos uploaded in the dashboard | Supabase Storage, bucket `product-photos` (`products/<product id>/…`, `site/hero/…`, `site/new-arrival/…`, `site/story/…`, `site/categories/…`) |
 | The logo | `images/curvana-logo.svg` (and `curvana-logo.png`) on this website, made from `design-reference/curvana-logo-original.tif` |
 
 How it works:
@@ -549,6 +556,7 @@ How it works:
 6. Then `supabase/05_colour_variants.sql` (colours, product code and fit). Its check at the bottom should be all `true`. If 04 is ever run again, run 05 again after it.
 7. Then `supabase/06_homepage.sql` (categories, hero slides, Koko). Its check at the bottom should be all `true`.
 8. Then `supabase/07_discounts.sql` (sale prices and promo codes). Its check at the bottom should be all `true`. If 04 or 05 is ever run again, run 07 again after it.
+9. Then `supabase/08_new_arrival_tile.sql` (the photo of the New arrival tile). Its check at the bottom should be all `true`.
 
 All these files are safe to run again. They don't delete anything, and the seed never overwrites rows that already exist.
 
@@ -655,7 +663,7 @@ In `index.html`, `product.html`, `wishlist.html`, `account.html`, `privacy.html`
 | `privacy.html` | Privacy policy, with the **[To confirm: …]** gaps to fill in |
 | `js/account.js` | The wishlist (browser or account), Sign in and the name menu in the header, and everything on `account.html` |
 | `js/supabase-config.js` | Supabase project address and **publishable** key, used by the shop and the dashboard |
-| `supabase/01_schema.sql`, `supabase/02_seed.sql`, `supabase/03_customer_accounts.sql`, `supabase/04_cart_checkout_orders.sql`, `supabase/05_colour_variants.sql`, `supabase/06_homepage.sql`, `supabase/07_discounts.sql` | The database tables, security rules and starting data, then the customer accounts switch and "delete my account", the cart, checkout and orders, the colours, the categories and home page, and sale prices and promo codes (see "Supabase setup") |
+| `supabase/01_schema.sql`, `supabase/02_seed.sql`, `supabase/03_customer_accounts.sql`, `supabase/04_cart_checkout_orders.sql`, `supabase/05_colour_variants.sql`, `supabase/06_homepage.sql`, `supabase/07_discounts.sql`, `supabase/08_new_arrival_tile.sql` | The database tables, security rules and starting data, then the customer accounts switch and "delete my account", the cart, checkout and orders, the colours, the categories and home page, sale prices and promo codes, and the New arrival tile photo (see "Supabase setup") |
 | `index.html` | Home page: hero slider, Just landed, shop by category, our story, the WhatsApp and email section |
 | `shop.html` | Every piece, with category filters and search (`shop.html?category=dresses`, `?new=1`, `?sale=1`, `?q=…`) |
 | `size-guide.html` | The size chart, and delivery & exchanges |

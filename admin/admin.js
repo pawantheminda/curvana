@@ -27,6 +27,14 @@
   var PHOTO_MAX_WIDTH = 1600;
   var PHOTO_QUALITY = 0.8;
   var PHOTO_MAX_BYTES = 5 * 1024 * 1024;   // the storage bucket's limit
+  /* product photos: at most 2000 pixels on the long side, WebP where the
+     browser can make it (JPEG otherwise), quality 0.88, aiming for under
+     400 KB. Plus an 800-pixel-wide copy for the product cards, so high-DPI
+     screens get a photo close to the size it's shown at. */
+  var PRODUCT_LONG_SIDE = 2000;
+  var PRODUCT_QUALITY = 0.88;
+  var PRODUCT_TARGET_BYTES = 400 * 1024;
+  var CARD_WIDTH = 800;
   /* Sri Lanka's 25 districts (the same list as js/cart.js and the database) */
   var DISTRICTS = ["Ampara", "Anuradhapura", "Badulla", "Batticaloa", "Colombo", "Galle", "Gampaha", "Hambantota",
     "Jaffna", "Kalutara", "Kandy", "Kegalle", "Kilinochchi", "Kurunegala", "Mannar", "Matale", "Matara",
@@ -56,8 +64,8 @@
     var h = Array.prototype.map.call(b, function (x) { return (x + 256).toString(16).slice(1); }).join("");
     return h.slice(0, 8) + "-" + h.slice(8, 12) + "-" + h.slice(12, 16) + "-" + h.slice(16, 20) + "-" + h.slice(20);
   }
-  function randomName() {
-    return Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8) + ".jpg";
+  function randomName(ext) {
+    return Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8) + "." + (ext || "jpg");
   }
   function formatPrice(p) {
     return p == null ? "Price on request" : "Rs. " + Number(p).toLocaleString("en-LK");
@@ -605,7 +613,7 @@
   }
   function photoPaths(list) {
     var seen = new Set();
-    list.forEach(function (ph) { var p = ph && storagePath(ph.src); if (p) seen.add(p); });
+    list.forEach(function (ph) { photoFiles(ph).forEach(function (p) { seen.add(p); }); });     // the photo and its card copy
     return Array.from(seen);
   }
   /* "Ivory stripe" → "ivory-stripe" (the same rule as the database's colour_slug) */
@@ -646,7 +654,7 @@
   function pathsInUse(skip) {
     skip = skip || {};
     var used = new Set();
-    function add(ph) { var p = ph && storagePath(ph.src); if (p) used.add(p); }
+    function add(ph) { photoFiles(ph).forEach(function (p) { used.add(p); }); }
     data.products.forEach(function (p) {
       if (p.id !== skip.productId) productPhotos(p).forEach(add);
     });
@@ -715,6 +723,55 @@
     if (blob.size > PHOTO_MAX_BYTES) { var e3 = new Error("even after shrinking, the photo is over 5 MB"); e3.plain = true; throw e3; }
     return { blob: blob, width: w, height: h };
   }
+  /* a product photo: at most "long" pixels on its long side, WebP if this
+     browser can make WebP (Safari can't: JPEG there), starting at quality
+     0.88 and stepping down a little (never below 0.8) to stay under 400 KB;
+     if it's still over, the photo is made a little smaller. */
+  var webpOk = null;
+  function canvasBlob(c, type, q) { return new Promise(function (resolve) { c.toBlob(resolve, type, q); }); }
+  async function productFrom(im, long, q0) {
+    var draw = function (scale) {
+      var w = Math.max(1, Math.round(im.w * scale)), h = Math.max(1, Math.round(im.h * scale));
+      var c = document.createElement("canvas");
+      c.width = w; c.height = h;
+      var ctx = c.getContext("2d");
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, w, h);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(im.src, 0, 0, w, h);
+      return c;
+    };
+    var scale = Math.min(1, long / Math.max(im.w, im.h)), best = null;
+    for (var round = 0; round < 4; round++) {
+      var c = draw(scale);
+      for (var q = q0; q >= 0.8 - 1e-9; q -= 0.03) {
+        var blob = null;
+        if (webpOk !== false) {
+          blob = await canvasBlob(c, "image/webp", q);
+          webpOk = !!(blob && blob.type === "image/webp");
+          if (!webpOk) blob = null;
+        }
+        if (!blob) blob = await canvasBlob(c, "image/jpeg", q);
+        if (!blob) { var e2 = new Error("the photo couldn't be made smaller (it may be too large for this device)"); e2.plain = true; throw e2; }
+        best = { blob: blob, width: c.width, height: c.height };
+        if (blob.size <= PRODUCT_TARGET_BYTES) return best;
+      }
+      if (Math.max(c.width, c.height) <= 1400) break;      // never smaller than 1400 pixels: a bit over 400 KB is fine
+      scale *= 0.9;
+    }
+    if (best.blob.size > PHOTO_MAX_BYTES) { var e3 = new Error("even after shrinking, the photo is over 5 MB"); e3.plain = true; throw e3; }
+    return best;
+  }
+  /* a product photo in two sizes: the large one and an 800-pixel-wide copy for the cards (none if it's small already) */
+  async function shrinkProduct(file) {
+    var im = await openPhoto(file);
+    try {
+      var big = await productFrom(im, PRODUCT_LONG_SIDE, PRODUCT_QUALITY);
+      var card = big.width > CARD_WIDTH * 1.25 ? await productFrom(im, Math.round(CARD_WIDTH * Math.max(im.w, im.h) / im.w), 0.85) : null;
+      return { big: big, card: card };
+    } finally { im.done(); }
+  }
   async function shrinkPhoto(file, maxW) {
     var im = await openPhoto(file);
     try { return await jpegFrom(im, maxW || PHOTO_MAX_WIDTH); } finally { im.done(); }
@@ -729,11 +786,12 @@
     } finally { im.done(); }
   }
   async function uploadPhoto(blob, folder) {
-    var path = folder + "/" + randomName();
+    var type = blob.type === "image/webp" ? "image/webp" : "image/jpeg";
+    var path = folder + "/" + randomName(type === "image/webp" ? "webp" : "jpg");
     var r;
     try {
       r = await timeout(sb.storage.from(BUCKET).upload(path, blob, {
-        contentType: "image/jpeg", cacheControl: "31536000", upsert: false
+        contentType: type, cacheControl: "31536000", upsert: false
       }), UPLOAD_TIMEOUT_MS, "upload timed out");
     } catch (e) { r = { error: e }; }
     if (r.error) throw r.error;
@@ -750,7 +808,7 @@
     var self = this;
     this.o = o;
     this.items = o.items.map(function (ph) {
-      var it = { key: uuid(), src: ph.src || "", alt: ph.alt || "" };
+      var it = { key: uuid(), src: ph.src || "", alt: ph.alt || "", small: ph.small || "", w: ph.w || null, sw: ph.sw || null };
       if (o.stock) it.stock = !!ph.stock;
       return it;
     });
@@ -774,6 +832,8 @@
     var stock = this.o.stock;
     return this.items.filter(function (it) { return it.src && !it.busy; }).map(function (it) {
       var ph = { src: it.src, alt: it.alt.trim() };
+      if (it.small) { ph.small = it.small; ph.sw = it.sw; }
+      if (it.w) ph.w = it.w;
       if (stock) ph.stock = !!it.stock;
       return ph;
     });
@@ -781,7 +841,7 @@
   PhotoList.prototype.render = function (focusSel) {
     var o = this.o, n = this.items.length, list = this;
     var cards = this.items.map(function (it, i) {
-      var url = it.preview || photoUrl(it.src);
+      var url = it.preview || photoUrl(it.small || it.src);
       var label = "photo " + (i + 1);
       return '<li class="photo-card' + (it.busy ? " is-busy" : "") + '" data-key="' + it.key + '">' +
         '<div class="photo-card__img"' + (it.busy ? ' data-busy="' + esc(it.busy) + '"' : "") + ">" +
@@ -805,7 +865,7 @@
       (full ? '<p class="field__hint">That’s the most photos this section shows (' + o.max + "). Delete one to add another.</p>" :
         '<label class="dropzone" data-drop>' + icon("i-upload") +
           "<span><strong>Choose photos</strong> or drag them here</span>" +
-          '<span class="field__hint">You can pick several at once. They’re made smaller before uploading (at most ' + PHOTO_MAX_WIDTH + " pixels wide, JPEG), so phone photos are fine.</span>" +
+          '<span class="field__hint">You can pick several at once. They’re made smaller before uploading (at most ' + PRODUCT_LONG_SIDE + " pixels on the long side), so phone photos are fine.</span>" +
           '<input class="file-input" type="file" accept="image/*" multiple data-ph-file></label>');
     if (focusSel) { var el = $(focusSel, o.root); if (el && !el.disabled) el.focus(); else { var any = $("[data-ph-file]", o.root); if (any) any.focus(); } }
     list.o.onChange && list.o.onChange();
@@ -832,9 +892,9 @@
     }
     if (act === "remove") {
       this.items.splice(i, 1);
-      var owner = this.o.owner, p = storagePath(it.src);
-      // uploaded just now and never saved: delete the file straight away
-      if (p && owner.uploads.has(p)) { owner.uploads.delete(p); removeFiles([p], true); }
+      var owner = this.o.owner, fresh = photoFiles(it).filter(function (p) { return owner.uploads.has(p); });
+      // uploaded just now and never saved: delete the files straight away
+      if (fresh.length) { fresh.forEach(function (p) { owner.uploads.delete(p); }); removeFiles(fresh, true); }
       if (it.preview) URL.revokeObjectURL(it.preview);
       var next = this.items[i] || this.items[i - 1];
       this.render(next ? '[data-key="' + next.key + '"] [data-ph="remove"]' : null);
@@ -879,14 +939,20 @@
     for (var k = 0; k < jobs.length; k++) {
       var job = jobs[k], it = job.it;
       try {
-        var small = await shrinkPhoto(job.file);
+        var two = await shrinkProduct(job.file);
         it.busy = "Uploading…";
         this.render();
-        var path = await uploadPhoto(small.blob, o.folder());
-        if (o.owner.closed) { removeFiles([path], true); continue; }   // editor closed meanwhile
+        var path = await uploadPhoto(two.big.blob, o.folder());
+        var cardPath = "";
+        try { if (two.card) cardPath = await uploadPhoto(two.card.blob, o.folder()); }
+        catch (e) { removeFiles([path], true); throw e; }
+        if (o.owner.closed) { removeFiles([path, cardPath], true); continue; }   // editor closed meanwhile
         o.owner.uploads.add(path);
+        if (cardPath) o.owner.uploads.add(cardPath);
         it.src = path;
-        it.preview = URL.createObjectURL(small.blob);
+        it.w = two.big.width;
+        it.small = cardPath; it.sw = two.card ? two.card.width : null;
+        it.preview = URL.createObjectURL((two.card || two.big).blob);
         it.busy = null;
       } catch (err) {
         var at = this.items.indexOf(it);
@@ -943,7 +1009,7 @@
 
   function rowHtml(p, i, total, canMove) {
     var all = productPhotos(p);
-    var first = all[0] ? photoUrl(all[0].src) : "";
+    var first = all[0] ? photoUrl(all[0].small || all[0].src) : "";
     var inStock = p.sizes || [];            // in stock in any colour
     var cols = Array.isArray(p.colours) ? p.colours : [];
     var counts = cols.length > 1 ? {} : (cols[0] ? cols[0].stock : p.stock) || {};   // counts only shown for one colour
@@ -1115,14 +1181,20 @@
       for (var i = 0; i < (list || []).length; i++) {
         var ph = list[i], from = storagePath(ph.src);
         if (!from) { out.push({ src: ph.src, alt: ph.alt || "" }); continue; }
-        if (!done[from]) {                       // the same file in two places is copied once
-          var to = "products/" + id + "/" + randomName();
-          var c = await timeout(sb.storage.from(BUCKET).copy(from, to), REQUEST_TIMEOUT_MS);
-          if (c.error) throw c.error;
-          copied.push(to);
-          done[from] = to;
-        }
-        out.push({ src: done[from], alt: ph.alt || "" });
+        var copyOne = async function (path) {    // the same file in two places is copied once
+          if (!done[path]) {
+            var to = "products/" + id + "/" + randomName((path.match(/\.(\w+)$/) || [])[1]);
+            var c = await timeout(sb.storage.from(BUCKET).copy(path, to), REQUEST_TIMEOUT_MS);
+            if (c.error) throw c.error;
+            copied.push(to);
+            done[path] = to;
+          }
+          return done[path];
+        };
+        var one = { src: await copyOne(from), alt: ph.alt || "" }, sm = storagePath(ph.small);
+        if (sm) { one.small = await copyOne(sm); one.sw = ph.sw || null; }
+        if (ph.w) one.w = ph.w;
+        out.push(one);
       }
       return out;
     }
@@ -1174,10 +1246,11 @@
   async function deleteProduct(p) {
     var inUse = pathsInUse({ productId: p.id });
     var own = photoPaths(productPhotos(p)).filter(function (x) { return !inUse.has(x); });
+    var ownPhotos = photoPaths(productPhotos(p).map(function (ph) { return { src: ph && ph.src }; })).filter(function (x) { return !inUse.has(x); }).length;
     var ok = await confirmBox({
       title: "Delete “" + p.name + "”?",
       html: "<p>It disappears from the shop straight away. Links people have shared will show “This piece isn't available.”</p>" +
-        (own.length ? "<p>Its " + plural(own.length, "uploaded photo") + " will be deleted too.</p>" : "") +
+        (ownPhotos ? "<p>Its " + plural(ownPhotos, "uploaded photo") + " will be deleted too.</p>" : "") +
         "<p><strong>This can't be undone.</strong> Only taking it off the shop for a while? Switch “On the shop” off instead.</p>",
       plain: "This can't be undone.",
       ok: "Delete product", cancel: "Keep it", danger: true
@@ -2334,7 +2407,7 @@
     var o = this.o, v = this.v, url = this.preview || photoUrl(v.small || v.src), id = "hp-" + o.key;
     o.root.innerHTML =
       '<div class="photo-card__img photo-card__img--' + (o.shape || "tall") + '"' + (this.busy ? ' data-busy="' + esc(this.busyText) + '"' : "") + ">" +
-        (url ? '<img src="' + esc(url) + '" alt="" loading="lazy" decoding="async">' : '<span class="photo-card__missing">No photo yet. The website shows a soft tinted shape.</span>') +
+        (url ? '<img src="' + esc(url) + '" alt="" loading="lazy" decoding="async">' : '<span class="photo-card__missing">' + esc(o.missing || "No photo yet. The website shows a soft tinted shape.") + '</span>') +
       "</div>" +
       '<div class="single-photo__body">' +
         (o.title ? '<h3 class="single-photo__title">' + esc(o.title) + "</h3>" : "") +
@@ -3069,12 +3142,14 @@
   var LEGACY_HOME_PHOTOS = ["hero_image", "plus_image", "plus_detail_image", "delivery_image", "story_detail_image", "banner_image"];
 
   function homeDb() { return !!data.settings && Object.prototype.hasOwnProperty.call(data.settings, "hero_slides"); }
+  /* true once 08 has been run: the "NEW ARRIVAL" tile can have a photo */
+  function tileDb() { return !!data.settings && Object.prototype.hasOwnProperty.call(data.settings, "new_arrival_image"); }
   /* every home page photo saved in the settings */
   function homePhotoList(s) {
     if (!s) return [];
     var out = [];
     (Array.isArray(s.hero_slides) ? s.hero_slides : []).forEach(function (sl) { if (sl && sl.image) out.push(sl.image); });
-    ["story_image"].concat(LEGACY_HOME_PHOTOS).forEach(function (k) { if (s[k]) out.push(s[k]); });
+    ["story_image", "new_arrival_image"].concat(LEGACY_HOME_PHOTOS).forEach(function (k) { if (s[k]) out.push(s[k]); });
     (Array.isArray(s.instagram_photos) ? s.instagram_photos : []).forEach(function (ph) { if (ph) out.push(ph); });
     return out;
   }
@@ -3106,6 +3181,9 @@
         section("h1", "Hero slides", "The full-screen photos at the top of the home page, edge to edge, with the logo and menu on top of them. They change every 7 seconds (never for visitors who turned animations off). Wide photos work best (about 2400 × 1400), with the model near the middle: phones show a tall slice from the centre. Use “Keep in view” so faces aren’t cut off. Up to " + MAX_SLIDES + " slides.",
           '<ol class="ed-list" data-slides></ol>' +
           '<div><button class="btn btn--outline btn--sm" type="button" data-home-act="add-slide">' + icon("i-plus") + "Add a slide</button></div>") +
+        section("h1b", "New arrival tile", "The first tile in “Just landed”, the same size as a product photo, with “NEW ARRIVAL” and a “View all” button written over it (a soft dark layer keeps them readable). A tall photo works best (about 3 × 4), with the piece in the middle. Without a photo the tile is dark and plain.",
+          tileDb() ? '<div data-home-photo="tile"></div>'
+            : '<div class="notice"><p>To add a photo here, first run <strong>supabase/08_new_arrival_tile.sql</strong> in Supabase → SQL Editor (see README → The home page and categories), then reload this page. Until then the tile shows without a photo.</p></div>') +
         section("h2", "Category photos", "The big photos under “Shop by category”. The home page shows the first four categories that are on the website, in the order set in Categories. A tall photo works best (about 4 × 5), with the piece in the middle; the name is written in the top-left corner.",
           '<ol class="ed-list ed-list--grid" data-home-cats></ol>' +
           '<p class="field__hint">To add, rename, reorder or hide a category, use the <strong>Categories</strong> tab.</p>') +
@@ -3137,6 +3215,10 @@
     });
     ed.story = new HomePhoto({ root: $('[data-home-photo="story"]', homePanel), key: "story", value: s.story_image, folder: "site/story", owner: ed,
       title: "Our story photo", maxW: 2400, shape: "wide", onChange: refreshHomeState });
+    if (tileDb()) {
+      ed.tile = new HomePhoto({ root: $('[data-home-photo="tile"]', homePanel), key: "tile", value: s.new_arrival_image, folder: "site/new-arrival", owner: ed,
+        title: "New arrival photo", maxW: 1600, shape: "portrait", missing: "No photo yet. The website shows a plain dark tile.", onChange: refreshHomeState });
+    }
     renumberHome();
     ed.snapshot = JSON.stringify(collectHome());
     refreshHomeState();
@@ -3205,7 +3287,7 @@
     var val = function (li, name) { var el = $('[name="' + name + '"]', li); return el ? el.value.trim() : ""; };
     var cats = {};
     ed.cats.forEach(function (r) { cats[r.id] = r.photo.value(); });
-    return {
+    var out = {
       hero_slides: ed.slides.map(function (r) {
         return { image: r.photo.value(), cta: val(r.li, "cta"), link: val(r.li, "link"), headline: val(r.li, "headline"), focus: val(r.li, "focus_point") || "center" };
       }),
@@ -3214,11 +3296,13 @@
       story_text: ed.form.story_text.value.trim(),
       cats: cats
     };
+    if (ed.tile) out.new_arrival_image = ed.tile.value();
+    return out;
   }
   function homeBusy() {
     var ed = homeEd;
     if (!ed || !ed.story) return 0;
-    var n = ed.story.busy;
+    var n = ed.story.busy + (ed.tile ? ed.tile.busy : 0);
     ed.slides.forEach(function (r) { n += r.photo.busy; });
     ed.cats.forEach(function (r) { n += r.photo.busy; });
     return n;

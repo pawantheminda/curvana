@@ -240,6 +240,8 @@
       deliveryCharge: r.delivery_charge, deliveryTime: r.delivery_time, exchangePolicy: r.exchange_policy,
       story: { heading: r.story_heading, text: r.story_text },
       storyImage: ownPhoto(r.story_image),
+      /* the "NEW ARRIVAL" tile at the start of Just landed (08); none: a dark plain tile */
+      newArrivalImage: ownPhoto(r.new_arrival_image),
       /* the hero slides; before 06 is run there are none, and the page shows one plain slide */
       heroSlides: (Array.isArray(r.hero_slides) ? r.hero_slides : []).filter(function (s) { return s && typeof s === "object"; }).map(function (s) {
         return { image: ownPhoto(s.image), cta: String(s.cta || "").trim(), link: safeLink(s.link, page("shop.html")), headline: String(s.headline || "").trim(),
@@ -298,7 +300,8 @@
         stock: c.stock && typeof c.stock === "object" ? c.stock : {},     // optional counts per size, e.g. {"L": 2}
         // a photo with no description gets the product and colour name, so it's never blank
         photos: (Array.isArray(c.photos) ? c.photos : []).filter(function (ph) { return ph && has(ph.src); }).map(function (ph, i) {
-          return { src: photoUrl(ph.src), alt: has(ph.alt) ? ph.alt : p.name + (name ? " in " + name : "") + ", photo " + (i + 1) };
+          return { src: photoUrl(ph.src), small: photoUrl(ph.small), w: ph.w || null, sw: ph.sw || null,
+            alt: has(ph.alt) ? ph.alt : p.name + (name ? " in " + name : "") + ", photo " + (i + 1) };
         })
       };
     });
@@ -666,6 +669,16 @@
     var part = (Math.round(n / 3 * 100) / 100).toLocaleString("en-LK", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     return '<p class="product-card__koko">or 3 × <b>LKR ' + part + "</b> with Koko</p>";
   }
+  /* A product photo uploaded since the card copies were added has two
+     files: the full photo (up to 2000 px on the long side) and an 800-px-wide
+     copy. srcset lets each screen take the smallest one that is still sharp
+     (on a 2× or 1.5× screen a card needs about 450–650 px); older photos
+     have only the full file and use it. */
+  var CARD_SIZES = "(max-width: 47.99em) 50vw, (max-width: 63.99em) 33vw, 25vw";
+  function cardSrcset(ph, sizes) {
+    if (!has(ph.small) || ph.small === ph.src || !ph.sw) return "";
+    return ' srcset="' + esc(ph.small) + " " + ph.sw + "w, " + esc(ph.src) + " " + (ph.w || 1600) + 'w" sizes="' + esc(sizes || CARD_SIZES) + '"';
+  }
   function cardHTML(p, o) {
     o = o && typeof o === "object" && !Array.isArray(o) ? o : {};     // also used as list.map(cardHTML)
     var out = !inStock(p).length, isNew = p.isNew && !out, sale = !!p.wasPrice && !out;
@@ -680,8 +693,7 @@
       : "";
     return '<li class="product-card">' +
       '<div class="product-card__media">' +
-        (ph && has(ph.src) ? '<img src="' + esc(ph.src) + '" alt="" loading="lazy" decoding="async"' +
-          (o.sizes ? ' sizes="' + esc(o.sizes) + '"' : "") + ' onerror="this.remove()">' : "") +
+        (ph && has(ph.src) ? '<img src="' + esc(ph.src) + '"' + cardSrcset(ph, o.sizes) + ' alt="" loading="lazy" decoding="async" onerror="this.remove()">' : "") +
         (sale || isNew || out ? '<span class="product-card__tags" aria-hidden="true">' +
           (sale ? '<span class="product-card__tag product-card__tag--sale">Sale</span>' : "") +
           (isNew ? '<span class="product-card__tag">New</span>' : "") +
@@ -753,9 +765,17 @@
     var header = $(".site-header--hero"), hero = $("#hero");
     if (!header || !hero) return;
     var form = $("[data-search]", header), queued = false;
+    // the header stays see-through only while every button, headline and arrow
+    // of the hero is still clear below it: the logo never sits on hero text
+    var GAP = 16;
     function update() {
       queued = false;
-      var over = hero.getBoundingClientRect().bottom > header.offsetHeight && !(form && !form.hidden);
+      var limit = header.offsetHeight + GAP, top = hero.getBoundingClientRect().bottom;
+      $$(".hero__content, .hero__arrow, .hero__controls", hero).forEach(function (el) {
+        if (!el.offsetWidth) return;                       // hidden (the arrows on phones)
+        top = Math.min(top, el.getBoundingClientRect().top);
+      });
+      var over = top > limit && !(form && !form.hidden);
       header.classList.toggle("is-over", over);
     }
     function soon() { if (!queued) { queued = true; requestAnimationFrame(update); } }
@@ -872,28 +892,48 @@
     if (pauseBtn && !auto) pauseBtn.hidden = true;
   }
 
-  /* --- 2. just landed: the newest pieces that are in stock --- */
+  /* --- 2. just landed: a "NEW ARRIVAL" photo tile, then the newest pieces that are in stock.
+     Swipe on phones; round arrows over the photos elsewhere (only "next" until
+     the row has moved). --- */
   function initLanded() {
     var track = $("#landedTrack"), vp = $("#landedViewport");
     if (!track || !vp) return;
     var list = PRODUCTS.filter(function (p) { return inStock(p).length > 0; }).sort(newestFirst).slice(0, 12);
-    track.innerHTML = list.length ? list.map(function (p) { return cardHTML(p, { sizes: "(max-width: 47.99em) 46vw, 232px" }); }).join("")
-      : '<li class="landed__empty">New pieces are coming soon. <a class="wa-general" href="' + esc(waLink("Hi Curvana & Co! Please tell me when new pieces arrive.")) + '" target="_blank" rel="noopener">Message us on WhatsApp</a> to hear first.</li>';
-    var prev = $("[data-landed-prev]"), next = $("[data-landed-next]");
+    var ph = SITE.newArrivalImage, newUrl = page("shop.html") + "?new=1";
+    var tile = '<li class="landed-tile' + (ph ? "" : " landed-tile--plain") + '">' +
+      '<div class="landed-tile__media"' + (ph && has(ph.alt) ? ' role="img" aria-label="' + esc(ph.alt) + '"' : ' aria-hidden="true"') + ">" +
+        imgTag(ph, { alt: "", sizes: "(max-width: 47.99em) 60vw, (max-width: 63.99em) 38vw, 25vw" }) + "</div>" +
+      '<div class="landed-tile__content">' +
+        '<p class="landed-tile__title">New arrival</p>' +
+        '<a class="landed-tile__btn" href="' + newUrl + '">View all<span class="visually-hidden"> new pieces</span></a>' +
+      "</div>" +
+    "</li>";
+    track.innerHTML = tile + (list.length ? list.map(function (p) { return cardHTML(p, { sizes: "(max-width: 47.99em) 60vw, (max-width: 63.99em) 38vw, 25vw" }); }).join("")
+      : '<li class="landed__empty">New pieces are coming soon. <a class="wa-general" href="' + esc(waLink("Hi Curvana & Co! Please tell me when new pieces arrive.")) + '" target="_blank" rel="noopener">Message us on WhatsApp</a> to hear first.</li>');
+    var rail = vp.parentNode, prev = $("[data-landed-prev]"), next = $("[data-landed-next]");
+    if (!prev || !next) return;
     function step() {
-      var card = $(".product-card", track);
+      var card = $(".landed__track > li", track);
       if (!card) return vp.clientWidth;
       var w = card.getBoundingClientRect().width + (parseFloat(getComputedStyle(track).columnGap) || 0);
       return w * Math.max(1, Math.floor((vp.clientWidth + 1) / w));     // a whole screen of cards
     }
     function update() {
-      prev.disabled = vp.scrollLeft <= 2;
-      next.disabled = vp.scrollLeft >= vp.scrollWidth - vp.clientWidth - 2;
+      // the arrows sit halfway down the photos
+      var media = $(".landed-tile__media", track) || $(".product-card__media", track);
+      if (media) rail.style.setProperty("--landed-photo-mid", Math.round(media.offsetHeight / 2) + "px");
+      var atStart = vp.scrollLeft <= 2, atEnd = vp.scrollLeft >= vp.scrollWidth - vp.clientWidth - 2;
+      // an arrow that disappears while it has the keyboard focus hands it to the other one
+      if (atStart && document.activeElement === prev && !atEnd) next.focus();
+      if (atEnd && document.activeElement === next && !atStart) prev.focus();
+      prev.hidden = atStart;
+      next.hidden = atEnd;
     }
     prev.addEventListener("click", function () { vp.scrollBy({ left: -step(), behavior: reduceMotion ? "auto" : "smooth" }); });
     next.addEventListener("click", function () { vp.scrollBy({ left: step(), behavior: reduceMotion ? "auto" : "smooth" }); });
     vp.addEventListener("scroll", update, { passive: true });
     window.addEventListener("resize", update);
+    $$("img", track).forEach(function (im) { im.addEventListener("load", update); });
     update();
   }
 
@@ -1147,7 +1187,7 @@
       }).join("");
       var thumbs = photos.length > 1 ? '<div class="thumbs" role="group" aria-label="Choose photo">' + photos.map(function (ph, i) {
         return '<button type="button" class="thumb" data-i="' + i + '" aria-label="Show photo ' + (i + 1) + '"' + (i === 0 ? ' aria-current="true"' : "") + ">" +
-          photoBox({ src: ph.src, alt: "" }, "", { bg: tone(idx + i) }) + "</button>";
+          photoBox({ src: ph.small || ph.src, alt: "" }, "", { bg: tone(idx + i) }) + "</button>";
       }).join("") + "</div>" : "";
       return (photos.length > 1 ? '<div class="count" aria-hidden="true"><span id="cur">1</span> / ' + photos.length + "</div>" : "") +
         '<div class="track" id="track" tabindex="0" role="region" aria-label="' + esc(titleText()) + ', photos. Swipe to see more">' + slides + "</div>" +
@@ -1503,6 +1543,7 @@
         return "<li" + (ok ? "" : ' class="is-out"') + ">" + s + (ok ? "" : '<span class="visually-hidden">, sold out</span>') + "</li>";
       }).join("") + "</ul>";
     }
+    function wishPhoto(ph) { return ph && has(ph.small) ? { src: ph.small, alt: ph.alt } : ph; }
     function itemHTML(p) {
       var c = savedColour(p), url = productUrl(p, c.id), stock = colourSizes(c), out = !stock.length;
       var others = p.colours.length - 1;
@@ -1510,7 +1551,7 @@
         : stock.length === ALL_SIZES.length ? "Sizes L – 4XL" : "In stock: " + stock.join(", ");
       return '<li class="wish-item">' +
         '<a class="wish-item__media" href="' + url + '" tabindex="-1" aria-hidden="true">' +
-          photoBox(c.photos[0] || p.photos[0], "No photo", { bg: tone(PRODUCTS.indexOf(p)) }) + "</a>" +
+          photoBox(wishPhoto(c.photos[0] || p.photos[0]), "No photo", { bg: tone(PRODUCTS.indexOf(p)) }) + "</a>" +
         '<div class="wish-item__body">' +
           '<h2 class="wish-item__name"><a href="' + url + '">' + esc(p.name) + "</a></h2>" +
           '<p class="wish-item__meta">' + (has(c.name) ? (others ? swatchDot(c) : "") + esc(c.name) : "") +

@@ -537,8 +537,8 @@ body:has(.drawer[open]) { overflow: hidden; }
   display: block;
   overflow: hidden;
   aspect-ratio: var(--ratio-tall);
-  border-radius: var(--radius-md);
-  background: var(--color-card);
+  border-radius: 0;                      /* square, like the rest of the shop's photos */
+  background: var(--color-card);         /* #ECE8E1 while there's no photo */
 }
 .product-card__media img {
   position: absolute; inset: 0;
@@ -547,7 +547,7 @@ body:has(.drawer[open]) { overflow: hidden; }
   transition: transform var(--duration-slow) var(--ease-standard);
 }
 .product-card:hover .product-card__media img { transform: scale(1.03); }
-/* "Sale", "New", "Sold out": small pills in the photo's top-left corner */
+/* "Sale", "New", "Sold out": small square black labels in the photo's top-left corner */
 .product-card__tags {
   position: absolute;
   top: var(--space-3);
@@ -560,17 +560,34 @@ body:has(.drawer[open]) { overflow: hidden; }
   pointer-events: none;
 }
 .product-card__tag {
-  padding: 0.375rem var(--space-3);
-  border-radius: var(--radius-pill);
-  background: var(--color-page);
-  color: var(--text-primary);
+  padding: 0.3125rem var(--space-2);
+  border-radius: 0;
+  background: var(--color-ink);
+  color: var(--color-on-ink);
   font-size: var(--font-size-2xs);
   letter-spacing: var(--letter-spacing-wide);
   line-height: 1.2;
   text-transform: uppercase;
 }
-.product-card__tag--out { background: var(--color-ink); color: var(--color-on-ink); }
-.product-card__tag--sale { background: var(--color-ink); color: var(--color-on-ink); }
+/* the wishlist heart on a card: a plain black outline heart in the photo's
+   top-right corner, no circle behind it. A faint light edge keeps it visible
+   on a dark photo; the focus ring is white with a dark edge, seen on any photo. */
+.product-card .heart {
+  top: 0.25rem;
+  right: 0.25rem;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 0;
+  background: none;
+  color: var(--color-ink);
+}
+.product-card .heart .icon { width: 1.375rem; height: 1.375rem; filter: drop-shadow(0 0 1px rgba(255, 255, 255, 0.85)); }
+.product-card .heart:hover { color: var(--color-ink); transform: scale(1.08); }
+.product-card .heart:focus-visible {
+  outline: var(--border-width-strong) solid var(--color-white);
+  outline-offset: 0;
+  box-shadow: 0 0 0 4px var(--color-ink);
+}
 
 /* a sale price: the old price crossed out, the sale price, "−20%" (cards, product page, wishlist, bag, checkout, order) */
 .price__was { color: var(--text-secondary); text-decoration: line-through; text-decoration-thickness: 1px; white-space: nowrap; }
@@ -652,7 +669,6 @@ body:has(.drawer[open]) { overflow: hidden; }
 @media (min-width: 64em) { .product-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 @media (max-width: 29.99em) {
   .product-grid { gap: var(--space-5) var(--space-3); }
-  .product-card__media { border-radius: var(--radius-sm); }
   .product-card__name, .product-card__price { font-size: var(--font-size-xs); }
   .product-card__koko { letter-spacing: 0.03em; }
 }
