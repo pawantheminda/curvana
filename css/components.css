@@ -23,6 +23,7 @@
   border: var(--border-width-hairline) solid currentColor;
   border-radius: var(--radius-none);
   font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-button);     /* every button: Manrope SemiBold */
   letter-spacing: var(--letter-spacing-wide);
   text-transform: uppercase;
   white-space: nowrap;
@@ -51,6 +52,7 @@
   gap: var(--space-3);
   padding-block: var(--space-2);
   font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-button);
   letter-spacing: var(--letter-spacing-wide);
   text-transform: uppercase;
   border-bottom: var(--border-width-hairline) solid currentColor;
@@ -81,6 +83,7 @@
   border: var(--border-width-strong) solid transparent;
   border-radius: var(--radius-pill);
   font-size: var(--font-size-button);
+  font-weight: var(--font-weight-button);
   letter-spacing: var(--letter-spacing-button);
   text-transform: uppercase;
   text-align: center;
@@ -120,7 +123,7 @@
   border: var(--border-width-hairline) solid var(--color-white);
   color: var(--color-white);
   font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-medium);
+  font-weight: var(--font-weight-bold);
   letter-spacing: 0.16em;
   text-transform: uppercase;
   transition: background-color var(--duration-fast) var(--ease-standard), color var(--duration-fast) var(--ease-standard);
@@ -177,12 +180,13 @@
 }
 .site-header__start { display: flex; align-items: center; gap: var(--space-1); justify-self: start; margin-left: calc(-1 * var(--space-2)); }
 .site-header__tools { display: flex; align-items: center; gap: var(--space-1); justify-self: end; margin-right: calc(-1 * var(--space-2)); }
-/* navigation and small links: Helvetica Neue Medium */
+/* navigation (header, menu, footer links): Manrope Medium; buttons and "View all": SemiBold */
 .site-header a,
 .site-header button,
 .drawer a,
 .drawer button,
-.view-all { font-weight: var(--font-weight-medium); }
+.site-footer a { font-weight: var(--font-weight-medium); }
+.view-all { font-weight: var(--font-weight-bold); }
 
 /* the logo (images/curvana-logo.svg, the .png is the fallback): 30px tall, smaller if a phone is narrow.
    The <picture> around it adds no box, so these sizes apply to the image itself. */
@@ -594,6 +598,21 @@ body:has(.drawer[open]) { overflow: hidden; }
 .price__now { color: var(--text-primary); white-space: nowrap; }
 .price__pct { color: var(--text-primary); font-weight: var(--font-weight-bold); letter-spacing: 0.02em; white-space: nowrap; }
 .product-card__price.price--sale { white-space: normal; }
+/* Headings in Manrope, not Cormorant: product names everywhere, and small headings
+   (Cormorant is only used from about 18px up, where it stays easy to read) */
+.product-card__name,
+.info__title,
+.wish-item__name,
+.bag-line__name,
+.co-item__name,
+.accordion__heading,
+.site-footer__label,
+.bank-box__title,
+.order-message__label {
+  font-family: var(--font-body);
+  font-weight: var(--font-weight-regular);
+}
+.info__title { font-weight: var(--font-weight-medium); }
 .product-card__body { display: flex; flex-direction: column; gap: var(--space-1); padding-top: var(--space-1); }
 .product-card__name {
   font-size: var(--font-size-sm);
@@ -847,15 +866,17 @@ body:has(.drawer[open]) { overflow: hidden; }
   margin-bottom: clamp(var(--space-5), 1rem + 1.5vw, 2.5rem);
 }
 /* JUST LANDED, SHOP BY CATEGORY: capitals with a little letter spacing */
+/* JUST LANDED, SHOP BY CATEGORY, OUR STORY and the contact box all use this one size */
 .home-title {
+  font-family: var(--font-heading);
   font-size: var(--font-size-h-section);
-  font-weight: var(--font-weight-regular);
-  line-height: 1.12;
+  font-weight: var(--font-weight-heading);
+  line-height: 1.1;
   letter-spacing: var(--letter-spacing-heading);
   text-transform: uppercase;
   max-width: none;
 }
-.home-title--box { font-size: var(--font-size-h-box); line-height: 1.15; letter-spacing: var(--letter-spacing-title); }
+.home-title--box { line-height: 1.15; }
 
 .view-all {
   display: inline-flex;

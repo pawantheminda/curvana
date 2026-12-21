@@ -6,8 +6,31 @@
    site (shop and admin dashboard) follows.
 
    The look: off-white page, warm stone panels, black text and
-   buttons. No other accent colour. Helvetica Neue throughout.
+   buttons. No other accent colour. Cormorant Garamond headings,
+   Manrope for everything else.
    ========================================================= */
+
+/* ---------- Fonts (served from /fonts, no outside requests) ----------
+   Both are variable fonts cut down to the weights the site uses and to Latin
+   letters (with €, ™ and the usual punctuation). Licence: SIL Open Font
+   License, in fonts/OFL-*.txt. The text shows straight away in Georgia /
+   Arial and switches when the font has loaded (font-display: swap). */
+@font-face {
+  font-family: "Manrope";
+  font-style: normal;
+  font-weight: 400 600;
+  font-display: swap;
+  src: url("../fonts/manrope.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Cormorant Garamond";
+  font-style: normal;
+  font-weight: 500 600;
+  font-display: swap;
+  src: url("../fonts/cormorant-garamond.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
 
 :root {
   /* ---------- Palette ---------- */
@@ -63,7 +86,16 @@
   --focus-ring-on-ink: var(--color-on-ink);
 
   /* ---------- Typography ---------- */
-  --font-family-base: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  /* Two fonts, both from Google Fonts and served from /fonts (see the @font-face rules at the end of this file):
+       --font-heading  Cormorant Garamond 500/600: section and page headings, category names, the hero headline, Our story.
+                       Never below about 18px: it gets hard to read smaller.
+       --font-body     Manrope 400 text, 500 navigation, 600 buttons; product names and prices.
+     Change these two lines to change the fonts everywhere. (The dashboard sets its own in admin/admin.css.) */
+  --font-heading: "Cormorant Garamond", Georgia, serif;
+  --font-body: "Manrope", Arial, sans-serif;
+  --font-family-base: var(--font-body);
+  --font-weight-heading: 500;
+  --font-weight-button: 600;
 
   --font-weight-regular: 400;
   --font-weight-medium: 500;     /* navigation, top bar, small links, labels */
@@ -82,9 +114,8 @@
   --font-size-button: 0.875rem;                               /* 14px */
 
   /* Home page headings (the approved design, on a 1440 screen) */
-  --font-size-h-section: clamp(1.625rem, 1.3rem + 1.3vw, 2.125rem);  /* 26 → 34  JUST LANDED */
-  --font-size-h-story: clamp(2rem, 1.3rem + 2.8vw, 3.25rem);         /* 32 → 52  Our story */
-  --font-size-h-box: clamp(1.625rem, 1.05rem + 2.3vw, 2.75rem);      /* 26 → 44  one message away */
+  /* every home page section heading (JUST LANDED, SHOP BY CATEGORY, OUR STORY, the contact box) is this one size */
+  --font-size-h-section: clamp(1.625rem, 3vw, 2.5rem);                /* 26 → 40, Cormorant */
 
   --line-height-tight: 1.05;
   --line-height-snug: 1.15;
@@ -96,8 +127,7 @@
   --letter-spacing-wide: 0.1em;
   --letter-spacing-button: 0.14em;
   --letter-spacing-wider: 0.2em;
-  --letter-spacing-heading: 0.06em;  /* JUST LANDED, SHOP BY CATEGORY: 2.1px at 34px */
-  --letter-spacing-title: 0.04em;    /* Our story and the contact box */
+  --letter-spacing-heading: 0.05em;  /* headings in capitals, in Cormorant: 2px at 40px */
 
   /* ---------- Spacing (8px base) ---------- */
   --space-1: 0.25rem;  /* 4 */

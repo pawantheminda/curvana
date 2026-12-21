@@ -124,10 +124,11 @@
 }
 .hero__headline {
   color: var(--color-white);
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-medium);
-  letter-spacing: var(--letter-spacing-wider);
-  line-height: 1.4;
+  font-family: var(--font-heading);
+  font-size: clamp(1.375rem, 1.1rem + 1.1vw, 2rem);     /* 22 → 32, Cormorant */
+  font-weight: 600;
+  letter-spacing: var(--letter-spacing-heading);
+  line-height: 1.2;
   text-transform: uppercase;
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
   white-space: normal;
@@ -264,9 +265,11 @@
 }
 .landed-tile__title {
   color: var(--color-white);
-  font-size: clamp(var(--font-size-lg), 1rem + 0.8vw, var(--font-size-xl));
-  letter-spacing: var(--letter-spacing-wider);
-  line-height: 1.25;
+  font-family: var(--font-heading);
+  font-size: clamp(1.375rem, 1.1rem + 0.9vw, 1.75rem);  /* 22 → 28, Cormorant */
+  font-weight: var(--font-weight-heading);
+  letter-spacing: 0.1em;
+  line-height: 1.2;
   text-transform: uppercase;
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
 }
@@ -279,7 +282,7 @@
   background: var(--color-white);
   color: var(--color-ink);
   font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-medium);
+  font-weight: var(--font-weight-bold);
   letter-spacing: var(--letter-spacing-wider);
   text-transform: uppercase;
   white-space: nowrap;
@@ -347,15 +350,18 @@
   display: inline-flex;
   align-items: center;
   gap: 0.875rem;
-  font-size: var(--font-size-md);
+  font-family: var(--font-body);                        /* a small label: Manrope Medium, not Cormorant */
+  font-size: clamp(0.6875rem, 0.65rem + 0.15vw, 0.75rem);     /* 11 → 12 */
   font-weight: var(--font-weight-medium);
-  letter-spacing: var(--letter-spacing-button);
+  letter-spacing: 0.14em;
   line-height: 1.3;
   text-transform: uppercase;
   /* a soft light glow keeps the black name readable on a darker photo */
   text-shadow: 0 0 0.75rem var(--color-veil), 0 0 0.25rem var(--color-veil);
 }
-.cat-tile:hover .cat-tile__name { text-decoration: underline; text-underline-offset: 0.3em; }
+.cat-tile__name .square-mark { width: 0.4375rem; height: 0.4375rem; }   /* 7px, to match the small name */
+.cat-tile:hover .cat-tile__name,
+.cat-tile:focus-visible .cat-tile__name { text-decoration: underline; text-underline-offset: 0.3em; }
 
 /* ---------- 4. Our story: a full-width photo with white text over it ---------- */
 .story {
@@ -397,15 +403,19 @@
 }
 .story__label .square-mark { width: 0.5rem; height: 0.5rem; }
 .story__title {
-  font-size: var(--font-size-h-story);
-  line-height: 1.12;
-  letter-spacing: var(--letter-spacing-title);
+  font-family: var(--font-heading);
+  font-size: var(--font-size-h-section);     /* the same size as every home page section heading */
+  font-weight: var(--font-weight-heading);
+  line-height: 1.1;
+  letter-spacing: var(--letter-spacing-heading);
   text-transform: uppercase;
 }
 .story__body {
   max-width: 40rem;
-  font-size: var(--font-size-lg);
-  line-height: 1.7;
+  font-family: var(--font-heading);            /* the brand story: Cormorant, never under 20px */
+  font-size: clamp(1.25rem, 1.1rem + 0.5vw, 1.5rem);
+  font-weight: var(--font-weight-heading);
+  line-height: 1.55;
   white-space: pre-line;      /* empty lines typed in the dashboard start a new paragraph */
 }
 .story__label,

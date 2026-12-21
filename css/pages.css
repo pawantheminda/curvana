@@ -17,7 +17,7 @@
 
 /* ---------- Forms ---------- */
 .form { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-5); }
-.field { display: grid; gap: var(--space-2); }
+.field { display: grid; align-content: start; gap: var(--space-2); }   /* side by side, a shorter field stays at the top */
 .field label,
 .field__label {
   font-size: var(--font-size-2xs);
@@ -168,7 +168,7 @@
 /* ---------- Privacy policy ---------- */
 .prose { max-width: var(--container-text); }
 .prose h2 { font-size: var(--font-size-xl); margin-top: var(--space-7); margin-bottom: var(--space-4); }
-.prose h3 { font-size: var(--font-size-lg); margin-top: var(--space-5); margin-bottom: var(--space-2); }
+.prose h3 { font-size: 1.25rem; margin-top: var(--space-5); margin-bottom: var(--space-2); }
 .prose p,
 .prose ul { color: var(--text-secondary); }
 .prose p + p,

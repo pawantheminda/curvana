@@ -239,7 +239,14 @@ To check it again later, run just the last `select` of the file.
 
 Other pages: `shop.html` (every piece, with category filters and search) and `size-guide.html` (the size chart, and delivery & exchanges).
 
-**Look.** Off-white page (#F7F4EF), soft beige cards, near-black text and buttons (#141414). The font is Helvetica Neue (Helvetica or Arial where it's missing), so no font files are downloaded. Every colour and size is in `css/tokens.css`.
+**Look.** Off-white page (#F7F4EF), soft beige cards, near-black text and buttons (#141414). Every colour and size is in `css/tokens.css`.
+
+**Fonts.** Two free Google Fonts, kept on this website in `fonts/` (no requests to Google, so nothing in `_headers` had to change):
+
+- **Cormorant Garamond** (500, 600): every section heading on the home page, page titles (shop, size guide, account, bag, checkout, privacy …), the checkout steps, category names, the hero headline, "NEW ARRIVAL" and the Our story text. It's never used under about 18 px, where it gets hard to read.
+- **Manrope**: 400 for body text, product descriptions, prices, forms and the footer; 500 for navigation (header, menu, footer links); 600 for every button. Product names on the cards and the product page are Manrope too.
+
+The four home page section headings (JUST LANDED, SHOP BY CATEGORY, OUR STORY, the contact box) share one size, `--font-size-h-section` (26 px on phones up to 40 px on wide screens), with 0.05em letter spacing. Headings and short labels stay in capitals. To change the fonts later, change `--font-heading` and `--font-body` in `css/tokens.css` (and the `@font-face` rules at its top). Until a font has loaded, the text shows in Georgia or Arial (`font-display: swap`). The dashboard keeps Helvetica Neue (set in `admin/admin.css`).
 
 ### Switching it on: run 06_homepage.sql
 
@@ -671,6 +678,7 @@ In `index.html`, `product.html`, `wishlist.html`, `account.html`, `privacy.html`
 | `app.js` | Shop code: loads the products and settings from Supabase, then builds the home page, the shop, the menu and footer categories and the product pages. Also shows the loading shapes and the "Connection problem" message |
 | `css/` | Design: `tokens.css` (colours, type, spacing), `base.css`, `components.css`, `home.css`, `product.css`, `pages.css` (account, wishlist, privacy), `shop.css` (bag, checkout, order page, My orders). The dashboard uses the same files |
 | `design-reference/` | The approved home page design and the original logo file. For reference only: never published (see `.assetsignore`). The original logo file and other big artwork files (`.tif`, `.psd`, `.ai` and similar) are also kept out of git (see `.gitignore`), so keep your own copy of them |
+| `fonts/` | `cormorant-garamond.woff2` and `manrope.woff2`: the two fonts, cut down to the weights used (Cormorant 500–600, Manrope 400–600) and to Latin letters, about 60 KB together. Their licences (SIL Open Font License: free to use on a website) are the `OFL-*.txt` files next to them |
 | `images/` | The logo: `curvana-logo.svg` (used on every page), `curvana-logo.png` (1200 px wide, used if the SVG can't load) and `curvana-logo-white.svg` (the home page header, on top of the hero photo). See `images/PHOTO-NAMES.txt` |
 | `wrangler.jsonc` | Cloudflare settings: publish the top folder, addresses without `.html`, show `404.html` for unknown addresses |
 | `.assetsignore` | Files Cloudflare must **not** publish (database files, notes, settings). Everything else is public |
@@ -681,7 +689,7 @@ In `index.html`, `product.html`, `wishlist.html`, `account.html`, `privacy.html`
 | `favicon.svg`, `favicon-32.png`, `apple-touch-icon.png` | The black "C&" icon in the browser tab and on phone home screens, made from the logo's own letters |
 | `og-image.png` | Picture shown when the link is shared on WhatsApp or Instagram |
 
-**Design system.** `css/tokens.css` holds every colour, font size, space and motion value. The other stylesheets only use those tokens. The font is Helvetica Neue (Helvetica or Arial where it's missing); there are no font files. There is no wine colour any more: near-black (#141414) on off-white (#F7F4EF). The header, menu drawer and footer are the same on every page: if you change one, change them all.
+**Design system.** `css/tokens.css` holds every colour, font size, space and motion value. The other stylesheets only use those tokens. The fonts are Cormorant Garamond (headings) and Manrope (everything else), served from `fonts/` (see **Fonts** above); the dashboard uses Helvetica Neue. There is no wine colour any more: near-black (#141414) on off-white (#F7F4EF). The header, menu drawer and footer are the same on every page: if you change one, change them all.
 
 ## Website address
 

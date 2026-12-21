@@ -122,11 +122,14 @@
   padding-bottom: var(--space-4);
   margin-bottom: var(--space-1);
   border-bottom: var(--border-width-hairline) solid var(--border-strong);
+  font-family: var(--font-heading);          /* a <legend>, so it needs telling */
   font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-heading);
   letter-spacing: var(--letter-spacing-tight);
 }
 .co-section__num {
   display: inline-grid;
+  font-family: var(--font-body);
   place-items: center;
   width: 2rem;
   height: 2rem;

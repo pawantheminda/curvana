@@ -4,6 +4,15 @@
    looks like the shop: off-white, stone, black, hairline lines.
    ========================================================= */
 
+/* The shop uses Cormorant Garamond and Manrope (css/tokens.css); the dashboard keeps Helvetica Neue
+   at its old weights, so these put the font variables back for it. */
+:root {
+  --font-heading: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-body: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-weight-heading: 400;
+  --font-weight-button: 400;
+}
+
 [hidden] { display: none !important; }
 
 body { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
