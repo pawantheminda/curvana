@@ -167,19 +167,26 @@
   background: var(--surface-page);
   border-bottom: var(--border-width-hairline) solid var(--color-line-light);
 }
-/* the logo column can shrink on small phones; the two icon groups can't */
+/* The icons sit near the edges of the screen, not inside the content width:
+   the menu icon's drawing is --header-edge from the left edge, the bag's from
+   the right (24px on computers and tablets, 16px on phones). Each icon is
+   drawn in the middle of its round button, so the padding is the edge
+   distance minus the button's own space around the drawing (--header-inset).
+   The logo column can shrink on small phones; the two icon groups can't. */
+.site-header { --header-edge: 1rem; --header-inset: 0.875rem; }       /* inset: (48px button − 20px icon) / 2 */
+@media (min-width: 48em) { .site-header { --header-edge: 1.5rem; } }
 .site-header__inner {
   display: grid;
   grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr);
   align-items: center;
   gap: var(--space-3);
-  max-width: var(--container-home);
   min-height: var(--header-height);
-  margin-inline: auto;
-  padding: 0.875rem var(--gutter-home);
+  padding-block: 0.875rem;
+  padding-left: max(env(safe-area-inset-left), calc(var(--header-edge) - var(--header-inset)));
+  padding-right: max(env(safe-area-inset-right), calc(var(--header-edge) - var(--header-inset)));
 }
-.site-header__start { display: flex; align-items: center; gap: var(--space-1); justify-self: start; margin-left: calc(-1 * var(--space-2)); }
-.site-header__tools { display: flex; align-items: center; gap: var(--space-1); justify-self: end; margin-right: calc(-1 * var(--space-2)); }
+.site-header__start { display: flex; align-items: center; gap: var(--space-1); justify-self: start; }
+.site-header__tools { display: flex; align-items: center; gap: var(--space-1); justify-self: end; }
 /* navigation (header, menu, footer links): Manrope Medium; buttons and "View all": SemiBold */
 .site-header a,
 .site-header button,
@@ -281,18 +288,34 @@
 .account-menu__list button:hover { background: var(--surface-alt); }
 .account-menu__list li + li.account-menu__sep { margin-top: var(--space-2); padding-top: var(--space-2); border-top: var(--border-width-hairline) solid var(--border-subtle); }
 
-/* phones: the five buttons and the logo must fit on one line, down to 320px */
+/* Phones and small tablets: the buttons and the logo must fit on one line,
+   down to 320px, with the logo exactly in the middle. Both sides keep the
+   same width (room for the bigger group: three buttons when Sign in /
+   the account menu shows, otherwise two), and the logo gets what's left,
+   so it shrinks a little on narrow phones instead of moving off-centre. */
 @media (max-width: 47.99em) {
   .logo__img { max-height: 1.5rem; }    /* 24px, or less if the phone is too narrow for it */
+  .site-header {
+    --header-btn: 3rem;                   /* button width */
+    --header-btn-gap: var(--space-1);
+    --header-side-btns: 2;
+    --header-side: calc(var(--header-side-btns) * var(--header-btn) + (var(--header-side-btns) - 1) * var(--header-btn-gap));
+  }
+  .site-header:has(.account-slot:not([hidden])) { --header-side-btns: 3; }
+  .site-header__inner { column-gap: 0; grid-template-columns: var(--header-side) minmax(0, 1fr) var(--header-side); }
+  .logo { padding-inline: var(--space-1); }      /* a little space between the logo and the buttons */
+  .header-icon, .header-link { width: var(--header-btn); min-width: var(--header-btn); padding-inline: 0; }
+  .site-header__start, .site-header__tools { gap: var(--header-btn-gap); }
 }
 @media (max-width: 29.99em) {
-  .site-header__inner { gap: var(--space-1); padding-block: var(--space-2); }
-  .header-icon, .header-link { width: 2.75rem; min-width: 2.75rem; height: 2.75rem; min-height: 2.75rem; padding-inline: 0; }
+  /* buttons 40px wide (44px tall), icons 19px */
+  .site-header { --header-btn: 2.5rem; --header-btn-gap: 0px; --header-inset: 0.65rem; }   /* (40px − 19.2px) / 2 */
+  .site-header__inner { padding-block: var(--space-2); }
+  .header-icon, .header-link { height: 2.75rem; min-height: 2.75rem; }
   .header-icon .icon, .header-link .icon { width: 1.2rem; height: 1.2rem; }
-  .site-header__start, .site-header__tools { gap: 0; }
 }
 @media (max-width: 23.99em) {
-  .header-icon, .header-link { width: 2.5rem; min-width: 2.5rem; }
+  .site-header { --header-btn: 2.25rem; --header-inset: 0.525rem; }   /* 36px wide: (36px − 19.2px) / 2 */
 }
 
 /* ---------- Search (under the header) ---------- */

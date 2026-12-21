@@ -20,7 +20,7 @@ body { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: col
 
 /* ---------- Header ---------- */
 .admin-header { border-bottom-color: var(--border-subtle); }
-.admin-header .site-header__inner { display: flex; justify-content: space-between; gap: var(--space-4); max-width: var(--container-max); padding-inline: var(--gutter); }
+.admin-header .site-header__inner { display: flex; justify-content: space-between; gap: var(--space-4); max-width: var(--container-max); margin-inline: auto; padding-inline: var(--gutter); }
 .admin-logo { display: block; flex: none; }
 .admin-logo img { width: auto; height: auto; max-width: 11rem; max-height: var(--logo-height-footer); }
 .admin-brand { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
