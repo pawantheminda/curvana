@@ -651,6 +651,8 @@
         var t = $("[data-email-text]", a);
         (t || a).textContent = SHOP.email;
       });
+      // links that are only an icon (the contact block): the address changes, the icon stays
+      $$("[data-email-link]").forEach(function (a) { a.href = "mailto:" + SHOP.email; });
     }
     if (SHOP.instagram) {
       $$("[data-instagram]").forEach(function (a) { a.href = instagramUrl(); });
