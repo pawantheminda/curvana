@@ -236,7 +236,8 @@
     $$("[data-view]").forEach(function (v) { v.hidden = v.getAttribute("data-view") !== name; });
     var signedIn = name === "dash" || name === "denied" || name === "offline";
     $("[data-user]").hidden = !(signedIn && currentUser);
-    var title = $('[data-view="' + name + '"] [tabindex="-1"]');
+    // the screen's title (never a dashboard tab button: those have tabindex -1 too, for arrow-key moving)
+    var title = $('[data-view="' + name + '"] [tabindex="-1"]:not([role="tab"])');
     if (title && name !== "loading") title.focus({ preventScroll: true });
     window.scrollTo(0, 0);
   }
@@ -405,6 +406,7 @@
     discardEditors();
     data.products = []; data.settings = null; data.categories = null; data.promos = null; data.promoUsage = null; data.loaded = false;
     orders.list = []; orders.loaded = false; orders.error = null;
+    subs.list = []; subs.loaded = false; subs.error = null; subs.missing = false; subFilter.q = ""; subFilter.show = "active";
     updateNewCount();
     $("[data-panel=products]").innerHTML = "";
     $("[data-panel=settings]").innerHTML = "";
@@ -412,6 +414,7 @@
     $("[data-panel=categories]").innerHTML = "";
     $("[data-panel=discounts]").innerHTML = "";
     $("[data-panel=orders]").innerHTML = "";
+    $("[data-panel=newsletter]").innerHTML = "";
     $$("[data-form]").forEach(function (f) { f.reset(); formMsg(f, ""); });
     clearToasts();
     showView("signin");
@@ -508,6 +511,7 @@
       selectTab(t.getAttribute("data-tab"), false);
       if (t.getAttribute("data-tab") === "orders" && data.loaded && !orderEd) loadOrders(orders.loaded);
       if (t.getAttribute("data-tab") === "discounts" && data.loaded && !promoEd) loadPromoUsage(true);    // the counts change as orders come in
+      if (t.getAttribute("data-tab") === "newsletter" && data.loaded) loadSubs(subs.loaded);
     });
     t.addEventListener("keydown", function (e) {
       var d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
@@ -590,6 +594,7 @@
     if (!promoEd) renderPromos();
     loadPromoUsage(true);
     loadOrders(orders.loaded);
+    loadSubs(subs.loaded);
   }
 
   /* ------------------------------------------------------------------
@@ -4052,6 +4057,168 @@
   setInterval(function () {
     if (currentUser && entered && data.loaded && !orderEd && document.visibilityState === "visible") loadOrders(true);
   }, ORDERS_REFRESH_MS);
+
+  /* ------------------------------------------------------------------
+     NEWSLETTER (09_newsletter.sql): the people who joined "the Curvana
+     list" at the bottom of the shop's pages. Only admins can read it;
+     the only change allowed is marking someone unsubscribed (or back).
+     No emails are sent from here.
+     ------------------------------------------------------------------ */
+  var subsPanel = $("[data-panel=newsletter]");
+  var subs = { list: [], loaded: false, loading: false, error: null, missing: false };
+  var subFilter = { q: "", show: "active" };    // show: active | unsubscribed | all
+  var SUBS_PAGE = 1000;
+
+  function noSubsTable(err) {
+    if (!err) return false;
+    return /PGRST205|42P01/.test(String(err.code || "")) || /newsletter_subscribers.*(schema cache|does not exist)/i.test(errText(err));
+  }
+  /* everyone, newest first, 1,000 at a time (the database's limit per request) */
+  async function fetchSubs() {
+    var all = [];
+    for (var from = 0; ; from += SUBS_PAGE) {
+      var r = await withSignal(sb.from("newsletter_subscribers").select("id, email, source, created_at, unsubscribed")
+        .order("created_at", { ascending: false }).order("id", { ascending: true }).range(from, from + SUBS_PAGE - 1));
+      if (r.error) return { error: r.error };
+      all = all.concat(r.data || []);
+      if (!r.data || r.data.length < SUBS_PAGE) return { data: all };
+    }
+  }
+  async function loadSubs(quiet) {
+    if (subs.loading || !sb || !subsPanel) return;
+    subs.loading = true;
+    if (!subs.loaded) subsPanel.innerHTML = '<p class="loading-block" role="status">Loading the list…</p>';
+    var r;
+    try { r = await fetchSubs(); } catch (e) { r = { error: e }; }
+    subs.loading = false;
+    if (!currentUser) return;
+    if (r.error) {
+      subs.missing = noSubsTable(r.error);
+      subs.error = subs.missing ? null : r.error;
+      if (!quiet || !subs.loaded) renderSubs();
+      return;
+    }
+    subs.error = null; subs.missing = false;
+    subs.list = r.data || [];
+    subs.loaded = true;
+    if (quiet && $("[data-nrows]", subsPanel)) renderSubRows(); else renderSubs();
+  }
+  function activeSubs() { return subs.list.filter(function (s) { return !s.unsubscribed; }); }
+  function visibleSubs() {
+    var q = subFilter.q.trim().toLowerCase();
+    return subs.list.filter(function (s) {
+      if (subFilter.show === "active" && s.unsubscribed) return false;
+      if (subFilter.show === "unsubscribed" && !s.unsubscribed) return false;
+      return !q || (s.email + " " + (s.source || "")).toLowerCase().indexOf(q) >= 0;
+    });
+  }
+  function sourceText(src) {
+    src = String(src || "");
+    if (!src || src === "/" || src === "/index.html") return "Home page";
+    src = src.replace(/^\//, "").replace(/\.html$/, "").replace(/[-_]/g, " ");
+    return src.charAt(0).toUpperCase() + src.slice(1) + " page";
+  }
+
+  function renderSubs(focusSel) {
+    if (!subsPanel) return;
+    var head = '<div class="panel-head"><div><p class="eyebrow">Customers</p><h1 class="panel-title" tabindex="-1">Newsletter</h1></div>' +
+      (subs.missing ? "" : '<div class="panel-actions">' +
+        '<button class="btn btn--outline" type="button" data-nact="refresh">' + icon("i-refresh") + "Refresh</button>" +
+        '<button class="btn btn--outline" type="button" data-nact="csv">' + icon("i-download") + "Download CSV</button>" +
+      "</div>") + "</div>";
+    if (subs.missing) {
+      subsPanel.innerHTML = head +
+        '<div class="notice"><p>To collect sign-ups for the Curvana list, first run <strong>supabase/09_newsletter.sql</strong> in Supabase → SQL Editor (see README → Newsletter), then reload this page. Until then, the sign-up box on the shop says it couldn’t sign people up.</p></div>';
+      return;
+    }
+    subsPanel.innerHTML = head +
+      (subs.error ? '<div class="notice"><p>' + esc(capital(friendly(subs.error, "the list didn't load"))) + '</p><p><button class="text-btn" type="button" data-nact="refresh">Try again</button></p></div>' : "") +
+      '<p class="nl-total" data-ntotal></p>' +
+      '<p class="list-count">People join at the bottom of every page of the shop. No emails are sent from here: download the CSV to use with your email service. ' +
+        "If someone asks to stop, switch on “Unsubscribed”, and leave them out of every email.</p>" +
+      '<div class="list-tools">' +
+        '<div class="field"><label for="n-search">Search</label><input id="n-search" type="search" placeholder="Email address or page…" data-nq value="' + esc(subFilter.q) + '" autocomplete="off"></div>' +
+        '<div class="field"><label for="n-show">Show</label><select id="n-show" data-nshow>' +
+          '<option value="active"' + (subFilter.show === "active" ? " selected" : "") + ">Subscribed</option>" +
+          '<option value="unsubscribed"' + (subFilter.show === "unsubscribed" ? " selected" : "") + ">Unsubscribed</option>" +
+          '<option value="all"' + (subFilter.show === "all" ? " selected" : "") + ">Everyone</option>" +
+        "</select></div>" +
+      "</div>" +
+      '<p class="list-count" data-ncount aria-live="polite"></p>' +
+      '<ul class="plist nl-list" data-nrows></ul>';
+    renderSubRows();
+    if (focusSel) { var el = $(focusSel, subsPanel); if (el && !el.disabled) el.focus(); }
+  }
+  function renderSubRows() {
+    var ul = $("[data-nrows]", subsPanel);
+    if (!ul) return;
+    var list = visibleSubs(), active = activeSubs().length;
+    $("[data-ntotal]", subsPanel).innerHTML = subs.loaded
+      ? "<strong>" + active.toLocaleString("en-LK") + "</strong> " + (active === 1 ? "person is" : "people are") + " on the list" +
+        (subs.list.length > active ? " <span>(" + (subs.list.length - active) + " unsubscribed)</span>" : "") + "."
+      : "";
+    $("[data-ncount]", subsPanel).textContent = !subs.loaded ? "" :
+      (has(subFilter.q) ? plural(list.length, "address", "addresses") + " found." : plural(list.length, "address", "addresses") + " shown.");
+    ul.innerHTML = list.length ? list.map(function (s) {
+      var em = esc(s.email);
+      return '<li class="nl-row' + (s.unsubscribed ? " is-off" : "") + '" data-nid="' + esc(s.id) + '">' +
+        '<div class="nl-row__main">' +
+          '<p class="nl-row__email">' + em + (s.unsubscribed ? ' <span class="badge badge--hidden">Unsubscribed</span>' : "") + "</p>" +
+          '<p class="prow__meta">Joined ' + esc(when(s.created_at, true)) + " · " + esc(sourceText(s.source)) + "</p>" +
+        "</div>" +
+        '<label class="switch nl-row__switch"><input type="checkbox" data-nunsub' + (s.unsubscribed ? " checked" : "") +
+          ' aria-label="' + em + ' is unsubscribed"><span class="switch__text">Unsubscribed</span></label>' +
+      "</li>";
+    }).join("") : '<li class="empty-list">' + (!subs.loaded ? "" : subs.list.length ? "No one matches your search." :
+      "No one has joined yet. Sign-ups from the box at the bottom of the shop’s pages appear here.") + "</li>";
+  }
+
+  async function downloadSubs(btn) {
+    var list = activeSubs();
+    if (!list.length) { toast("There’s no one on the list to download yet.", "error"); return; }
+    btn.disabled = true;
+    var name = "curvana-newsletter-" + today() + ".csv";
+    download(name, toCsv(list.map(function (s) {
+      return { email: s.email, joined: String(s.created_at || "").slice(0, 10), source: s.source || "" };
+    })), "text/csv;charset=utf-8");
+    btn.disabled = false;
+    toast("Downloaded " + name + " (" + plural(list.length, "subscribed address", "subscribed addresses") + "). It has people’s email addresses: keep it private.");
+  }
+
+  if (subsPanel) {
+    subsPanel.addEventListener("click", function (e) {
+      var b = e.target.closest("[data-nact]");
+      if (!b) return;
+      if (b.getAttribute("data-nact") === "refresh") loadSubs(false);
+      else if (b.getAttribute("data-nact") === "csv") downloadSubs(b);
+    });
+    subsPanel.addEventListener("input", function (e) {
+      if (e.target.matches("[data-nq]")) { subFilter.q = e.target.value; renderSubRows(); }
+    });
+    subsPanel.addEventListener("change", async function (e) {
+      if (e.target.matches("[data-nshow]")) { subFilter.show = e.target.value; renderSubRows(); return; }
+      if (!e.target.matches("[data-nunsub]")) return;
+      var box = e.target, row = box.closest("[data-nid]"), id = row && row.getAttribute("data-nid");
+      var s = subs.list.filter(function (x) { return x.id === id; })[0];
+      if (!s) return;
+      var off = box.checked;
+      box.disabled = true;
+      var r;
+      try { r = await withSignal(sb.from("newsletter_subscribers").update({ unsubscribed: off }).eq("id", s.id).select("id, email, source, created_at, unsubscribed")); }
+      catch (err) { r = { error: err }; }
+      if (!currentUser) return;
+      if (r.error || !r.data || !r.data.length) {
+        box.checked = !off; box.disabled = false;
+        toast(friendly(r.error || { message: "the address wasn't found" }, "not changed"), "error");
+        return;
+      }
+      subs.list[subs.list.indexOf(s)] = r.data[0];
+      renderSubRows();
+      var again = $('[data-nid="' + s.id + '"] [data-nunsub]', subsPanel);
+      if (again) again.focus(); else $(".panel-title", subsPanel).focus();
+      toast(off ? "Marked unsubscribed: " + s.email + ". They’re left out of the CSV." : "Subscribed again: " + s.email + ".");
+    });
+  }
 
   /* ------------------------------------------------------------------
      BACKUP

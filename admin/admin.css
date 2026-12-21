@@ -705,3 +705,20 @@ input[aria-invalid="true"], select[aria-invalid="true"], textarea[aria-invalid="
       "actions actions";
   }
 }
+
+/* ---------- Newsletter tab ---------- */
+.nl-total { margin-bottom: var(--space-3); font-size: var(--font-size-md); }
+.nl-total strong { font-size: var(--font-size-xl); font-weight: var(--font-weight-medium); }
+.nl-total span { color: var(--text-secondary); font-size: var(--font-size-sm); }
+.nl-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-5);
+  padding-block: var(--space-4);
+  border-bottom: var(--border-width-hairline) solid var(--border-subtle);
+}
+.nl-row__main { flex: 1 1 16rem; min-width: 0; }
+.nl-row__email { font-size: var(--font-size-md); line-height: 1.35; overflow-wrap: anywhere; }
+.nl-row.is-off .nl-row__email { color: var(--text-secondary); }

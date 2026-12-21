@@ -871,6 +871,92 @@ img.swap-photo {
 .accordion__panel { padding-bottom: var(--space-6); padding-right: var(--space-8); color: var(--text-secondary); max-width: var(--container-text); }
 .accordion__panel a { color: var(--text-accent); border-bottom: var(--border-width-hairline) solid currentColor; }
 
+/* ---------- Newsletter ("Join the Curvana list", just above the footer on every page) ---------- */
+.newsletter {
+  padding: var(--space-8) var(--gutter-home);
+  border-top: var(--border-width-hairline) solid var(--border-subtle);
+  background: var(--surface-page);
+  color: var(--text-primary);
+  text-align: center;
+}
+.newsletter__inner { max-width: 40rem; margin-inline: auto; }
+.newsletter__title {
+  font-family: var(--font-heading);
+  font-weight: var(--font-weight-heading);
+  font-size: clamp(1.5rem, 1.2rem + 1.4vw, 2.125rem);
+  line-height: var(--line-height-snug);
+  letter-spacing: var(--letter-spacing-heading);
+  text-transform: uppercase;
+  overflow-wrap: break-word;
+}
+.newsletter__text {
+  max-width: 30rem;
+  margin: var(--space-3) auto 0;
+  font-size: var(--font-size-2xs);
+  letter-spacing: var(--letter-spacing-wide);
+  line-height: 1.7;
+  text-transform: uppercase;
+  text-wrap: balance;
+  color: var(--text-secondary);
+}
+.newsletter__nowrap { white-space: nowrap; }
+.newsletter__form { display: flex; margin-top: var(--space-5); }
+.newsletter__input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 3.25rem;
+  padding: 0 var(--space-4);
+  border: var(--border-width-hairline) solid var(--border-strong);
+  border-right: 0;
+  border-radius: 0;
+  background: var(--color-white);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 1rem;              /* 16px: phones don't zoom in on it */
+  letter-spacing: 0.04em;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.newsletter__input::placeholder { color: var(--text-secondary); opacity: 1; letter-spacing: var(--letter-spacing-wide); font-size: var(--font-size-xs); }
+.newsletter__input[aria-invalid="true"] { border-color: var(--text-error); }
+.newsletter__btn {
+  flex: 0 0 auto;
+  min-height: 3.25rem;
+  padding-inline: var(--space-6);
+  border: var(--border-width-hairline) solid var(--surface-inverse);
+  border-radius: 0;
+  background: var(--surface-inverse);
+  color: var(--text-inverse);
+  font-family: var(--font-body);
+  font-weight: var(--font-weight-button);
+  font-size: var(--font-size-button);
+  letter-spacing: var(--letter-spacing-button);
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-standard), border-color var(--duration-fast) var(--ease-standard);
+}
+@media (hover: hover) {
+  .newsletter__btn:hover:not(:disabled) { background: var(--color-ink-muted); border-color: var(--color-ink-muted); }
+}
+.newsletter__btn:disabled { opacity: 0.6; cursor: progress; }
+/* The trap for bots: off screen, never seen or reached by people. */
+.newsletter__trap { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+.newsletter__msg { margin-top: var(--space-3); font-size: var(--font-size-sm); line-height: 1.5; }
+.newsletter__msg:empty { margin: 0; }
+.newsletter__msg.is-ok { color: var(--text-success); }
+.newsletter__msg.is-error { color: var(--text-error); }
+.newsletter__note { margin-top: var(--space-4); font-size: var(--font-size-xs); color: var(--text-secondary); }
+.newsletter__note a { color: var(--text-primary); text-decoration: underline; text-underline-offset: 0.2em; }
+/* Without JavaScript the form can't send, so only the note under it shows. */
+html:not(.js) .newsletter__form { display: none; }
+@media (max-width: 29.99em) {
+  .newsletter { padding-block: var(--space-7); }
+  .newsletter__form { flex-direction: column; gap: var(--space-2); }
+  .newsletter__input { border-right: var(--border-width-hairline) solid var(--border-strong); }
+  .newsletter__input[aria-invalid="true"] { border-color: var(--text-error); }
+  .newsletter__btn { width: 100%; }
+}
+
 /* ---------- Footer ---------- */
 .site-footer {
   padding: var(--space-8) var(--gutter-home) var(--space-6);

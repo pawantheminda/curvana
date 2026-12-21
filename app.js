@@ -1998,9 +1998,92 @@
       '<ul class="product-grid">' + others.map(cardHTML).join("") + "</ul></div></section>";
   }
 
+  /* ---------- newsletter: "Join the Curvana list" above the footer ----------
+     Sends the address to subscribe_newsletter (supabase/09_newsletter.sql) with the
+     publishable key. The database answers ok / invalid / busy ("ok" also when the
+     address was already on the list, so the form never reveals who's on it); no
+     emails are sent. Works on its own, even if the shop's data didn't load. */
+  var NEWSLETTER_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@.]{2,}$/;
+  var NEWSLETTER_MSG = {
+    ok: "Thank you! You're on the list.",
+    invalid: "Please type a valid email address, like name@example.com.",
+    busy: "Lots of sign-ups just now. Please try again in a few minutes.",
+    error: "Sorry, we couldn't sign you up just now. Please try again later."
+  };
+  function initNewsletter() {
+    $$("[data-newsletter]").forEach(function (form) {
+      var input = form.querySelector('input[type="email"]');
+      var trap = form.querySelector('[name="company"]');
+      var btn = form.querySelector('button[type="submit"]');
+      var msg = document.getElementById(input.getAttribute("aria-describedby"));
+      var sending = false;
+
+      function say(kind) {
+        msg.textContent = NEWSLETTER_MSG[kind] || NEWSLETTER_MSG.error;
+        msg.classList.toggle("is-ok", kind === "ok");
+        msg.classList.toggle("is-error", kind !== "ok");
+        if (kind === "invalid") input.setAttribute("aria-invalid", "true");
+        else input.removeAttribute("aria-invalid");
+      }
+      var refocus = false;
+      function busy(on) {
+        sending = on;
+        // disabling the button drops keyboard focus: give it back afterwards
+        if (on) refocus = document.activeElement === btn;
+        btn.disabled = on;
+        if (!on && refocus && (!document.activeElement || document.activeElement === document.body)) btn.focus({ preventScroll: true });
+        if (on) form.setAttribute("aria-busy", "true"); else form.removeAttribute("aria-busy");
+      }
+      input.addEventListener("input", function () {
+        if (input.getAttribute("aria-invalid")) { input.removeAttribute("aria-invalid"); msg.textContent = ""; }
+      });
+
+      form.addEventListener("submit", function (e) {
+        e.preventDefault();
+        if (sending) return;
+        var email = String(input.value || "").trim().toLowerCase();
+        msg.textContent = "";
+        if (!NEWSLETTER_EMAIL.test(email) || email.length > 254) { say("invalid"); input.focus(); return; }
+        // a bot filled in the hidden box: act as if it worked, send nothing
+        if (trap && trap.value) { say("ok"); input.value = ""; return; }
+        if (!has(CFG.url) || !has(CFG.publishableKey) || /PASTE_YOUR/i.test(CFG.publishableKey) || !window.fetch) {
+          say("error"); return;
+        }
+        busy(true);
+        var ctrl = window.AbortController ? new AbortController() : null;
+        var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, 15000);
+        fetch(String(CFG.url).replace(/\/+$/, "") + "/rest/v1/rpc/subscribe_newsletter", {
+          method: "POST",
+          headers: {
+            apikey: CFG.publishableKey,
+            "Content-Type": "application/json",
+            Accept: "application/json"
+          },
+          body: JSON.stringify({ p_email: email, p_source: location.pathname || "/" }),
+          signal: ctrl ? ctrl.signal : undefined
+        }).then(function (res) {
+          if (!res.ok) throw new Error("HTTP " + res.status);
+          return res.json();
+        }).then(function (answer) {
+          if (answer === "already") answer = "ok";      // an older 09: the same message either way
+          var kind = Object.prototype.hasOwnProperty.call(NEWSLETTER_MSG, answer) ? answer : "error";
+          say(kind);
+          if (kind === "ok") input.value = "";
+        }).catch(function (err) {
+          if (window.console) console.warn("Newsletter sign-up failed:", err && err.message);
+          say("error");
+        }).then(function () {
+          clearTimeout(timer);
+          busy(false);
+        });
+      });
+    });
+  }
+
   /* ---------- start ---------- */
   if (redirectOldHomeLinks()) return;
   initCommon();
+  initNewsletter();
   initMotion();
   initStoryMotion();
   showLoading();

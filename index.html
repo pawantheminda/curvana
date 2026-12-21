@@ -214,6 +214,26 @@
 </main>
 
 <!-- ===================== Footer (the same on every page; the Shop links come from the categories) ===================== -->
+<!-- ===================== Newsletter (the same on every page) =====================
+     "Join the Curvana list": app.js sends the address to the database
+     (subscribe_newsletter, supabase/09_newsletter.sql). No emails are sent. -->
+<section class="newsletter" aria-labelledby="newsletter-title">
+  <div class="newsletter__inner">
+    <h2 class="newsletter__title" id="newsletter-title">Join the Curvana list</h2>
+    <p class="newsletter__text">Be the first to hear about new arrivals, restocks and <span class="newsletter__nowrap">member-only</span> offers.</p>
+    <form class="newsletter__form" data-newsletter novalidate>
+      <label class="visually-hidden" for="newsletter-email">Email address</label>
+      <input class="newsletter__input" id="newsletter-email" name="email" type="email" placeholder="E-MAIL" autocomplete="email" autocapitalize="off" spellcheck="false" maxlength="254" required aria-describedby="newsletter-msg">
+      <!-- left empty by people; bots that fill in every box are ignored -->
+      <div class="newsletter__trap" aria-hidden="true"><label for="newsletter-company">Company</label><input id="newsletter-company" name="company" type="text" tabindex="-1" autocomplete="off"></div>
+      <button class="newsletter__btn" type="submit">Subscribe</button>
+    </form>
+    <p class="newsletter__msg" id="newsletter-msg" role="status" aria-live="polite"></p>
+    <noscript><p class="newsletter__msg">Please turn on JavaScript to sign up.</p></noscript>
+    <p class="newsletter__note">No spam. Unsubscribe any time. <a href="privacy.html#newsletter">Privacy policy</a></p>
+  </div>
+</section>
+
 <footer class="site-footer">
   <div class="site-footer__inner">
     <div class="site-footer__brand">

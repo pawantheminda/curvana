@@ -123,7 +123,7 @@
     <header class="page__head">
       <p class="eyebrow">Privacy</p>
       <h1 class="page__title">Privacy policy.</h1>
-      <p class="page__lead">How Curvana &amp; Co looks after your personal information. Last updated: 20 December 2026.</p>
+      <p class="page__lead">How Curvana &amp; Co looks after your personal information. Last updated: 21 December 2026.</p>
     </header>
 
     <div class="prose">
@@ -156,6 +156,9 @@
         <li><strong>Your orders</strong>: the same order details as above, linked to your account so you can see them in My orders.</li>
       </ul>
 
+      <h3>If you join our list</h3>
+      <p>If you sign up to the Curvana list at the bottom of any page, we store <strong>your email address</strong>, the date you signed up and which page you signed up on. More in <a href="#newsletter">Our email list</a> below.</p>
+
       <h3>Small technical details</h3>
       <p>Like every website, the companies that host ours keep short technical logs (for example your IP address and browser type) to keep the website running and secure. This website keeps a few things in your browser: your wishlist and bag, a copy of your last order while you're on its page, and a sign-in key if you have an account. We don't use advertising or tracking cookies, and we don't use analytics. <span class="placeholder">[To confirm: if you ever add Google Analytics, a Meta Pixel or similar, this section must change.]</span></p>
 
@@ -167,7 +170,16 @@
         <li>To answer your questions.</li>
         <li>To keep the website and your account secure, and to stop fake orders.</li>
       </ul>
-      <p>We never sell or rent your information. We don't send marketing emails. <span class="placeholder">[To confirm: if you plan to send newsletters or offers, you'll ask for permission separately.]</span></p>
+      <p>We never sell or rent your information. We only send news and offers by email if you join our list yourself.</p>
+
+      <h2 id="newsletter">Our email list</h2>
+      <p>The &ldquo;Join the Curvana list&rdquo; box at the bottom of every page is optional. If you sign up:</p>
+      <ul>
+        <li><strong>What we keep:</strong> your email address, the date you signed up and the page you signed up on. To stop people signing up lots of addresses, we also keep a scrambled code made from your internet (IP) address (not the address itself) for 1 day.</li>
+        <li><strong>What it&rsquo;s for:</strong> telling you about new arrivals, restocks and member-only offers. Nothing else. We haven&rsquo;t started sending these emails yet; for now we only keep your address for when we do.</li>
+        <li><strong>We never sell, rent or share your email address</strong> with anyone for their own marketing.</li>
+        <li><strong>To unsubscribe:</strong> reply to any of our emails, or email <a href="mailto:hello@curvanaco.lk">hello@curvanaco.lk</a> and ask to be taken off the list. We&rsquo;ll stop emailing you straight away.</li>
+      </ul>
 
       <h2 id="who-sees">Who can see it</h2>
       <ul>
@@ -185,6 +197,8 @@
         <li><strong>Orders:</strong> kept for our business records for <span class="placeholder">[To confirm: how long, e.g. 6 years for tax and accounting]</span>, then deleted. They stay even if you delete your account, but they're no longer linked to it.</li>
         <li><strong>WhatsApp and email messages:</strong> <span class="placeholder">[To confirm: how long you keep chats and emails.]</span></li>
         <li><strong>The scrambled code used against fake orders:</strong> 2 days.</li>
+        <li><strong>Your email address on our list:</strong> until you ask us to delete it. If you unsubscribe, we keep your address marked &ldquo;unsubscribed&rdquo; so we never email you by mistake; ask us and we&rsquo;ll delete it completely.</li>
+        <li><strong>The scrambled code used against fake sign-ups:</strong> 1 day.</li>
         <li><strong>The wishlist and bag in your browser:</strong> until you remove the pieces or clear your browser's data. When you sign out, the copy of your account's bag is removed from that browser.</li>
       </ul>
 
@@ -209,6 +223,26 @@
 </main>
 
 <!-- ===================== Footer (the same on every page; the Shop links come from the categories) ===================== -->
+<!-- ===================== Newsletter (the same on every page) =====================
+     "Join the Curvana list": app.js sends the address to the database
+     (subscribe_newsletter, supabase/09_newsletter.sql). No emails are sent. -->
+<section class="newsletter" aria-labelledby="newsletter-title">
+  <div class="newsletter__inner">
+    <h2 class="newsletter__title" id="newsletter-title">Join the Curvana list</h2>
+    <p class="newsletter__text">Be the first to hear about new arrivals, restocks and <span class="newsletter__nowrap">member-only</span> offers.</p>
+    <form class="newsletter__form" data-newsletter novalidate>
+      <label class="visually-hidden" for="newsletter-email">Email address</label>
+      <input class="newsletter__input" id="newsletter-email" name="email" type="email" placeholder="E-MAIL" autocomplete="email" autocapitalize="off" spellcheck="false" maxlength="254" required aria-describedby="newsletter-msg">
+      <!-- left empty by people; bots that fill in every box are ignored -->
+      <div class="newsletter__trap" aria-hidden="true"><label for="newsletter-company">Company</label><input id="newsletter-company" name="company" type="text" tabindex="-1" autocomplete="off"></div>
+      <button class="newsletter__btn" type="submit">Subscribe</button>
+    </form>
+    <p class="newsletter__msg" id="newsletter-msg" role="status" aria-live="polite"></p>
+    <noscript><p class="newsletter__msg">Please turn on JavaScript to sign up.</p></noscript>
+    <p class="newsletter__note">No spam. Unsubscribe any time. <a href="privacy.html#newsletter">Privacy policy</a></p>
+  </div>
+</section>
+
 <footer class="site-footer">
   <div class="site-footer__inner">
     <div class="site-footer__brand">

@@ -150,6 +150,16 @@ Click **Save home page** at the bottom. **Undo changes** puts everything back.
 
 If you change the WhatsApp number or the email address, tell Pawan too: the website keeps a copy of them in each page's HTML (`index.html`, `product.html`, `wishlist.html`, `bag.html`, `checkout.html`, `order.html`, `account.html`, `privacy.html`, `404.html`) for when the database can't be reached.
 
+### Newsletter
+
+The **Newsletter** tab lists the people who joined **the Curvana list** at the bottom of the shop's pages. (Needs `09_newsletter.sql`: until it's run, the tab says so.)
+
+- **The number at the top** is how many people are on the list now (people marked unsubscribed don't count).
+- **Search** by email address or page, and choose **Show**: *Subscribed* (the default), *Unsubscribed* or *Everyone*. Each row shows the address, when they joined and the page they joined on.
+- **Unsubscribed:** if someone replies to an email or writes to hello@curvanaco.lk asking to stop, switch it on for them. They're left out of the CSV from then on. Switch it off again if it was a mistake. If they sign up again themselves, they're back on the list. Addresses can't be deleted or changed from the dashboard; to delete one completely (if someone asks), ask Pawan to do it in Supabase.
+- **Download CSV:** everyone who's subscribed now (email, date joined, page), to import into an email service. Keep it private.
+- **Nothing sends emails yet.** The website only collects addresses.
+
 ### Backing up
 
 Open the **Backup** tab and click the buttons to download:
@@ -347,6 +357,24 @@ Optional. In **Products → Edit → Colours, photos & sizes**, each size of eac
 - **Visitors can't read the codes.** The `promo_codes` table is admin-only. The checkout's **Apply** button asks `check_promo` "is this one code good for my bag?", which answers yes with the discount, or no with a message, and never lists codes.
 - **Guessing is limited:** after 10 wrong codes from one internet connection in 10 minutes, it stops answering for a while ("Too many codes tried. Please wait 10 minutes…"). As with orders, only a scrambled code of the internet address is kept, and deleted after a day.
 - **Usage limits count orders that aren't cancelled.** Cancelling an order gives its use back.
+
+---
+
+## Newsletter ("Join the Curvana list")
+
+Every page has a sign-up box just above the footer: **JOIN THE CURVANA LIST**, an email box and a **Subscribe** button (stacked on phones), and "No spam. Unsubscribe any time." with a link to the privacy policy's [email list section](privacy.html#newsletter). It only **collects** addresses: no emails are sent by the website.
+
+What the visitor sees after **Subscribe**: "Thank you! You're on the list." (also when the address was already on the list, so the form never reveals who's on it), a note to type a valid email address, a "try again in a few minutes" note if there are too many sign-ups, or a general "couldn't sign you up" note (also what shows before 09 is run). The messages are read out by screen readers, and the button is switched off while sending. A hidden box that people never see catches simple bots: if it's filled in, the page says "Thank you" and sends nothing. Without JavaScript only the note and link show.
+
+### Switching it on: run 09_newsletter.sql
+
+*For Pawan, once, after 01.* Supabase → **SQL Editor** → **New query** → paste all of `supabase/09_newsletter.sql` → **Run**. The check at the bottom should show **one row, every column `true`**: `list_ready`, `each_email_once`, `emails_kept_lower_case`, `row_security_on`, `visitors_cant_touch_the_list`, `admins_change_only_the_switch`, `only_admins_read_the_list`, `limits_private`, `visitors_can_sign_up`, `sign_up_runs_safely`, `rejects_bad_emails`. It's safe to run again: it never deletes anyone from the list. Then reload the dashboard: the **Newsletter** tab shows the list.
+
+### How the list is kept safe
+
+- **Visitors can't read, change or delete the list.** The only way in from the website is `subscribe_newsletter(email, page)`, which checks the address, keeps it in small letters without spaces (each address only once), and answers with one word only: `ok`, `invalid` or `busy`. It says `ok` whether the address is new, back on the list or already on it, so nobody can use it to find out who's on the list.
+- **Limits:** at most 5 tries from one internet connection in 10 minutes, and 300 sign-ups in total in 10 minutes ("busy"). Only a scrambled code of the internet address is kept, and deleted after a day.
+- **Admins** can read the list and switch "unsubscribed" on or off, nothing else: no adding, changing addresses or deleting from the website.
 
 ---
 
@@ -570,6 +598,7 @@ How it works:
 7. Then `supabase/06_homepage.sql` (categories, hero slides, Koko). Its check at the bottom should be all `true`.
 8. Then `supabase/07_discounts.sql` (sale prices and promo codes). Its check at the bottom should be all `true`. If 04 or 05 is ever run again, run 07 again after it.
 9. Then `supabase/08_new_arrival_tile.sql` (the photo of the New arrival tile). Its check at the bottom should be all `true`.
+10. Then `supabase/09_newsletter.sql` (the "Join the Curvana list" sign-ups). Its check at the bottom should be all `true`.
 
 All these files are safe to run again. They don't delete anything, and the seed never overwrites rows that already exist.
 
@@ -627,7 +656,7 @@ where schemaname = 'public'
 order by tablename;
 ```
 
-Every row must say `rowsecurity = true`: `admins`, `cart_items`, `order_admin_notes`, `order_attempt_secret`, `order_attempts`, `order_payments`, `orders`, `products`, `profiles`, `site_settings` and `wishlists`. **Advisors → Security Advisor** should show no "RLS disabled" errors.
+Every row must say `rowsecurity = true`: `admins`, `cart_items`, `order_admin_notes`, `order_attempt_secret`, `order_attempts`, `newsletter_attempts`, `newsletter_secret`, `newsletter_subscribers`, `order_payments`, `orders`, `products`, `profiles`, `site_settings` and `wishlists`. **Advisors → Security Advisor** should show no "RLS disabled" errors.
 
 ### What the rules are
 
@@ -645,6 +674,8 @@ Every row must say `rowsecurity = true`: `admins`, `cart_items`, `order_admin_no
 | `admins` | none | none | read |
 | `promo_codes` | none (check one code through `check_promo()`; never list them) | the same | read, add, edit, delete |
 | `promo_attempts` (wrong-code counter) | none | none | none (only `check_promo()` uses it) |
+| `newsletter_subscribers` | none (sign up only through `subscribe_newsletter()`) | the same | read; switch "unsubscribed" on or off. Nobody adds, changes addresses or deletes from the website |
+| `newsletter_attempts`, `newsletter_secret` (sign-up limits) | none | none | none (only `subscribe_newsletter()` uses them) |
 | Storage `product-photos` | view photos by link | view photos by link | list, upload, replace, delete (images only, 5 MB each) |
 
 The admin dashboard relies on these rules. It never has more power than the signed-in person: a non-admin who signs in gets "You don't have access", and even if they bypassed the page with their own code, the database would refuse every change. The dashboard also checks that each save really changed a row, and only saves a product or the settings if nobody else changed them since they were opened.
@@ -676,7 +707,7 @@ In `index.html`, `product.html`, `wishlist.html`, `account.html`, `privacy.html`
 | `privacy.html` | Privacy policy, with the **[To confirm: …]** gaps to fill in |
 | `js/account.js` | The wishlist (browser or account), Sign in and the name menu in the header, and everything on `account.html` |
 | `js/supabase-config.js` | Supabase project address and **publishable** key, used by the shop and the dashboard |
-| `supabase/01_schema.sql`, `supabase/02_seed.sql`, `supabase/03_customer_accounts.sql`, `supabase/04_cart_checkout_orders.sql`, `supabase/05_colour_variants.sql`, `supabase/06_homepage.sql`, `supabase/07_discounts.sql`, `supabase/08_new_arrival_tile.sql` | The database tables, security rules and starting data, then the customer accounts switch and "delete my account", the cart, checkout and orders, the colours, the categories and home page, sale prices and promo codes, and the New arrival tile photo (see "Supabase setup") |
+| `supabase/01_schema.sql`, `supabase/02_seed.sql`, `supabase/03_customer_accounts.sql`, `supabase/04_cart_checkout_orders.sql`, `supabase/05_colour_variants.sql`, `supabase/06_homepage.sql`, `supabase/07_discounts.sql`, `supabase/08_new_arrival_tile.sql`, `supabase/09_newsletter.sql` | The database tables, security rules and starting data, then the customer accounts switch and "delete my account", the cart, checkout and orders, the colours, the categories and home page, sale prices and promo codes, the New arrival tile photo, and the newsletter list (see "Supabase setup") |
 | `index.html` | Home page: hero slider, Just landed, shop by category, our story, the WhatsApp and email section |
 | `shop.html` | Every piece, with category filters and search (`shop.html?category=dresses`, `?new=1`, `?sale=1`, `?q=…`) |
 | `size-guide.html` | The size chart, and delivery & exchanges |
