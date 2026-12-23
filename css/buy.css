@@ -171,7 +171,8 @@
   width: fit-content;
   margin: var(--space-4) auto var(--space-6);
   padding-block: var(--space-2);
-  font-size: var(--font-size-xs);
+  /* the same small caps as the "SIZE GUIDE" link above the sizes */
+  font-size: var(--font-size-2xs);
   letter-spacing: var(--letter-spacing-wide);
   text-transform: uppercase;
   color: var(--text-secondary);
@@ -330,9 +331,9 @@ html.qv-open body { overflow: hidden; }           /* the page behind doesn't scr
 .qv .wa-link { margin-block: var(--space-2) var(--space-4); }
 /* "Model is 5'5" and wears XL (UK 14) · Size guide" (product page: under the
    details list; quick view: under the buttons) */
-.model-line { font-size: var(--font-size-sm); color: var(--text-secondary); }
+.model-line { font-family: var(--font-body); font-weight: var(--font-weight-regular); font-size: var(--font-size-xs); line-height: 1.5; color: var(--color-ink-muted); }
 .model-line__link { white-space: nowrap; }
-.model-line a { color: var(--text-primary); border-bottom: var(--border-width-hairline) solid currentColor; }
+.model-line a { color: var(--color-ink); border-bottom: var(--border-width-hairline) solid currentColor; }
 .model-line a:hover { color: var(--text-accent); }
 .qv .model-line { margin-top: var(--space-2); }
 

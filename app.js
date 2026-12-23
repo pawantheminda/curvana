@@ -83,13 +83,15 @@
     var tick = '<svg class="ticks__icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3 8.4l3.1 3.1L13 4.6" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
     return '<ul class="ticks">' + lines.map(function (t) { return "<li>" + tick + "<span>" + esc(t) + "</span></li>"; }).join("") + "</ul>";
   }
-  /* Occasion, Fabric, Fit and Care as a list (only the ones filled in) */
+  /* Occasion, Fabric, Fit and Care, one line each (only the ones filled in),
+     styled exactly like the "COLOUR: BLACK" line above them (.pick-label),
+     with the values in normal case because they can be long */
   function detailsListHTML(p) {
     var rows = [["Occasion", p.occasion], ["Fabric", p.fabric], ["Fit", p.fit], ["Care", p.care]].filter(function (r) { return has(r[1]); });
     if (!rows.length) return "";
-    return '<ul class="pdp-details">' + rows.map(function (r) {
-      return "<li><span class=\"pdp-details__label\">" + r[0] + ":</span> " + esc(String(r[1]).trim()) + "</li>";
-    }).join("") + "</ul>";
+    return '<div class="pdp-details">' + rows.map(function (r) {
+      return '<p class="pick-label pdp-details__line">' + r[0] + ': <span class="pick-label__value pdp-details__value">' + esc(String(r[1]).trim()) + "</span></p>";
+    }).join("") + "</div>";
   }
   /* "Model is 5'5" and wears XL (UK 14) · Size guide": what's filled in of
      the model's height and size, the UK size when there is one, and a link to
@@ -1935,7 +1937,7 @@
     // inches get one " (not two, when it was typed in the dashboard already)
     var inch = function (v) { v = String(v).trim(); return /["″”]$/.test(v) ? v.replace(/["″”]+$/, '"') : v + '"'; };
     var mTable = cols.length
-      ? '<div class="table-box table-box--fit"><table class="size-table size-table--fit"><thead><tr><th scope="col">Size</th>' + cols.map(function (c) { return '<th scope="col">' + esc(c) + "</th>"; }).join("") + "</tr></thead><tbody>" +
+      ? '<div class="table-box table-box--fit"><table class="size-table size-table--fit' + (cols.length > 5 ? " size-table--many" : "") + '"><thead><tr><th scope="col">Size</th>' + cols.map(function (c) { return '<th scope="col">' + esc(c) + "</th>"; }).join("") + "</tr></thead><tbody>" +
         Object.keys(mRows).map(function (s) {
           return '<tr data-size="' + esc(s) + '"><td>' + esc(s) + "</td>" + cols.map(function (c) {
             var v = mRows[s][c];
