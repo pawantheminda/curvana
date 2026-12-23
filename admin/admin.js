@@ -271,6 +271,12 @@
      ------------------------------------------------------------------ */
   var sb = null;
   var currentUser = null;
+  /* "owner" (in admins) or "staff" (17_team_and_activity.sql). Staff see orders, customers and
+     stock only; the database refuses them everything else whatever the page shows */
+  var access = null;
+  var STAFF_TABS = ["overview", "orders", "customers", "products"];
+  function isStaff() { return access === "staff"; }
+  function noSuchFunction(err) { return !!err && /^(PGRST202|42883)$/.test(String(err.code || "")); }
   var entered = false;          // dashboard (or "no access") shown for currentUser
   var signingOut = false;
   var inRecovery = false;       // opened from a "reset password" email
@@ -378,8 +384,15 @@
     setLoadingText("Checking your access…");
     showView("loading");
     var r;
-    try { r = await withSignal(sb.rpc("is_admin")); } catch (e) { r = { error: e }; }
+    try { r = await withSignal(sb.rpc("my_role")); } catch (e) { r = { error: e }; }
     if (currentUser !== user) return;            // signed out meanwhile
+    if (r.error && noSuchFunction(r.error)) {
+      // before 17_team_and_activity.sql: admins only, as before
+      data.teamDb = false;
+      try { r = await withSignal(sb.rpc("is_admin")); } catch (e) { r = { error: e }; }
+      if (currentUser !== user) return;
+      if (!r.error) r = { data: r.data === true ? "owner" : null };
+    } else if (!r.error) data.teamDb = true;
     if (r.error) {
       var m = errText(r.error).toLowerCase();
       if (/jwt|token|session|auth/.test(m) || String(r.error.code) === "PGRST301") {
@@ -389,7 +402,9 @@
       showOffline(capital(friendly(r.error)));
       return;
     }
-    if (r.data !== true) { showView("denied"); return; }
+    if (r.data !== "owner" && r.data !== "staff") { showView("denied"); return; }
+    access = r.data;
+    applyAccess();
     showView("dash");
     selectTab(activeTab, false);
     if (activeTab === "overview") {
@@ -418,6 +433,10 @@
     currentUser = null;
     entered = false;
     signingOut = false;
+    access = null;
+    applyAccess();
+    teamReset();
+    stockEd = null;
     discardEditors();
     data.products = []; data.settings = null; data.categories = null; data.promos = null; data.promoUsage = null; data.loaded = false;
     visReset();
@@ -520,12 +539,19 @@
   var wideScreen = window.matchMedia ? window.matchMedia("(min-width: 64em)") : { matches: true };
 
   /* show one section. focusHeading: move the keyboard to its heading (after a click in the menu) */
+  var SETTINGS_PAGES = ["settings", "team", "activity"];
   function selectTab(name, focusHeading) {
+    if (isStaff() && STAFF_TABS.indexOf(name) < 0) name = "overview";
     activeTab = name;
+    var inSettings = SETTINGS_PAGES.indexOf(name) >= 0;
     tabs.forEach(function (t) {
-      if (t.getAttribute("data-tab") === name) t.setAttribute("aria-current", "page");
+      var tn = t.getAttribute("data-tab");
+      // (the menu's Settings stays marked on Team and Activity)
+      if (tn === name || (inSettings && tn === "settings" && t.classList.contains("sidenav__item"))) t.setAttribute("aria-current", "page");
       else t.removeAttribute("aria-current");
     });
+    var subnav = $("[data-subnav]");
+    if (subnav) subnav.hidden = !inSettings || isStaff();
     $$("[data-panel]").forEach(function (p) { p.hidden = p.getAttribute("data-panel") !== name; });
     if (name === "overview" && data.loaded) renderOverview();
     closeNav(false);
@@ -561,7 +587,10 @@
   document.addEventListener("keydown", function (e) { if (e.key !== "Shift") stopTitleWatch(); }, true);
   /* what each section loads when it's opened */
   function openTab(name) {
+    if (isStaff() && STAFF_TABS.indexOf(name) < 0) name = "overview";
     selectTab(name, true);
+    if (name === "team") loadTeam();
+    if (name === "activity") loadActivity(true);
     if (!data.loaded) return;
     if (name === "orders" && !orderEd) loadOrders(orders.loaded);
     if (name === "discounts" && !promoEd) loadPromoUsage(true);    // the counts change as orders come in
@@ -634,9 +663,9 @@
     try {
       res = await Promise.all([fetchProducts(), fetchSettings(),
         fetchCategories().then(function (r) { return r; }, function (e) { return { error: e }; }),
-        fetchPromos().then(function (r) { return r; }, function (e) { return { error: e }; }),
-        fetchCosts().then(function (r) { return r; }, function (e) { return { error: e }; }),
-        fetchWaits().then(function (r) { return r; }, function (e) { return { error: e }; })]);
+        isStaff() ? { data: null } : fetchPromos().then(function (r) { return r; }, function (e) { return { error: e }; }),
+        isStaff() ? { data: [] } : fetchCosts().then(function (r) { return r; }, function (e) { return { error: e }; }),
+        isStaff() ? { data: [] } : fetchWaits().then(function (r) { return r; }, function (e) { return { error: e }; })]);
     }
     catch (e) { res = [{ error: e }, { error: e }, { error: e }, { error: e }, { error: e }, { error: e }]; }
     if (!currentUser) return;
@@ -660,8 +689,8 @@
     data.promos = res[3].data ? res[3].data : null;
     // 16_product_tools.sql: its tables are there (cost prices and requests: admins only)
     data.productTools = !noSuchTable(res[4].error);
-    data.costs = data.productTools && !res[4].error ? costsFrom(res[4].data) : null;
-    data.waits = data.productTools && !res[5].error ? (res[5].data || []) : null;
+    data.costs = data.productTools && !res[4].error && !isStaff() ? costsFrom(res[4].data) : null;     // never for staff
+    data.waits = data.productTools && !res[5].error && !isStaff() ? (res[5].data || []) : null;
     if (data.colourDb === undefined) {
       if (data.products.length) data.colourDb = data.products.some(function (p) { return Object.prototype.hasOwnProperty.call(p, "colours"); });
       else {
@@ -675,15 +704,17 @@
     data.loaded = true;
     loadOldSlugs();
     sortProducts();
-    if (!productEd) renderProductList();
-    if (!settingsEd || !settingsEd.dirty()) openSettings();
-    if (!homeEd || !homeDirty()) openHome();
-    if (!catEd) renderCategories();
-    if (!promoEd) renderPromos();
-    loadPromoUsage(true);
+    if (!productEd && !stockEd) renderProductList();
     loadOrders(orders.loaded);
-    loadSubs(subs.loaded);
-    loadOverviewVisitors(false);
+    if (!isStaff()) {
+      if (!settingsEd || !settingsEd.dirty()) openSettings();
+      if (!homeEd || !homeDirty()) openHome();
+      if (!catEd) renderCategories();
+      if (!promoEd) renderPromos();
+      loadPromoUsage(true);
+      loadSubs(subs.loaded);
+      loadOverviewVisitors(false);
+    }
     if (activeTab === "overview") renderOverview();
   }
 
@@ -1091,7 +1122,7 @@
   }
   /* the requests again (they come in all the time): with the orders' refresh */
   async function loadWaits() {
-    if (!sb || !productToolsDb()) return;
+    if (!sb || !productToolsDb() || isStaff()) return;
     var r;
     try { r = await fetchWaits(); } catch (e) { r = { error: e }; }
     if (!currentUser || r.error) return;
@@ -1205,7 +1236,7 @@
   }
   /* the cost of each order's pieces when it was placed (orders.costs: {order id: row}) */
   async function loadOrderCosts() {
-    if (!sb || !productToolsDb()) { orders.costs = null; return; }
+    if (!sb || !productToolsDb() || isStaff()) { orders.costs = null; return; }
     var r;
     try { r = await withSignal(sb.from("order_costs").select("order_id, items, total_cost").order("updated_at", { ascending: false }).limit(2000)); }
     catch (e) { r = { error: e }; }
@@ -1359,7 +1390,7 @@
     panel.innerHTML =
       '<div class="panel-head">' +
         '<div><p class="eyebrow">Shop</p><h1 class="panel-title" tabindex="-1" data-list-title>Products</h1></div>' +
-        '<div class="panel-actions"><button class="btn btn--solid" type="button" data-act="new">' + icon("i-plus") + "Add product</button></div>" +
+        (isStaff() ? "" : '<div class="panel-actions"><button class="btn btn--solid" type="button" data-act="new">' + icon("i-plus") + "Add product</button></div>") +
       "</div>" +
       '<div class="list-tools">' +
         '<div class="field"><label for="p-search">Search</label><input id="p-search" type="search" placeholder="Name, colour, code…" data-list-q value="' + esc(listFilter.q) + '" autocomplete="off"></div>' +
@@ -1384,6 +1415,10 @@
   }
 
   function rowHtml(p, i, total, canMove) {
+    if (isStaff()) { var h = ownerRowHtml(p, i, total, false); return h.slice(0, h.indexOf("</li>") + 5); }
+    return ownerRowHtml(p, i, total, canMove);
+  }
+  function ownerRowHtml(p, i, total, canMove) {
     var all = productPhotos(p);
     var first = all[0] ? photoUrl(all[0].small || all[0].src) : "";
     var inStock = p.sizes || [];            // in stock in any colour
@@ -1428,6 +1463,10 @@
         money +
         '<p class="prow__sizes"><span class="visually-hidden">Sizes in stock: </span>' + chips + "</p>" +
       "</div>" +
+      (isStaff()
+        ? '<div class="prow__shop"><span class="prow__state">' + (p.published ? "On the shop" : "Hidden") + "</span></div>" +
+          '<div class="prow__actions"><button class="mini-btn" type="button" data-act="edit" aria-label="Change stock of ' + name + '">Stock</button></div></li>'
+        : "") +
       '<div class="prow__shop"><label class="switch"><input type="checkbox" data-act="publish"' + (p.published ? " checked" : "") + ' aria-label="' + name + ' is on the shop"><span class="switch__text">On the shop</span></label></div>' +
       '<div class="prow__actions">' +
         '<button class="mini-btn" type="button" data-act="edit" aria-label="Edit ' + name + '">Edit</button>' +
@@ -1440,9 +1479,11 @@
   function renderRows(focusSel) {
     var panel = $("[data-panel=products]"), ul = $("[data-plist]", panel);
     if (!ul) return;
-    var list = visibleProducts(), canMove = !filtersOn() && list.length > 1;
+    var list = visibleProducts(), canMove = !filtersOn() && list.length > 1 && !isStaff();
     var live = data.products.filter(isLive).length, later = data.products.filter(scheduled).length;
-    $("[data-list-count]", panel).textContent = filtersOn()
+    $("[data-list-count]", panel).textContent = isStaff()
+      ? (filtersOn() ? plural(list.length, "product") + " found." : plural(data.products.length, "product") + ", " + live + " on the shop.") + " Click “Stock” to change a product’s sizes and counts."
+      : filtersOn()
       ? plural(list.length, "product") + " found. Clear the search and category to change the order."
       : plural(data.products.length, "product") + ", " + live + " on the shop" + (later ? ", " + later + " scheduled" : "") +
         ". Drag a product by its handle, or use the arrows, to change the shop order (“Featured”).";
@@ -1479,8 +1520,9 @@
   });
   productsPanel.addEventListener("click", function (e) {
     var b = e.target.closest("button[data-act]");
-    if (!b || productEd) return;
+    if (!b || productEd || stockEd) return;
     var act = b.getAttribute("data-act");
+    if (isStaff() && act !== "edit") return;
     if (act === "new") { openProduct(null); return; }
     var row = b.closest("[data-id]"), p = row && findProduct(row.getAttribute("data-id"));
     if (!p) return;
@@ -1492,7 +1534,7 @@
 
   dragSort(productsPanel, {
     list: "[data-plist]", row: "[data-id]", key: "data-id",
-    can: function () { return !productEd && !listBusy && !filtersOn(); },
+    can: function () { return !productEd && !stockEd && !isStaff() && !listBusy && !filtersOn(); },
     done: function (id, to) { var p = findProduct(id); if (p) move(p, to, "drag"); }
   });
 
@@ -1744,6 +1786,7 @@
   }
 
   function openProduct(p) {
+    if (isStaff()) { if (p) openStock(p); return; }
     var isNew = !p;
     var src = isNew ? blankProduct() : clone(p);
     var panel = $("[data-panel=products]");
@@ -2122,7 +2165,7 @@
     return photosBusy(productEd) > 0 || snapshotOf(costBoxValue()) !== productEd.snapshot;
   }
   function isDirty() {
-    return productDirty() || !!(settingsEd && settingsEd.dirty()) || homeDirty() || categoryDirty() || promoDirty() || orderDirty();
+    return productDirty() || stockDirty() || !!(settingsEd && settingsEd.dirty()) || homeDirty() || categoryDirty() || promoDirty() || orderDirty();
   }
 
   function refreshEditorHead() {
@@ -3253,7 +3296,7 @@
     if (r.error) return;
     data.products = r.data || [];
     sortProducts();
-    if (!productEd) renderProductList();
+    if (!productEd && !stockEd) renderProductList();
   }
 
   if (catPanel) {
@@ -5359,7 +5402,7 @@
           '<div class="ov-hello">' +
             '<div><p class="ov-hello__date" data-ov-date></p><h1 class="ov-hello__title" tabindex="-1" data-ov-greet></h1></div>' +
             '<div class="ov-quick">' +
-              '<button class="btn btn--solid" type="button" data-ov-act="new-product">' + icon("i-plus") + "Add product</button>" +
+              (isStaff() ? "" : '<button class="btn btn--solid" type="button" data-ov-act="new-product">' + icon("i-plus") + "Add product</button>") +
               '<button class="btn btn--outline" type="button" data-ov-act="orders">View orders</button>' +
               '<a class="btn btn--outline" href="/" target="_blank" rel="noopener">View site<span class="visually-hidden"> (opens in a new tab)</span></a>' +
               '<button class="btn btn--outline ov-sound" type="button" data-ov-act="sound" aria-pressed="true" data-k="sound"></button>' +
@@ -5430,11 +5473,15 @@
       '<div class="card ov-stat"><h2 class="ov-stat__label">Sales today</h2>' +
         '<p class="ov-stat__num">' + (ok ? "<small>LKR</small>" + esc(st.total.toLocaleString("en-LK")) : dash) + "</p>" +
         '<p class="ov-stat__sub">' + (ok ? change + "<br>This month: <strong>" + esc(lkr(monthTotal)) + "</strong>" + ovProfitText(t, month) : "Orders didn’t load") + "</p></div>" +
-      '<div class="card ov-stat"><h2 class="ov-stat__label">Visitors today</h2>' +
+      (isStaff()
+        ? '<div class="card ov-stat"><h2 class="ov-stat__label">To pack</h2>' +
+            '<p class="ov-stat__num">' + (ok ? liveOrders().filter(function (o) { return orderStage(o) === "topack"; }).length : dash) + "</p>" +
+            '<p class="ov-stat__sub">' + (ok ? "Paid or cash on delivery, not shipped yet" : "Orders didn’t load") + "</p></div>"
+        : '<div class="card ov-stat"><h2 class="ov-stat__label">Visitors today</h2>' +
         '<p class="ov-stat__num">' + (typeof v === "number" ? esc(v.toLocaleString("en-GB")) : v === undefined ? "…" : dash) + "</p>" +
         '<p class="ov-stat__sub">' + (typeof v === "number"
           ? (v && ok ? "<strong>" + (Math.round(todays.length * 1000 / v) / 10) + "%</strong> became orders (" + plural(todays.length, "order") + " ÷ " + plural(v, "visit") + ")" : "Conversion shows once there are visits")
-          : v === undefined ? "Loading…" : "Visitors didn’t load. See the Visitors page.") + "</p></div>" +
+          : v === undefined ? "Loading…" : "Visitors didn’t load. See the Visitors page.") + "</p></div>") +
       '<div class="card ov-stat"><h2 class="ov-stat__label">Low stock</h2>' +
         '<p class="ov-stat__num">' + (alerts ? alerts.length : dash) + "</p>" +
         '<p class="ov-stat__sub">' + (alerts ? (alerts.length ? "Colour + size options with " + LOW_STOCK + " or fewer left" + (soldOut ? ", <strong>" + soldOut + "</strong> sold out" : "") : "Nothing is running low") : "Products didn’t load") + "</p></div>";
@@ -5456,8 +5503,8 @@
   function ovWaits() {
     var box = $("[data-ov=waits]", ovPanel);
     if (!box) return;
-    box.hidden = !productToolsDb();
-    if (!productToolsDb()) { box.innerHTML = ""; return; }
+    box.hidden = !productToolsDb() || isStaff();
+    if (box.hidden) { box.innerHTML = ""; return; }
     var groups = waitGroups(null), n = groups.reduce(function (a, g) { return a + g.n; }, 0);
     box.innerHTML = '<div class="card__head"><h2 class="card__title" id="ov-wait-t">Waiting for restock</h2>' +
         (n ? '<button class="card__link" type="button" data-ov-act="waits-csv" data-k="waits-csv">Export CSV</button>' : "") + "</div>" +
@@ -5671,7 +5718,7 @@
 
   /* today's visits (the Visitors function; kept 10 minutes like the Visitors page) */
   async function loadOverviewVisitors(force) {
-    if (!sb || ov.visitsLoading) return;
+    if (!sb || ov.visitsLoading || isStaff()) return;
     if (!force && ov.visits !== undefined && Date.now() - ov.visitsAt < VIS_KEEP_MS) return;
     var have = vis.got.today;
     if (!force && have && Date.now() - have.at < VIS_KEEP_MS) { ov.visits = have.d.totals.visits; ov.visitsAt = have.at; if (activeTab === "overview") renderOverview(); return; }
@@ -5688,6 +5735,7 @@
   /* open a product from the Overview (asks first if another product has unsaved changes) */
   async function goToProduct(p) {
     selectTab("products", false);
+    if (isStaff()) { if (p) openStock(p); return; }
     if (productEd) {
       if (p && productEd.id === p.id) { window.scrollTo(0, 0); var t = $("[data-ed-title]"); if (t) t.focus({ preventScroll: true }); return; }
       await closeProduct();
@@ -6244,7 +6292,7 @@
     try {
       r = await Promise.all([
         withSignal(sb.from("profiles").select("id, full_name, phone, address, created_at").limit(5000)),
-        withSignal(sb.from("admins").select("user_id"))
+        isStaff() ? { data: [] } : withSignal(sb.from("admins").select("user_id"))      // (owners only: staff can't read it)
       ]);
     } catch (e) { r = [{ error: e }, { error: e }]; }
     cust.loading = false;
@@ -6823,6 +6871,382 @@
       if (act === "retry") { loadReport(); return; }
       if (act === "csv") { downloadReportPart(key); return; }
       if (act === "table") { rep.show[key] = !rep.show[key]; renderReport(); var again = $('[data-ract="table"][data-key="' + key + '"]', repPanel); if (again) again.focus({ preventScroll: true }); }
+    });
+  }
+
+  /* ------------------------------------------------------------------
+     STAFF AND OWNERS (17_team_and_activity.sql)
+     Staff see Overview, Orders, Customers and Products (stock only). The
+     menu hides the rest, but that's only tidiness: the database refuses
+     staff everything else (RLS and the functions in 17).
+     ------------------------------------------------------------------ */
+  function applyAccess() {
+    var staff = isStaff();
+    document.body.classList.toggle("is-staff", staff);
+    tabs.forEach(function (t) {
+      var li = t.closest("li"), off = staff && STAFF_TABS.indexOf(t.getAttribute("data-tab")) < 0;
+      if (li && t.classList.contains("sidenav__item")) li.hidden = off;
+    });
+    $$("[data-role-label]").forEach(function (el) { el.textContent = staff ? "Staff" : access === "owner" ? "Owner" : ""; el.hidden = !access; });
+    if (staff && STAFF_TABS.indexOf(activeTab) < 0) activeTab = "overview";
+  }
+
+  /* ---------- the stock page (staff): sizes in or out, and how many ---------- */
+  var stockEd = null;
+  function stockDirty() {
+    if (!stockEd) return false;
+    return JSON.stringify(stockChanges()) !== "[]";
+  }
+  /* what's on the page vs the product as it was: [{colour_id, size, in_stock, count}] */
+  function stockChanges() {
+    if (!stockEd) return [];
+    var out = [], panel = $("[data-panel=products]");
+    stockEd.colours.forEach(function (c) {
+      SIZES.forEach(function (s) {
+        var tog = $('[data-st-colour="' + c.key + '"] [data-st-size="' + s + '"]', panel);
+        var box = $('[data-st-colour="' + c.key + '"] [data-st-count="' + s + '"]', panel);
+        if (!tog) return;
+        var on = tog.checked, raw = box ? box.value.replace(/\s/g, "") : "";
+        var cnt = raw === "" ? null : /^\d{1,4}$/.test(raw) ? Number(raw) : raw;
+        if (cnt === 0) on = false;
+        var was = c.sizes.indexOf(s) >= 0, wasN = typeof c.stock[s] === "number" ? c.stock[s] : null;
+        if (on !== was || cnt !== wasN) out.push({ colour_id: c.id, size: s, in_stock: on, count: cnt });
+      });
+    });
+    return out;
+  }
+  function openStock(p) {
+    var panel = $("[data-panel=products]"), cols = productColours(p);
+    stockEd = { id: p.id, name: p.name, colours: cols.map(function (c, i) { return { key: "c" + i, id: c.id || "", name: c.name || "", hex: c.hex || "", sizes: (c.sizes || []).slice(), stock: c.stock || {} }; }) };
+    var counts = stockColumn();
+    panel.innerHTML =
+      '<div class="editor-head">' +
+        '<button class="back-btn" type="button" data-st="back">' + icon("i-arrow-l") + "All products</button>" +
+        '<h1 class="editor-title" tabindex="-1" data-st-title>' + esc(p.name) + "</h1>" +
+        '<p class="order-sub">Stock only. A count of 0 means sold out; typing more puts the size back in stock. Leave “How many” empty to not count that size.</p>' +
+      "</div>" +
+      '<form class="stock-form" data-st-form novalidate>' +
+        stockEd.colours.map(function (c, n) {
+          return section("st" + n, (cols.length > 1 || c.name ? cdot(c.hex) + esc(c.name || "Colour") : "Sizes"), "",
+            '<div class="size-toggles" role="group" aria-label="Sizes in stock' + (c.name ? " in " + esc(c.name) : "") + '" data-st-colour="' + c.key + '">' + SIZES.map(function (s) {
+              var on = c.sizes.indexOf(s) >= 0, nn = typeof c.stock[s] === "number" ? String(c.stock[s]) : "";
+              var id = "st-" + c.key + "-" + s;
+              var toggle = '<label class="size-toggle' + (on ? "" : " is-out") + '">' +
+                '<span><span class="size-toggle__size">' + s + '</span><span class="size-toggle__state">' + (on ? "In stock" : "Sold out") + "</span></span>" +
+                '<span class="switch switch--bare"><input type="checkbox" data-st-size="' + s + '"' + (on ? " checked" : "") + ' aria-label="' + esc((c.name ? c.name + " " : "") + "size " + s) + ' in stock"></span></label>';
+              return '<div class="size-cell">' + toggle + (counts ?
+                '<div class="size-count"><label for="' + id + '">How many</label>' +
+                  '<input id="' + id + '" type="text" inputmode="numeric" maxlength="4" data-st-count="' + s + '" value="' + esc(nn) + '" placeholder="Not counted" aria-describedby="' + id + '-err">' +
+                  '<p class="field__error" id="' + id + '-err"></p></div>' : "") + "</div>";
+            }).join("") + "</div>");
+        }).join("") +
+        '<div class="savebar"><p class="savebar__state" data-st-status aria-live="polite"></p>' +
+          '<div class="savebar__actions"><button class="btn btn--outline" type="button" data-st="back">Cancel</button>' +
+          '<button class="btn btn--solid" type="submit" data-st-save>Save stock</button></div></div>' +
+      "</form>";
+    window.scrollTo(0, 0);
+    $("[data-st-title]", panel).focus({ preventScroll: true });
+  }
+  function setStockToggle(input, on) {
+    input.checked = on;
+    var lab = input.closest(".size-toggle");
+    lab.classList.toggle("is-out", !on);
+    $(".size-toggle__state", lab).textContent = on ? "In stock" : "Sold out";
+  }
+  async function closeStock(force) {
+    if (!stockEd) return true;
+    if (!force && stockDirty() && !(await confirmDiscard())) return false;
+    var id = stockEd.id;
+    stockEd = null;
+    renderProductList('[data-id="' + id + '"] [data-act="edit"]');
+    return true;
+  }
+  async function saveStock() {
+    var ed = stockEd, panel = $("[data-panel=products]"), bad = null;
+    $$("[data-st-count]", panel).forEach(function (i) {
+      var v = i.value.replace(/\s/g, ""), err = $("#" + i.id + "-err");
+      var wrong = v !== "" && !/^\d{1,4}$/.test(v);
+      err.textContent = wrong ? "A whole number from 0 to 9999, or empty." : "";
+      if (wrong) { i.setAttribute("aria-invalid", "true"); bad = bad || i; } else i.removeAttribute("aria-invalid");
+    });
+    if (bad) { bad.focus(); return; }
+    var changes = stockChanges(), status = $("[data-st-status]", panel), btn = $("[data-st-save]", panel);
+    if (!changes.length) { status.textContent = "Nothing has changed."; return; }
+    btn.disabled = true; status.textContent = "Saving…";
+    var r;
+    try { r = await withSignal(sb.rpc("set_product_stock", { p_product: ed.id, p_changes: changes })); } catch (e) { r = { error: e }; }
+    if (stockEd !== ed) return;
+    btn.disabled = false;
+    if (r.error) {
+      status.textContent = "";
+      toast(noSuchFunction(r.error) ? "Stock can’t be changed yet: the owner needs to run 17_team_and_activity.sql." : "Not saved: " + capital(friendly(r.error, "the stock didn't save")), "error");
+      return;
+    }
+    // the product as the database has it now
+    var f;
+    try { f = await withSignal(sb.from("products").select("*").eq("id", ed.id).maybeSingle()); } catch (e) { f = { error: e }; }
+    var i = data.products.indexOf(findProduct(ed.id));
+    if (!f.error && f.data && i >= 0) data.products[i] = f.data;
+    else if (i >= 0) data.products[i].colours = r.data;
+    toast("Stock saved for " + ed.name + " (" + plural(changes.length, "size") + ").");
+    if (stockEd === ed) await closeStock(true);
+  }
+  productsPanel.addEventListener("change", function (e) {
+    if (!stockEd) return;
+    var t = e.target;
+    if (t.matches("[data-st-size]")) setStockToggle(t, t.checked);
+    if (t.matches("[data-st-count]")) {
+      var v = t.value.replace(/\s/g, ""), tog = $('[data-st-size="' + t.getAttribute("data-st-count") + '"]', t.closest("[data-st-colour]"));
+      if (v === "0") setStockToggle(tog, false);
+      else if (/^[1-9]\d{0,3}$/.test(v)) setStockToggle(tog, true);
+    }
+    var st = $("[data-st-status]"); if (st) st.textContent = stockDirty() ? "Not saved yet." : "";
+  });
+  productsPanel.addEventListener("click", function (e) {
+    if (!stockEd) return;
+    var b = e.target.closest("[data-st]");
+    if (b && b.getAttribute("data-st") === "back") closeStock(false);
+  });
+  productsPanel.addEventListener("submit", function (e) {
+    if (!stockEd || !e.target.matches("[data-st-form]")) return;
+    e.preventDefault();
+    saveStock();
+  });
+
+  /* ---------- Settings → Team (owners) ---------- */
+  var teamPanel = $("[data-panel=team]");
+  var team = { list: null, loading: false, error: null, msg: "" };
+  function teamReset() {
+    team.list = null; team.error = null; team.msg = "";
+    alog.rows = []; alog.done = false; alog.error = null; alog.f = { area: "", who: "", from: "", to: "", q: "" };
+    if (teamPanel) teamPanel.innerHTML = "";
+    if (actPanel) actPanel.innerHTML = "";
+  }
+  function subHead(title, intro) {
+    return '<div class="panel-head"><div><p class="eyebrow">Settings</p><h1 class="panel-title" tabindex="-1">' + title + "</h1>" +
+      (intro ? '<p class="panel-intro">' + intro + "</p>" : "") + "</div></div>";
+  }
+  function needs17(what) {
+    return '<div class="notice"><p>' + what + " appears once <code>supabase/17_team_and_activity.sql</code> has been run (see the README: <strong>Team and activity log: run 17_team_and_activity.sql</strong>).</p></div>";
+  }
+  async function loadTeam() {
+    if (!sb || isStaff() || team.loading) return;
+    if (data.teamDb === false) { renderTeam(); return; }
+    team.loading = true;
+    if (!team.list) teamPanel.innerHTML = subHead("Team") + '<p class="loading-block" role="status">Loading the team…</p>';
+    var r;
+    try { r = await withSignal(sb.rpc("team_list")); } catch (e) { r = { error: e }; }
+    team.loading = false;
+    if (!currentUser) return;
+    if (r.error && noSuchFunction(r.error)) data.teamDb = false;
+    team.error = r.error && !noSuchFunction(r.error) ? r.error : null;
+    team.list = r.error ? null : (r.data || []);
+    if (activeTab === "team") renderTeam();
+  }
+  var TEAM_ANSWERS = {
+    added: function (e) { return e + " is now staff. They can sign in at this page with their own email and password."; },
+    invited: function (e) { return e + " is invited. They become staff once they have a login with this email (see “How staff sign in” below)."; },
+    already: function (e) { return e + " is already staff."; },
+    already_invited: function (e) { return e + " is already invited."; },
+    owner: function (e) { return e + " is an owner. Owners already see everything."; },
+    invalid: function () { return "That doesn’t look like an email address."; },
+    full: function () { return "The team is full (30 staff and invites). Remove someone first."; }
+  };
+  function renderTeam(focusSel) {
+    if (!teamPanel) return;
+    if (data.teamDb === false) { teamPanel.innerHTML = subHead("Team") + needs17("The team"); return; }
+    if (!team.list && !team.error) return;
+    var list = team.list || [], owners = list.filter(function (m) { return m.role === "owner"; }), staff = list.filter(function (m) { return m.role !== "owner"; });
+    var row = function (m) {
+      var invited = m.status === "invited";
+      return "<tr>" +
+        '<th scope="row" class="team__email">' + esc(m.email) + "</th>" +
+        '<td data-label="Role">' + (m.role === "owner" ? "Owner" : "Staff") + (invited ? ' <span class="badge badge--hidden">Invited</span>' : "") + "</td>" +
+        '<td data-label="Since">' + esc(when(m.since, false)) + "</td>" +
+        '<td data-label="Last signed in">' + (m.last_sign_in ? esc(when(m.last_sign_in, true)) : invited ? "Not yet" : "—") + "</td>" +
+        '<td class="team__act">' + (m.role === "owner" ? '<span class="team__note">Change owners in Supabase</span>'
+          : '<button class="mini-btn mini-btn--danger" type="button" data-team="remove" data-email="' + esc(m.email) + '" aria-label="' + (invited ? "Cancel the invite for " : "Remove ") + esc(m.email) + '">' + (invited ? "Cancel invite" : "Remove") + "</button>") + "</td>" +
+      "</tr>";
+    };
+    teamPanel.innerHTML = subHead("Team", "Owners see everything. Staff see and update <strong>orders</strong>, <strong>customers</strong> and <strong>stock</strong> only: not settings, discounts, cost prices or profit, the newsletter, visitors, reports, the team or the activity log. The database enforces this, not just the menu.") +
+      (team.error ? '<div class="notice"><p>' + esc(capital(friendly(team.error, "the team didn't load"))) + '</p><p><button class="text-btn" type="button" data-team="reload">Try again</button></p></div>' : "") +
+      '<section class="card team-add" aria-labelledby="team-add-t"><div class="card__head"><h2 class="card__title" id="team-add-t">Add staff</h2></div><div class="card__body">' +
+        '<form class="team-add__form" data-team-form novalidate>' +
+          '<div class="field"><label for="team-email">Their email address</label><input id="team-email" type="email" autocomplete="off" spellcheck="false" maxlength="320" data-team-email aria-describedby="team-msg" required></div>' +
+          '<button class="btn btn--solid" type="submit" data-team-add>Add staff</button>' +
+        "</form>" +
+        '<p class="team-add__msg" id="team-msg" data-team-msg aria-live="polite">' + esc(team.msg) + "</p>" +
+        '<details class="team-help"><summary>How staff sign in</summary>' +
+          "<p>If they already have a login with this email (for example a customer account), they’re added straight away and sign in on this page.</p>" +
+          "<p>If not, they’re <strong>invited</strong>. To give them a login: Supabase → <strong>Authentication → Users → Add user → Create new user</strong>, type their email and a password, tick <strong>Auto Confirm User</strong>, and send them the password (or let them use “Forgot your password?” on this page). The moment the login exists, they become staff.</p>" +
+          "<p>Removing someone takes their access away at once, even if they’re signed in.</p>" +
+        "</details>" +
+      "</div></section>" +
+      '<section class="card" aria-labelledby="team-list-t"><div class="card__head"><h2 class="card__title" id="team-list-t">Who has access</h2></div><div class="card__body">' +
+        (list.length ? '<table class="team"><caption class="visually-hidden">Owners and staff</caption><thead><tr><th scope="col">Email</th><th scope="col">Role</th><th scope="col">Since</th><th scope="col">Last signed in</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead><tbody>' +
+          owners.map(row).join("") + staff.map(row).join("") + "</tbody></table>" +
+          (staff.length ? "" : '<p class="card__empty">No staff yet.</p>')
+          : '<p class="card__empty">' + (team.error ? "—" : "No one yet.") + "</p>") +
+      "</div></section>";
+    if (focusSel) { var el = $(focusSel, teamPanel); if (el) el.focus(); }
+  }
+  if (teamPanel) {
+    teamPanel.addEventListener("submit", async function (e) {
+      if (!e.target.matches("[data-team-form]")) return;
+      e.preventDefault();
+      var input = $("[data-team-email]", teamPanel), email = input.value.trim(), msg = $("[data-team-msg]", teamPanel), btn = $("[data-team-add]", teamPanel);
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@.]{2,}$/.test(email)) { msg.textContent = TEAM_ANSWERS.invalid(); input.setAttribute("aria-invalid", "true"); input.focus(); return; }
+      input.removeAttribute("aria-invalid");
+      btn.disabled = true; msg.textContent = "Adding…";
+      var r;
+      try { r = await withSignal(sb.rpc("add_staff", { p_email: email })); } catch (er) { r = { error: er }; }
+      btn.disabled = false;
+      if (r.error) { msg.textContent = "Not added: " + capital(friendly(r.error, "the team didn't change")); input.focus(); return; }
+      var say = TEAM_ANSWERS[r.data] || function () { return "Done."; };
+      team.msg = say(email.toLowerCase());
+      if (r.data === "added" || r.data === "invited") toast(team.msg);
+      await loadTeam();
+      var again = $("[data-team-email]", teamPanel);
+      if (again) { if (r.data !== "added" && r.data !== "invited") again.value = email; again.focus(); }
+    });
+    teamPanel.addEventListener("click", async function (e) {
+      var b = e.target.closest("[data-team]");
+      if (!b) return;
+      if (b.getAttribute("data-team") === "reload") { loadTeam(); return; }
+      var email = b.getAttribute("data-email"), invited = /invite/i.test(b.textContent);
+      var ok = await confirmBox({
+        title: invited ? "Cancel the invite for " + email + "?" : "Remove " + email + " from the staff?",
+        html: "<p>" + (invited ? "They won’t become staff when their login is made." : "They lose access to the dashboard straight away, even if they’re signed in now. Their past work stays in the activity log.") + "</p>",
+        plain: email, ok: invited ? "Cancel invite" : "Remove", cancel: "Keep", danger: true
+      });
+      if (!ok) { b.focus(); return; }
+      var r;
+      try { r = await withSignal(sb.rpc("remove_staff", { p_email: email })); } catch (er) { r = { error: er }; }
+      if (r.error) { toast("Not removed: " + capital(friendly(r.error, "the team didn't change")), "error"); return; }
+      team.msg = r.data === "removed" ? (invited ? "Invite for " + email + " cancelled." : email + " removed from the staff.") : r.data === "owner" ? email + " is an owner: change owners in Supabase." : email + " wasn’t on the team any more.";
+      toast(team.msg);
+      await loadTeam();
+      var input = $("[data-team-email]", teamPanel); if (input) input.focus();
+    });
+  }
+
+  /* ---------- Settings → Activity (owners) ---------- */
+  var actPanel = $("[data-panel=activity]");
+  var alog = { rows: [], done: false, loading: false, error: null, seq: 0, f: { area: "", who: "", from: "", to: "", q: "" } };
+  var ACT_PAGE = 100;
+  var ACT_AREAS = [["", "Everything"], ["product", "Products"], ["price", "Prices"], ["stock", "Stock"], ["cost", "Cost prices"], ["order", "Orders"],
+    ["settings", "Settings"], ["discount", "Discounts"], ["category", "Categories"], ["team", "Team"]];
+  var ACT_LABEL = { product: "Product", price: "Price", stock: "Stock", cost: "Cost price", order: "Order", settings: "Settings", discount: "Discount", category: "Category", team: "Team" };
+  function actQuery() {
+    var f = alog.f, q = sb.from("activity_log").select("id, at, actor_email, actor_role, area, action, target_id, target_label, summary").order("id", { ascending: false }).limit(ACT_PAGE);
+    if (f.area) q = q.eq("area", f.area);
+    if (f.who === "system") q = q.eq("actor_role", "system");
+    else if (f.who) q = q.eq("actor_email", f.who);
+    if (f.from) q = q.gte("at", new Date(Date.parse(f.from + "T00:00:00+05:30")).toISOString());
+    if (f.to) q = q.lt("at", new Date(Date.parse(shiftDay(f.to, 1) + "T00:00:00+05:30")).toISOString());
+    if (f.q.trim()) q = q.ilike("summary", "%" + f.q.trim().replace(/[%_\\]/g, "\\$&") + "%");
+    return q;
+  }
+  async function loadActivity(fresh) {
+    if (!sb || isStaff()) return;
+    if (data.teamDb === false) { renderActivity(); return; }
+    if (!team.list && !team.loading) loadTeam().then(function () { if (activeTab === "activity") renderActivityFilters(); });
+    var seq = ++alog.seq;
+    if (fresh) { alog.rows = []; alog.done = false; }
+    alog.loading = true;
+    renderActivity();
+    var q = actQuery();
+    if (!fresh && alog.rows.length) q = q.lt("id", alog.rows[alog.rows.length - 1].id);
+    var r;
+    try { r = await withSignal(q); } catch (e) { r = { error: e }; }
+    if (seq !== alog.seq || !currentUser) return;
+    alog.loading = false;
+    if (r.error && noSuchTable(r.error)) { data.teamDb = false; renderActivity(); return; }
+    alog.error = r.error || null;
+    if (!r.error) { alog.rows = alog.rows.concat(r.data || []); alog.done = (r.data || []).length < ACT_PAGE; }
+    if (activeTab === "activity") renderActivity();
+  }
+  function renderActivityFilters() {
+    var sel = $("[data-act-who]", actPanel);
+    if (!sel) return;
+    var people = (team.list || []).filter(function (m) { return m.status !== "invited"; });
+    sel.innerHTML = '<option value="">Everyone</option>' + people.map(function (m) {
+      return '<option value="' + esc(m.email) + '"' + (alog.f.who === m.email ? " selected" : "") + ">" + esc(m.email) + " (" + (m.role === "owner" ? "owner" : "staff") + ")</option>";
+    }).join("") + '<option value="system"' + (alog.f.who === "system" ? " selected" : "") + ">Automatic (the database)</option>" +
+      (alog.f.who && alog.f.who !== "system" && !people.some(function (m) { return m.email === alog.f.who; }) ? '<option value="' + esc(alog.f.who) + '" selected>' + esc(alog.f.who) + "</option>" : "");
+  }
+  function renderActivity() {
+    if (!actPanel) return;
+    if (data.teamDb === false) { actPanel.innerHTML = subHead("Activity") + needs17("The activity log"); return; }
+    if (!$("[data-act-list]", actPanel)) {
+      var f = alog.f;
+      actPanel.innerHTML = subHead("Activity", "Who did what, and when: written by the database itself, so nothing is left out. Lines can’t be changed or deleted here.") +
+        '<form class="act-filters" data-act-form role="search" aria-label="Filter the activity">' +
+          '<div class="field"><label for="act-area">Show</label><select id="act-area" data-act-f="area">' +
+            ACT_AREAS.map(function (a) { return '<option value="' + a[0] + '"' + (f.area === a[0] ? " selected" : "") + ">" + a[1] + "</option>"; }).join("") + "</select></div>" +
+          '<div class="field"><label for="act-who">Who</label><select id="act-who" data-act-f="who" data-act-who></select></div>' +
+          '<div class="field"><label for="act-from">From</label><input id="act-from" type="date" data-act-f="from" value="' + esc(f.from) + '" max="' + esc(lkToday()) + '"></div>' +
+          '<div class="field"><label for="act-to">To</label><input id="act-to" type="date" data-act-f="to" value="' + esc(f.to) + '" max="' + esc(lkToday()) + '"></div>' +
+          '<div class="field act-filters__q"><label for="act-q">Search</label><input id="act-q" type="search" data-act-f="q" value="' + esc(f.q) + '" placeholder="Order number, product, email…" autocomplete="off"></div>' +
+        "</form>" +
+        '<p class="list-count" data-act-count aria-live="polite"></p>' +
+        '<div class="act-box" data-act-list></div>' +
+        '<div class="act-more" data-act-more></div>';
+      renderActivityFilters();
+    }
+    var box = $("[data-act-list]", actPanel), count = $("[data-act-count]", actPanel), more = $("[data-act-more]", actPanel);
+    var filtered = alog.f.area || alog.f.who || alog.f.from || alog.f.to || alog.f.q.trim();
+    if (alog.error) {
+      box.innerHTML = '<div class="notice"><p>' + esc(capital(friendly(alog.error, "the activity didn't load"))) + '</p><p><button class="text-btn" type="button" data-act-btn="retry">Try again</button></p></div>';
+      count.textContent = ""; more.innerHTML = ""; return;
+    }
+    if (!alog.rows.length) {
+      box.innerHTML = alog.loading ? '<p class="loading-block" role="status">Loading the activity…</p>' : '<p class="empty-list">' + (filtered ? "Nothing matches these filters." : "Nothing yet. Changes appear here as they’re made.") + "</p>";
+      count.textContent = alog.loading ? "" : filtered ? "0 lines found." : "";
+      more.innerHTML = ""; return;
+    }
+    count.textContent = (alog.done ? plural(alog.rows.length, "line") : "The newest " + alog.rows.length + " lines") + (filtered ? " found" : "") + ", newest first. Sri Lanka time.";
+    var lastDay = "";
+    box.innerHTML = '<ol class="act-list">' + alog.rows.map(function (x) {
+      var day = lkDate(x.at), head = "";
+      if (day !== lastDay) { lastDay = day; head = '<li class="act-day"><h2>' + esc(dayLabel(day, true)) + " " + esc(day.slice(0, 4)) + "</h2></li>"; }
+      var who = x.actor_role === "system" ? "Automatic" : x.actor_email || "Someone";
+      var role = x.actor_role === "owner" ? "Owner" : x.actor_role === "staff" ? "Staff" : x.actor_role === "customer" ? "Customer" : "";
+      var openable = x.area === "order" && x.target_id ? findOrder(x.target_id) : null;
+      return head + '<li class="act-row">' +
+        '<p class="act-row__time">' + esc(new Date(x.at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Colombo" })) + "</p>" +
+        '<div class="act-row__main"><p class="act-row__what"><span class="act-tag">' + esc(ACT_LABEL[x.area] || x.area) + "</span> " + esc(x.summary) + "</p>" +
+          '<p class="act-row__who">' + esc(who) + (role ? ' · <span class="act-role act-role--' + x.actor_role + '">' + role + "</span>" : "") +
+          (openable ? ' · <button class="text-btn" type="button" data-act-btn="order" data-id="' + esc(x.target_id) + '">Open ' + esc(openable.order_number) + "</button>" : "") + "</p></div>" +
+      "</li>";
+    }).join("") + "</ol>";
+    more.innerHTML = alog.done ? "" : '<button class="btn btn--outline" type="button" data-act-btn="more"' + (alog.loading ? " disabled" : "") + ">" + (alog.loading ? "Loading…" : "Show older") + "</button>";
+  }
+  if (actPanel) {
+    var actTimer = null;
+    var actFilter = function (e) {
+      var k = e.target.getAttribute("data-act-f");
+      if (!k) return;
+      alog.f[k] = e.target.value;
+      clearTimeout(actTimer);
+      actTimer = setTimeout(function () { loadActivity(true); }, k === "q" ? 350 : 0);
+    };
+    actPanel.addEventListener("change", function (e) { if (e.target.getAttribute("data-act-f") !== "q") actFilter(e); });
+    actPanel.addEventListener("input", function (e) { if (e.target.getAttribute("data-act-f") === "q") actFilter(e); });
+    actPanel.addEventListener("submit", function (e) { e.preventDefault(); });
+    actPanel.addEventListener("click", function (e) {
+      var b = e.target.closest("[data-act-btn]");
+      if (!b) return;
+      var k = b.getAttribute("data-act-btn");
+      if (k === "retry") loadActivity(true);
+      if (k === "more") {
+        var n = alog.rows.length;
+        loadActivity(false).then(function () {
+          var next = $$(".act-row", actPanel)[n];
+          if (next) { next.setAttribute("tabindex", "-1"); next.focus(); }
+        });
+      }
+      if (k === "order") { var o = findOrder(b.getAttribute("data-id")); if (o) goToOrder(o); }
     });
   }
 

@@ -102,6 +102,7 @@
   </nav>
   <div class="sidebar__foot">
     <p class="sidebar__user" data-user-email></p>
+    <p class="sidebar__role" data-role-label hidden></p>
     <a class="sidenav__item" href="/" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true"><use href="#i-external"/></svg><span>View site</span><span class="visually-hidden"> (opens in a new tab)</span></a>
     <button class="sidenav__item" type="button" data-signout><svg class="icon" aria-hidden="true"><use href="#i-signout"/></svg><span>Sign out</span></button>
   </div>
@@ -220,7 +221,14 @@
       <div class="dash-panel" id="panel-visitors" data-panel="visitors" hidden></div>
       <div class="dash-panel" id="panel-newsletter" data-panel="newsletter" hidden></div>
       <div class="dash-panel" id="panel-home" data-panel="home" hidden></div>
+      <nav class="subnav" aria-label="Settings pages" data-subnav hidden>
+        <button class="subnav__item" type="button" data-tab="settings">Site settings</button>
+        <button class="subnav__item" type="button" data-tab="team">Team</button>
+        <button class="subnav__item" type="button" data-tab="activity">Activity</button>
+      </nav>
       <div class="dash-panel" id="panel-settings" data-panel="settings" hidden></div>
+      <div class="dash-panel" id="panel-team" data-panel="team" hidden></div>
+      <div class="dash-panel" id="panel-activity" data-panel="activity" hidden></div>
 
       <div class="dash-panel" id="panel-backup" data-panel="backup" hidden>
         <div class="panel-head">

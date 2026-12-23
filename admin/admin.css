@@ -1330,3 +1330,67 @@ button.ov-row, a.ov-row { width: 100%; text-align: left; }
   .rcols__col { grid-template-rows: 8rem auto; }
   .rep-summary-tools { justify-content: flex-start; }
 }
+
+/* ==================================================================
+   TEAM AND ACTIVITY (17)
+   ================================================================== */
+.sidebar__role { margin-top: calc(-1 * var(--space-2)); padding: 0 var(--space-5) var(--space-3); font-size: 0.625rem; font-weight: var(--font-weight-bold); letter-spacing: var(--letter-spacing-wide); text-transform: uppercase; color: var(--color-on-ink-muted); }
+.prow__state { font-size: var(--font-size-xs); color: var(--text-secondary); }
+
+/* Settings: Site settings · Team · Activity */
+.subnav { display: flex; flex-wrap: wrap; gap: 0 var(--space-5); margin-bottom: var(--space-5); border-bottom: var(--border-width-hairline) solid var(--admin-line); }
+.subnav__item { position: relative; min-height: 2.75rem; padding: 0 0 var(--space-1); font-size: 0.75rem; font-weight: var(--font-weight-bold); letter-spacing: var(--letter-spacing-wide); text-transform: uppercase; color: var(--text-secondary); }
+.subnav__item:hover { color: var(--text-primary); }
+.subnav__item[aria-current="page"] { color: var(--text-primary); }
+.subnav__item[aria-current="page"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--color-ink); }
+.panel-intro { max-width: 46rem; margin-top: var(--space-3); font-size: var(--font-size-sm); color: var(--text-secondary); line-height: 1.6; }
+.panel-intro strong { color: var(--text-primary); }
+
+/* Team */
+.team-add { margin-bottom: var(--space-4); }
+.team-add__form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3); }
+.team-add__form .field { flex: 1 1 18rem; margin: 0; max-width: 28rem; }
+.team-add__form .btn { min-height: 3rem; }
+.team-add__msg { margin-top: var(--space-3); font-size: var(--font-size-sm); }
+.team-add__msg:empty { display: none; }
+.team-help { margin-top: var(--space-4); font-size: var(--font-size-sm); line-height: 1.6; }
+.team-help summary { cursor: pointer; min-height: 2.5rem; display: inline-flex; align-items: center; font-weight: var(--font-weight-medium); text-decoration: underline; text-underline-offset: 0.25em; }
+.team-help p { max-width: 46rem; margin-top: var(--space-2); color: var(--text-secondary); }
+.team-help strong { color: var(--text-primary); }
+.team { width: 100%; border-collapse: collapse; font-size: var(--font-size-sm); }
+.team th, .team td { padding: var(--space-3) var(--space-3) var(--space-3) 0; border-bottom: var(--border-width-hairline) solid var(--admin-line); text-align: left; vertical-align: middle; }
+.team thead th { font-size: 0.625rem; font-weight: var(--font-weight-bold); letter-spacing: var(--letter-spacing-wide); text-transform: uppercase; color: var(--text-secondary); }
+.team tbody th { font-weight: var(--font-weight-medium); overflow-wrap: anywhere; }
+.team__act { text-align: right !important; padding-right: 0 !important; white-space: nowrap; }
+.team__note { font-size: var(--font-size-xs); color: var(--text-secondary); white-space: normal; }
+@media (max-width: 40em) {
+  .team thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .team, .team tbody, .team tr, .team th, .team td { display: block; }
+  .team tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2) var(--space-3); padding: var(--space-3) 0; border-bottom: var(--border-width-hairline) solid var(--admin-line); }
+  .team th, .team td { padding: 0; border: 0; }
+  .team tbody th, .team .team__act { grid-column: 1 / -1; text-align: left !important; }
+  .team td[data-label]::before { content: attr(data-label); display: block; font-size: 0.625rem; font-weight: var(--font-weight-bold); letter-spacing: var(--letter-spacing-wide); text-transform: uppercase; color: var(--text-secondary); }
+}
+
+/* Activity */
+.act-filters { display: grid; grid-template-columns: repeat(4, minmax(0, 11rem)) minmax(12rem, 1fr); gap: var(--space-3); margin-bottom: var(--space-3); }
+.act-filters .field { margin: 0; }
+.act-box { border: var(--border-width-hairline) solid var(--admin-line); background: var(--admin-card); }
+.act-list { list-style: none; margin: 0; padding: 0; }
+.act-day h2 { padding: var(--space-4) var(--space-5) var(--space-2); font-size: 0.625rem !important; font-weight: var(--font-weight-bold); letter-spacing: var(--letter-spacing-wider) !important; text-transform: uppercase; color: var(--text-secondary); border-bottom: var(--border-width-hairline) solid var(--admin-line); }
+.act-row { display: grid; grid-template-columns: 3.5rem minmax(0, 1fr); gap: var(--space-3); padding: var(--space-3) var(--space-5); border-bottom: var(--border-width-hairline) solid var(--admin-line); }
+.act-list > li:last-child { border-bottom: 0; }
+.act-row:focus { outline-offset: -2px; }
+.act-row__time { font-size: var(--font-size-xs); color: var(--text-secondary); font-variant-numeric: tabular-nums; padding-top: 0.15rem; }
+.act-row__what { font-size: var(--font-size-sm); line-height: 1.55; overflow-wrap: anywhere; }
+.act-row__who { margin-top: 0.2rem; font-size: var(--font-size-xs); color: var(--text-secondary); overflow-wrap: anywhere; }
+.act-row__who .text-btn { font-size: inherit; }
+.act-tag { display: inline-block; margin-right: 0.35rem; padding: 0.05rem 0.4rem; border: var(--border-width-hairline) solid var(--admin-line); font-size: 0.625rem; font-weight: var(--font-weight-bold); letter-spacing: var(--letter-spacing-wide); text-transform: uppercase; color: var(--text-secondary); vertical-align: 0.1em; }
+.act-role { font-weight: var(--font-weight-bold); color: var(--text-primary); }
+.act-more { margin-top: var(--space-4); }
+.act-more:empty { display: none; }
+@media (max-width: 64em) { .act-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } .act-filters__q { grid-column: 1 / -1; } }
+@media (max-width: 34em) {
+  .act-row { grid-template-columns: minmax(0, 1fr); gap: 0.15rem; padding-inline: var(--space-4); }
+  .act-day h2 { padding-inline: var(--space-4); }
+}

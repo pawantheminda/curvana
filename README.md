@@ -30,7 +30,7 @@ Customers can save pieces to a **wishlist** with the heart on each piece. **Cust
 2. Type your email and password and click **Sign in**.
 3. The **Overview** page opens first (see [Overview](#overview)).
 
-**Moving around.** On a computer, a black menu on the left lists every page: **Overview**, **Orders** (with a small number: the orders that need you, see below), **Products**, **Categories**, **Discounts**, **Visitors**, **Newsletter**, **Site photos & home page**, **Settings** and **Backup**. At the bottom are **View site** (opens the shop in a new tab), your email and **Sign out**. On a phone or tablet, tap **☰** at the top left to slide the menu in. The ☰ shows the same number. Tap a page, **✕**, the dim area beside the menu, or press **Esc**, to close it. Tables (orders, sizes, measurements) turn into stacked cards on phones, so nothing needs scrolling sideways.
+**Moving around.** On a computer, a black menu on the left lists every page: **Overview**, **Orders** (with a small number: the orders that need you, see below), **Customers**, **Reports**, **Products**, **Categories**, **Discounts**, **Visitors**, **Newsletter**, **Site photos & home page**, **Settings** and **Backup**. At the bottom are **View site** (opens the shop in a new tab), your email with **Owner** or **Staff** under it, and **Sign out**. On a phone or tablet, tap **☰** at the top left to slide the menu in. The ☰ shows the same number. Tap a page, **✕**, the dim area beside the menu, or press **Esc**, to close it. Tables (orders, sizes, measurements) turn into stacked cards on phones, so nothing needs scrolling sideways.
 
 **Keyboard:** Tab moves through everything and shows a clear outline on what's selected. Opening a page with Enter puts you on its heading. While the phone menu is open, the keyboard stays inside it, and Esc closes it and takes you back to ☰.
 
@@ -38,7 +38,12 @@ Customers can save pieces to a **wishlist** with the heart on each piece. **Cust
 
 The dashboard and the shop share one sign-in. Once you're signed in to either, the other knows you too: on the shop, the menu under your name has an **Admin dashboard** link (while customer accounts are switched on). Signing out of one signs you out of both. (After this update, admins need to sign in once more.)
 
-There's no "sign up" on this page. Pawan creates admin accounts (see [Make someone an admin](#2-make-someone-an-admin)). If you sign in with an account that isn't an admin, you'll see **"You don't have access"**.
+There's no "sign up" on this page. There are two kinds of dashboard user:
+
+- **Owners** see and change everything. Pawan makes someone an owner in Supabase (see [Make someone an owner (admin)](#2-make-someone-an-owner-admin)).
+- **Staff** (after `17_team_and_activity.sql`) see and update **orders**, **customers** and **stock** only. Their menu has just **Overview**, **Orders**, **Customers** and **Products**, and on Products they can only change sizes and stock counts. They can't see Settings, Discounts, cost prices or profit, the Newsletter, Visitors, Reports, Backup, the team or the activity log. This isn't only the menu: the database itself refuses staff everything else, even if someone tries with their own code. Owners add and remove staff in **Settings → Team** (see [Team](#team-owners-and-staff)).
+
+If you sign in with an account that's neither, you'll see **"You don't have access"**.
 
 To sign out, click **Sign out** at the bottom of the menu. On a shared computer, always sign out when you've finished.
 
@@ -227,6 +232,45 @@ The **Site settings** tab has:
 Click **Save settings** at the bottom. **Undo changes** puts everything back to how it was last saved.
 
 The home page photos and "Our story" are in their own tab now: see [Site photos & home page](#site-photos--home-page).
+
+### Team (owners and staff)
+
+*After `17_team_and_activity.sql`. Owners only.* **Settings** has three tabs at the top: **Site settings**, **Team** and **Activity**. **Team** lists everyone with access: their email, **Owner** or **Staff**, since when, and when they last signed in.
+
+**Add staff:** type their email and click **Add staff**.
+
+- If they already have a login with that email (for example a customer account), they're **staff straight away** and sign in at `curvanaco.lk/admin` with their own email and password.
+- If not, they're **invited** (the list says *Invited*). Give them a login: Supabase → **Authentication → Users → Add user → Create new user**, type their email and a password, tick **Auto Confirm User**, then send them the password (or let them use **Forgot your password?** on the sign-in page). As soon as the login exists with a confirmed email, they become staff. (An invite only turns into staff once the email is confirmed, so nobody can claim it with an email they don't own. Keep Supabase's "Confirm email" setting on.)
+- Up to 30 staff and invites.
+
+**Remove** (or **Cancel invite**) asks you to confirm, then takes their access away at once, even if they're signed in at that moment. Their past changes stay in the activity log.
+
+What staff can do:
+
+| | Staff |
+|---|---|
+| **Overview** | Yes, without visitors, profit and the restock list. Instead of Visitors today it shows **To pack** (paid or cash on delivery, not shipped yet) |
+| **Orders** | Everything: see, change progress and payment, courier details, add an order by hand, private notes, timeline notes, open payment slips (not delete them), invoices, WhatsApp. No profit or cost lines |
+| **Customers** | Yes (the list, each customer's page, CSV) |
+| **Products** | The list, and a **Stock** page per product: each size's In stock / Sold out switch and **How many**. Nothing else (no names, prices, photos, adding, deleting, ordering or hiding) |
+| Reports, Categories, Discounts, Visitors, Newsletter, Site photos & home page, Settings, Backup | No |
+
+Owners are still added and removed only in Supabase's SQL Editor ([Make someone an owner (admin)](#2-make-someone-an-owner-admin)), never from the website.
+
+### Activity log
+
+*After `17_team_and_activity.sql`. Owners only.* **Settings → Activity** shows who did what and when, newest first, grouped by day (Sri Lanka time). The database writes these lines itself whenever something changes, so nothing can be skipped, whoever does it and however:
+
+- **Products:** added, edited (which details, and the old name if it changed), deleted, put on or taken off the shop, moved in the shop order.
+- **Prices:** price, sale price and sale dates, for example *"Price of “The Arden Dress”: LKR 6,890 → LKR 7,290"*.
+- **Stock:** each size that changed, for example *"Black XL: 3 left → 2 left"*. Stock that comes off by itself when an order is confirmed says *(automatic, from an order)*.
+- **Cost prices**, **Orders** (progress, payment, courier and other details, and orders added by hand; not orders customers place), **Settings** (which ones), **Discounts** (promo codes added, changed, switched on or off, deleted), **Categories**, and **Team** (staff added, invited, removed, joined; owners added or removed).
+
+Each line shows the time, a label (Product, Price, Stock, Order …), what changed, and who: their email and **Owner** or **Staff**, or **Automatic** for changes the database made by itself or that were made in Supabase's SQL Editor. Order lines have **Open CUR-0015** to jump to the order.
+
+**Filters:** **Show** (one kind), **Who** (a person, or Automatic), **From** and **To** dates, and **Search** (an order number, product name, email …). It shows the newest 100 lines; **Show older** adds 100 more.
+
+Nobody can change a line, and nobody can delete one from the dashboard or the website, not even an owner. (Only Supabase's SQL Editor can delete lines, for example to remove a person's email on request.)
 
 ### Categories
 
@@ -507,6 +551,18 @@ Until it's run, the dashboard prints invoices and changes several orders at once
 - makes `stock_alerts` (the Notify me requests, admins only) and `request_stock_alert()`, the only way in from the website, with the newsletter's checks and limits (`stock_alert_attempts`, kept 1 day as scrambled codes).
 
 Until it's run, everything works as before: the editor says "run 16" where **Publish at** and **Cost price** would be, and the shop doesn't show **Notify me**. Dragging to change the order and the shop's **Sort** work without it.
+
+### Team and activity log: run 17_team_and_activity.sql
+
+*For Pawan, once, after 01–16.* Supabase → **SQL Editor** → **New query** → paste all of `supabase/17_team_and_activity.sql` → **Run**. The check at the bottom should show **one row, every column `true`**: `team_tables_ready`, `row_security_on`, `team_functions_ready`, `only_functions_change_team`, `visitors_cant_change_team`, `staff_reach_orders`, `staff_reach_customers`, `owner_only_data_stays_owner_only`, `order_functions_allow_staff`, `nobody_writes_activity_log`, `activity_lines_cant_change`, `activity_recorded`, `invites_join_when_confirmed`. It's safe to run again: it never deletes staff, invites or log lines. **If you ever run 04, 05, 15 or 16 again, run 17 again afterwards** (it updates three of their functions so staff can add orders by hand and see payment slips). It:
+
+- makes `staff` and `staff_invites` (owners can read them; nobody can write to them except through the functions below) and `is_staff()`, `is_team()` (owner or staff) and `my_role()` (the dashboard asks this after you sign in);
+- lets **staff** read and update orders, add orders by hand, read and write private notes and timeline notes, read card payments and payment slips (not delete slips), read customer accounts, and see every product (hidden ones too). Everything else keeps its owner-only rule;
+- adds `set_product_stock()`, the only way staff change stock: just each size's in-stock switch and count, nothing else on the product;
+- adds `add_staff()`, `remove_staff()` and `team_list()` (owners only; they check this themselves), and a trigger that turns an invite into staff when an account with that email is created and confirmed;
+- makes `activity_log` (owners read it; nobody can add, change or delete a line through the website) and the triggers that write it on products, cost prices, orders, site settings, promo codes, categories, staff, invites and owners.
+
+Until it's run, everything works as before: only owners (admins) can sign in, and **Settings → Team** and **Activity** say "run 17".
 
 ### WhatsApp messages: run 14_whatsapp_templates.sql
 
@@ -909,10 +965,14 @@ How it works:
 15. Then `supabase/14_whatsapp_templates.sql` (the WhatsApp message wording, editable in Settings). Its check at the bottom should be all `true`.
 16. Then `supabase/15_order_tools.sql` (courier tracking, the order timeline and payment slips). Its check at the bottom should be all `true`.
 17. Then `supabase/16_product_tools.sql` (launch times, cost prices and profit, "Notify me when back in stock"). Its check at the bottom should be all `true`.
+18. Then `supabase/17_team_and_activity.sql` (staff accounts and the activity log). Its check at the bottom should be all `true`.
 
 All these files are safe to run again. They don't delete anything, and the seed never overwrites rows that already exist.
 
-### 2. Make someone an admin
+### 2. Make someone an owner (admin)
+
+This is for **owners** (full access). For **staff**, use **Settings → Team** in the dashboard instead (after 17): see [Team](#team-owners-and-staff).
+
 
 1. Supabase → **Authentication → Users → Add user → Create new user**. Type their email and a temporary password, tick **Auto Confirm User**, and click **Create user**. (Or, if they already have an account, skip this.)
 2. Run this in the **SQL Editor**, with their email:
@@ -938,7 +998,7 @@ To see who is an admin:
 select u.email from public.admins a join auth.users u on u.id = a.user_id;
 ```
 
-Admins can only be added or removed here in the SQL Editor. Nobody can do it from the website, not even another admin.
+Owners (admins) can only be added or removed here in the SQL Editor. Nobody can do it from the website, not even another owner. (Staff are different: owners add and remove them in Settings → Team.)
 
 ### 3. Let email links come back to the website (once)
 
@@ -966,35 +1026,37 @@ where schemaname = 'public'
 order by tablename;
 ```
 
-Every row must say `rowsecurity = true`: `admins`, `cart_items`, `order_admin_notes`, `order_events` (after 15), `order_costs`, `product_costs`, `stock_alerts` and `stock_alert_attempts` (after 16), `order_attempt_secret`, `order_attempts`, `newsletter_attempts`, `newsletter_secret`, `newsletter_subscribers`, `order_payments`, `orders`, `products`, `profiles`, `site_settings` and `wishlists`. **Advisors → Security Advisor** should show no "RLS disabled" errors.
+Every row must say `rowsecurity = true`: `admins`, `cart_items`, `order_admin_notes`, `order_events` (after 15), `order_costs`, `product_costs`, `stock_alerts` and `stock_alert_attempts` (after 16), `staff`, `staff_invites` and `activity_log` (after 17), `order_attempt_secret`, `order_attempts`, `newsletter_attempts`, `newsletter_secret`, `newsletter_subscribers`, `order_payments`, `orders`, `products`, `profiles`, `site_settings` and `wishlists`. **Advisors → Security Advisor** should show no "RLS disabled" errors.
 
 ### What the rules are
 
-| Table | Visitors | Logged-in customer | Admin |
-|---|---|---|---|
-| `products` | read published (after 16: and launched: a future **Publish at** hides it) | the same | read, add, edit, delete everything |
-| `product_costs` (cost prices, after 16) | none | none | read, add, edit, delete |
-| `order_costs` (each order's cost prices, after 16) | none | none, not even on their own orders | read. Written only by the database when an order is placed or its pieces change |
-| `stock_alerts` ("Notify me" requests, after 16) | none (ask only through `request_stock_alert()`; never read) | the same | read; mark as emailed; delete |
-| `stock_alert_attempts` (request limits, after 16) | none | none | none (only `request_stock_alert()` uses it) |
-| `site_settings` | read (including the `customer_accounts` switch and the checkout settings) | read | read, edit |
-| `profiles` | none | read and edit own name, phone and address; delete own account (`delete_my_account()`, which deletes the profile and wishlist too) | read all |
-| `wishlists` | none | read, add and remove own | none (their own only, like customers) |
-| `orders` | none directly; place one only through `place_order()`, see its summary through `get_order_receipt()` with the private link | the same, plus read own (My orders) | read all; update progress, payment, the message to customer, details and "seen"; create. Nobody deletes |
-| `cart_items` (bag) | none (the bag stays in the browser) | read, add, change and remove own (up to 30 lines) | none (their own only) |
-| `order_payments` | none | none | read (only the payment company's Edge Function will write here, later) |
-| `order_attempts`, `order_attempt_secret` (anti-spam) | none | none | none (only `place_order()` uses them) |
-| `order_admin_notes` (private notes) | none | none, not even on their own orders | read, add, edit, delete |
-| `order_events` (the order timeline, after 15) | none | none, not even on their own orders | read; add notes. Nobody changes or deletes a line; progress, payment and courier lines are written by the database |
-| `admins` | none | none | read |
-| `promo_codes` | none (check one code through `check_promo()`; never list them) | the same | read, add, edit, delete |
-| `promo_attempts` (wrong-code counter) | none | none | none (only `check_promo()` uses it) |
-| `newsletter_subscribers` | none (sign up only through `subscribe_newsletter()`) | the same | read; switch "unsubscribed" on or off. Nobody adds, changes addresses or deletes from the website |
-| `newsletter_attempts`, `newsletter_secret` (sign-up limits) | none | none | none (only `subscribe_newsletter()` uses them) |
-| Storage `product-photos` | view photos by link | view photos by link | list, upload, replace, delete (images only, 5 MB each) |
-| Storage `payment-slips` (PRIVATE, after 15) | add a slip to their own order only (needs the order's private link; unpaid, not cash on delivery, not cancelled, at most 5; JPG, PNG or PDF, 5 MB each). Never list, open, replace or delete | the same | list, open (with links that work for an hour), delete. Nobody replaces a slip |
+| Table | Visitors | Logged-in customer | Staff (after 17) | Owner (admin) |
+|---|---|---|---|---|
+| `products` | read published (after 16: and launched: a future **Publish at** hides it) | the same | read everything (hidden and scheduled too); change only sizes and stock counts, through `set_product_stock()` | read, add, edit, delete everything |
+| `product_costs` (cost prices, after 16) | none | none | none | read, add, edit, delete |
+| `order_costs` (each order's cost prices, after 16) | none | none, not even on their own orders | none | read. Written only by the database when an order is placed or its pieces change |
+| `stock_alerts` ("Notify me" requests, after 16) | none (ask only through `request_stock_alert()`; never read) | the same | none | read; mark as emailed; delete |
+| `stock_alert_attempts` (request limits, after 16) | none | none | none | none (only `request_stock_alert()` uses it) |
+| `site_settings` | read (including the `customer_accounts` switch and the checkout settings) | read | read | read, edit |
+| `profiles` | none | read and edit own name, phone and address; delete own account (`delete_my_account()`, which deletes the profile and wishlist too) | read all | read all |
+| `wishlists` | none | read, add and remove own | none (their own only) | none (their own only, like customers) |
+| `orders` | none directly; place one only through `place_order()`, see its summary through `get_order_receipt()` with the private link | the same, plus read own (My orders) | the same as owners | read all; update progress, payment, the message to customer, details and "seen"; create. Nobody deletes |
+| `cart_items` (bag) | none (the bag stays in the browser) | read, add, change and remove own (up to 30 lines) | none (their own only) | none (their own only) |
+| `order_payments` | none | none | read | read (only the payment company's Edge Function will write here, later) |
+| `order_attempts`, `order_attempt_secret` (anti-spam) | none | none | none | none (only `place_order()` uses them) |
+| `order_admin_notes` (private notes) | none | none, not even on their own orders | read, add, edit, delete | read, add, edit, delete |
+| `order_events` (the order timeline, after 15) | none | none, not even on their own orders | read; add notes | read; add notes. Nobody changes or deletes a line; progress, payment and courier lines are written by the database |
+| `admins` | none | none | none | read |
+| `promo_codes` | none (check one code through `check_promo()`; never list them) | the same | none | read, add, edit, delete |
+| `promo_attempts` (wrong-code counter) | none | none | none | none (only `check_promo()` uses it) |
+| `newsletter_subscribers` | none (sign up only through `subscribe_newsletter()`) | the same | none | read; switch "unsubscribed" on or off. Nobody adds, changes addresses or deletes from the website |
+| `newsletter_attempts`, `newsletter_secret` (sign-up limits) | none | none | none | none (only `subscribe_newsletter()` uses them) |
+| `staff`, `staff_invites` (after 17) | none | none | none | read. Changed only through `add_staff()` and `remove_staff()` (owners) |
+| `activity_log` (after 17) | none | none | none | read. Written only by the database; nobody changes or deletes a line from the website |
+| Storage `product-photos` | view photos by link | view photos by link | view photos by link | list, upload, replace, delete (images only, 5 MB each) |
+| Storage `payment-slips` (PRIVATE, after 15) | add a slip to their own order only (needs the order's private link; unpaid, not cash on delivery, not cancelled, at most 5; JPG, PNG or PDF, 5 MB each). Never list, open, replace or delete | the same | list, open. Not delete | list, open (with links that work for an hour), delete. Nobody replaces a slip |
 
-The admin dashboard relies on these rules. It never has more power than the signed-in person: a non-admin who signs in gets "You don't have access", and even if they bypassed the page with their own code, the database would refuse every change. The dashboard also checks that each save really changed a row, and only saves a product or the settings if nobody else changed them since they were opened.
+The admin dashboard relies on these rules. It never has more power than the signed-in person: someone who is neither an owner nor staff gets "You don't have access", staff see only their four pages, and even if anyone bypassed the page with their own code, the database would refuse everything their role doesn't allow. The dashboard also checks that each save really changed a row, and only saves a product or the settings if nobody else changed them since they were opened.
 
 Orders: see [How orders are kept safe](#how-orders-are-kept-safe). A customer can't change a price or a status. Nobody can delete orders from the website; cancel them instead.
 
@@ -1013,7 +1075,7 @@ In `index.html`, `product.html`, `wishlist.html`, `account.html`, `privacy.html`
 
 | File | What it is |
 |---|---|
-| `admin/index.html`, `admin/admin.js`, `admin/admin.css` | The admin dashboard at `/admin` (sign in, the Overview page with the new-order alert, orders with invoices, courier tracking, timeline and payment slips, customers, reports, products and stock counts, sale prices, photos, categories, promo codes, site photos & home page, site settings and checkout settings, orders, newsletter, visitors, backup) |
+| `admin/index.html`, `admin/admin.js`, `admin/admin.css` | The admin dashboard at `/admin` (sign in, the Overview page with the new-order alert, orders with invoices, courier tracking, timeline and payment slips, customers, reports, the team and activity log, products and stock counts, sale prices, photos, categories, promo codes, site photos & home page, site settings and checkout settings, orders, newsletter, visitors, backup) |
 | `supabase/functions/analytics/index.ts` | The Supabase Edge Function behind the dashboard's **Visitors** tab: asks Cloudflare Web Analytics for the numbers, only for admins, kept 10 minutes. Its secrets: `CF_API_TOKEN`, `CF_ACCOUNT_ID`, `CF_SITE_TAG` (see "Visitors: setting it up") |
 | `bag.html` | The bag |
 | `checkout.html` | Checkout (no account needed) |
@@ -1024,7 +1086,7 @@ In `index.html`, `product.html`, `wishlist.html`, `account.html`, `privacy.html`
 | `privacy.html` | Privacy policy, with the **[To confirm: …]** gaps to fill in |
 | `js/account.js` | The wishlist (browser or account), Sign in and the name menu in the header, and everything on `account.html` |
 | `js/supabase-config.js` | Supabase project address and **publishable** key, used by the shop and the dashboard |
-| `supabase/01_schema.sql`, `supabase/02_seed.sql`, `supabase/03_customer_accounts.sql`, `supabase/04_cart_checkout_orders.sql`, `supabase/05_colour_variants.sql`, `supabase/06_homepage.sql`, `supabase/07_discounts.sql`, `supabase/08_new_arrival_tile.sql`, `supabase/09_newsletter.sql`, `supabase/10_our_story_text.sql`, `supabase/11_colour_note.sql`, `supabase/12_product_details.sql`, `supabase/13_clean_product_urls.sql`, `supabase/14_whatsapp_templates.sql`, `supabase/15_order_tools.sql`, `supabase/16_product_tools.sql` | The database tables, security rules and starting data, then the customer accounts switch and "delete my account", the cart, checkout and orders, the colours, the categories and home page, sale prices and promo codes, the New arrival tile photo, the newsletter list, the Our story sentence, the colour note, the product Occasion and ✓ lines, the clean product addresses with their old ones, the dashboard's WhatsApp message wording, the order tools: courier tracking, the order timeline and private payment slips, and the product tools: launch times, private cost prices and profit, and "Notify me when back in stock" (see "Supabase setup") |
+| `supabase/01_schema.sql`, `supabase/02_seed.sql`, `supabase/03_customer_accounts.sql`, `supabase/04_cart_checkout_orders.sql`, `supabase/05_colour_variants.sql`, `supabase/06_homepage.sql`, `supabase/07_discounts.sql`, `supabase/08_new_arrival_tile.sql`, `supabase/09_newsletter.sql`, `supabase/10_our_story_text.sql`, `supabase/11_colour_note.sql`, `supabase/12_product_details.sql`, `supabase/13_clean_product_urls.sql`, `supabase/14_whatsapp_templates.sql`, `supabase/15_order_tools.sql`, `supabase/16_product_tools.sql`, `supabase/17_team_and_activity.sql` | The database tables, security rules and starting data, then the customer accounts switch and "delete my account", the cart, checkout and orders, the colours, the categories and home page, sale prices and promo codes, the New arrival tile photo, the newsletter list, the Our story sentence, the colour note, the product Occasion and ✓ lines, the clean product addresses with their old ones, the dashboard's WhatsApp message wording, the order tools: courier tracking, the order timeline and private payment slips, the product tools: launch times, private cost prices and profit, and "Notify me when back in stock", and staff accounts with the activity log (see "Supabase setup") |
 | `index.html` | Home page: hero slider, Just landed, shop by category, our story, the WhatsApp and email section |
 | `shop.html` | Every piece, with category filters and search. Also the category pages `/shop/dresses` and `/shop/new` (through `worker.js`); `shop.html?sale=1` and `shop.html?q=…` for Sale and search |
 | `worker.js` | Cloudflare code for the category pages (`/shop/dresses`) and product pages (`/product/<address>`): their title, description and details for Google; sending old links (`?category=`, `product.html?id=`, old addresses) on to them; and making `/sitemap.xml` from the categories and products. Not published as a file (see `.assetsignore`) |
