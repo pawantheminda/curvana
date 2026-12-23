@@ -100,7 +100,11 @@ The **Site settings** tab has:
 - **Delivery & exchanges:** delivery time, delivery charge and exchange policy. They show under **Delivery & exchanges** on the size guide page (the footer's **Delivery** link) and on every product page.
 - **Checkout:** the delivery options customers choose from at checkout, the ways to pay, and your bank details. See [Checkout settings](#checkout-settings).
 - **Koko instalments:** off at first. When it's on, every product card shows "or 3 × LKR … with Koko" under the price (the price divided by 3). Only switch it on once Koko is set up for the shop. (Appears after 06 is run.)
-- **Size guide:** body measurements for each size, for example *Bust: 42–44*. Empty boxes show "—".
+- **Size guide:** the table on the size guide page. For each size (L to 4XL):
+  - **UK size:** just the number, for example *14*; the website adds "UK". It starts as L = 12, XL = 14, 2XL = 16, 3XL = 18, 4XL = 20 (these show on the website until you save something else). The UK size also shows on the size buttons of every product page and quick view: "XL (UK 14)" where all five buttons fit on one line, or "XL" with a small "UK 14" under it where they don't (phones, and the narrow column next to the photos). Empty it and save to show just "XL" (and "—" in the table).
+  - **Bust, waist and hip:** body measurements **in inches**, a number or a range, for example *42–44* (typing *42-44* or *42 to 44* is fine; it's saved as 42–44). Empty boxes show "—".
+
+  Visitors can switch the table between **Inches** and **cm** with the buttons above it. The cm are worked out from the inches (× 2.54, rounded to a whole cm), so you only type inches; their choice is remembered on their device. On phones the five columns always fit the screen (no sideways scrolling). No SQL file is needed for this: the size guide was already saved in `site_settings.size_guide`, and the UK size is one more value in it.
 
 Click **Save settings** at the bottom. **Undo changes** puts everything back to how it was last saved.
 

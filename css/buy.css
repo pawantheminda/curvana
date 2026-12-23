@@ -124,6 +124,31 @@
 .size[aria-pressed="true"] { background: var(--surface-inverse); border-color: var(--surface-inverse); color: var(--text-inverse); }
 .size:disabled { opacity: 0.4; text-decoration: line-through; cursor: not-allowed; }
 .sizes.nudge { animation: nudge 0.4s; }
+/* The narrowest phones (up to 374px, e.g. 320px): five 56px buttons don't
+   fit on one row there, so the five share the row equally (about 52px each
+   at 320px) with a smaller gap. They stay 3rem (48px) tall. */
+@media (max-width: 374px) {
+  .sizes { flex-wrap: nowrap; gap: 0.375rem; }
+  .sizes .size { flex: 1 1 0; min-width: 0; padding-inline: var(--space-1); }
+}
+/* With UK sizes (Site settings → Size guide): "XL (UK 14)" on one line when
+   all five fit side by side, otherwise "UK 14" small on a second line, without
+   the brackets. It goes by the width of the row of buttons, so the product
+   page, the quick view and phones each get what fits. */
+.sizes:has(.size--uk) { container-type: inline-size; }
+.size--uk {
+  display: inline-flex; flex-direction: column; align-items: center; justify-content: center;
+  padding-block: var(--space-1);
+  line-height: 1.15;
+}
+.size__uk { margin-top: 0.125rem; font-size: var(--font-size-2xs); color: var(--text-secondary); white-space: nowrap; }
+.size__paren { display: none; }
+.size[aria-pressed="true"] .size__uk { color: inherit; }
+@container (min-width: 37rem) {
+  .size--uk { flex-direction: row; padding-inline: var(--space-4); }
+  .size--uk .size__uk { margin-top: 0; font-size: inherit; color: inherit; }
+  .size--uk .size__paren { display: inline; white-space: pre; }
+}
 @keyframes nudge { 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
 
 .order-btn,

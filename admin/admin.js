@@ -22,6 +22,8 @@
   var CFG = window.CURVANA_SUPABASE || {};
   var BUCKET = CFG.photoBucket || "product-photos";
   var SIZES = ["L", "XL", "2XL", "3XL", "4XL"];
+  /* the UK sizes the size guide starts with (the same as UK_DEFAULTS in app.js) */
+  var UK_DEFAULTS = { L: "12", XL: "14", "2XL": "16", "3XL": "18", "4XL": "20" };
   /* the categories come from the database (Categories tab, 06_homepage.sql) */
   /* photos are made smaller in the browser before uploading */
   var PHOTO_MAX_WIDTH = 1600;
@@ -2022,9 +2024,12 @@
       if (settingsEd !== ed) return false;
       return JSON.stringify(collectSettings()) !== ed.snapshot;
     };
+    // a size with no UK size saved yet starts with the usual one (the website
+    // shows the same until it's saved); one emptied and saved stays empty
     var guide = SIZES.map(function (size) {
-      var row = (s.size_guide || []).filter(function (g) { return g && g.size === size; })[0] || {};
-      return { size: size, bust: row.bust || "", waist: row.waist || "", hip: row.hip || "" };
+      var row = (Array.isArray(s.size_guide) ? s.size_guide : []).filter(function (g) { return g && g.size === size; })[0] || {};
+      var uk = Object.prototype.hasOwnProperty.call(row, "uk") ? String(row.uk == null ? "" : row.uk) : (UK_DEFAULTS[size] || "");
+      return { size: size, uk: uk, bust: row.bust || "", waist: row.waist || "", hip: row.hip || "" };
     });
 
     settingsPanel.innerHTML =
@@ -2070,15 +2075,17 @@
           (Object.prototype.hasOwnProperty.call(s, "koko_enabled")
             ? '<label class="switch"><input type="checkbox" name="koko_enabled"' + (s.koko_enabled ? " checked" : "") + '><span class="switch__text">Show Koko instalments on product cards</span></label>'
             : '<div class="notice"><p>To use this switch, first run <strong>supabase/06_homepage.sql</strong> in Supabase → SQL Editor, then reload this page.</p></div>')) +
-        section("s6", "Size guide", "Body measurements in inches for each size, e.g. Bust: 42–44. Empty boxes show “—”. Every product page’s “Size guide” link goes here.",
-          '<div class="mtable-box"><table class="mtable"><thead><tr><th scope="col">Size</th><th scope="col">Bust</th><th scope="col">Waist</th><th scope="col">Hip</th></tr></thead><tbody>' +
+        section("s6", "Size guide", "The size guide page’s table. UK size: just the number, e.g. 14 (the website adds “UK”). Bust, waist and hip: body measurements in inches, a number or a range, e.g. 42–44; visitors can switch the table to cm (worked out for them, rounded to a whole cm). Empty boxes show “—”. Every product page’s “Size guide” link goes here.",
+          '<div class="mtable-box"><table class="mtable"><thead><tr><th scope="col">Size</th><th scope="col">UK size</th><th scope="col">Bust (in)</th><th scope="col">Waist (in)</th><th scope="col">Hip (in)</th></tr></thead><tbody>' +
             guide.map(function (g) {
               return '<tr data-guide="' + g.size + '"><td class="mtable__size">' + g.size + "</td>" +
+                '<td><input type="text" maxlength="10" data-g="uk" value="' + esc(g.uk) + '" aria-label="Size ' + g.size + ', UK size" placeholder="e.g. ' + (UK_DEFAULTS[g.size] || "14") + '"></td>' +
                 ["bust", "waist", "hip"].map(function (k) {
                   return '<td><input type="text" maxlength="20" data-g="' + k + '" value="' + esc(g[k]) + '" aria-label="Size ' + g.size + ", " + k + ' (inches)" placeholder="e.g. 42–44"></td>';
                 }).join("") + "</tr>";
             }).join("") +
-          "</tbody></table></div>") +
+          "</tbody></table></div>" +
+          '<p class="field__hint">The UK size also shows on the size buttons of every product page and quick view, e.g. “XL (UK 14)”. Leave it empty to show just “XL”.</p>') +
         '<div class="savebar">' +
           '<p class="savebar__state" data-set-state></p>' +
           '<div class="savebar__actions">' +
@@ -2231,6 +2238,9 @@
       size_guide: $$("[data-guide]", f).map(function (tr) {
         var g = { size: tr.getAttribute("data-guide") };
         $$("[data-g]", tr).forEach(function (i) { g[i.getAttribute("data-g")] = i.value.trim(); });
+        if (g.uk) g.uk = g.uk.replace(/^uk\s*/i, "");                            // "UK 14" → "14"
+        // "42-44" or "42 to 44" → "42–44"
+        ["bust", "waist", "hip"].forEach(function (k) { if (g[k]) g[k] = g[k].replace(/(\d)\s*(?:-|–|—|to)\s*(?=\d)/gi, "$1–"); });
         return g;
       })
     };

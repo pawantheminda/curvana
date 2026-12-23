@@ -227,6 +227,32 @@
 /* the page sits on the page edge like every page; its table and text stay a comfortable width */
 :where(.size-guide) > * { max-width: 52rem; }
 .size-guide .size-table th[scope="row"] { color: var(--text-primary); font-size: var(--font-size-sm); letter-spacing: var(--letter-spacing-normal); text-transform: none; }
+/* "Inches | cm", above the table */
+.unit-switch { display: inline-flex; border: var(--border-width-hairline) solid var(--border-strong); }
+.unit-switch__btn {
+  min-width: 4.5rem; min-height: 2.5rem; padding-inline: var(--space-4);
+  font-size: var(--font-size-2xs); letter-spacing: var(--letter-spacing-wider); text-transform: uppercase;
+  color: var(--text-secondary);
+  transition: background-color var(--duration-fast) var(--ease-standard), color var(--duration-fast) var(--ease-standard);
+}
+.unit-switch__btn + .unit-switch__btn { border-left: var(--border-width-hairline) solid var(--border-strong); }
+.unit-switch__btn:hover { color: var(--text-primary); }
+.unit-switch__btn[aria-pressed="true"] { background: var(--surface-inverse); color: var(--text-inverse); }
+.unit-switch + .size-guide__table { margin-top: var(--space-3); }
+/* Phones: five columns always fit the screen (no sideways scrolling). The
+   columns share the width, the headings can go onto two lines ("UK / size")
+   and a long range breaks after its dash. */
+@media (max-width: 599px) {
+  .size-guide__table { overflow-x: visible; }
+  .size-guide__table .size-table { table-layout: fixed; }
+  .size-guide__table .size-table th,
+  .size-guide__table .size-table td { padding-right: var(--space-2); white-space: normal; overflow-wrap: anywhere; vertical-align: top; }
+  .size-guide__table .size-table th:last-child,
+  .size-guide__table .size-table td:last-child { padding-right: 0; }
+  .size-guide__table .size-table thead th { letter-spacing: var(--letter-spacing-wide); }
+  .size-guide__table .size-table th:nth-child(1) { width: 16%; }
+  .size-guide__table .size-table th:nth-child(2) { width: 18%; }
+}
 .size-guide__how { margin-top: var(--space-7); }
 .size-guide__title { margin-bottom: var(--space-4); font-size: var(--font-size-xl); }
 .size-guide__list { display: grid; gap: var(--space-3); margin-bottom: var(--space-5); }

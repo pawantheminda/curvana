@@ -43,6 +43,34 @@
   var LOAD_TIMEOUT_MS = 15000;
 
   var ALL_SIZES = ["L", "XL", "2XL", "3XL", "4XL"];
+  /* The UK size for each size until one is saved in the dashboard (Site
+     settings → Size guide). A size guide row with no "uk" at all uses these;
+     a UK size emptied and saved in the dashboard stays empty ("—"). */
+  var UK_DEFAULTS = { L: "12", XL: "14", "2XL": "16", "3XL": "18", "4XL": "20" };
+
+  /* site_settings.size_guide ([{"size":"L","uk":"12","bust":"42–44",…}, …])
+     → one row per size, always in the order L … 4XL */
+  function sizeGuideFrom(list) {
+    list = Array.isArray(list) ? list : [];
+    var text = function (v) { return v == null ? "" : String(v).trim(); };
+    return ALL_SIZES.map(function (size) {
+      var r = list.filter(function (g) { return g && typeof g === "object" && g.size === size; })[0] || {};
+      var uk = Object.prototype.hasOwnProperty.call(r, "uk") ? text(r.uk) : UK_DEFAULTS[size];
+      return { size: size, uk: uk.replace(/^uk\s*/i, ""), bust: text(r.bust), waist: text(r.waist), hip: text(r.hip) };
+    });
+  }
+  /* "14" for size XL, or "" when no UK size is filled in */
+  function ukSize(size) {
+    var row = (SIZE_GUIDE.length ? SIZE_GUIDE : sizeGuideFrom(null)).filter(function (r) { return r.size === size; })[0];
+    return row ? row.uk : "";
+  }
+  /* a measurement as typed in the dashboard (inches: "42", "42-44", "42.5–44"),
+     shown in inches or in cm (each number × 2.54, rounded to a whole cm).
+     Ranges get a proper dash. Words are kept as they are. */
+  function measureText(v, cm) {
+    v = String(v || "").trim().replace(/(\d)\s*(?:-|–|—|to)\s*(?=\d)/gi, "$1–");
+    return cm ? v.replace(/\d+(?:[.,]\d+)?/g, function (n) { return String(Math.round(parseFloat(n.replace(",", ".")) * 2.54)); }) : v;
+  }
   /* Categories come from the "categories" table (dashboard → Categories).
      Until supabase/06_homepage.sql has made it, they're worked out from the
      products, in this order. */
@@ -258,7 +286,8 @@
       koko: r.koko_enabled === true,
       deliveryOptions: Array.isArray(r.delivery_options) ? r.delivery_options : null,
       paymentMethods: Array.isArray(r.payment_methods) ? r.payment_methods : null,
-      sizeGuide: r.size_guide || []
+      /* the size guide, one row per size with its UK size (UK_DEFAULTS until saved) */
+      sizeGuide: sizeGuideFrom(r.size_guide)
     };
   }
 
@@ -1388,14 +1417,46 @@
   }
 
   /* ================= SIZE GUIDE (size-guide.html) ================= */
+  /* The table and the "Inches / cm" switch. Measurements are saved in
+     inches; cm are worked out here. The switch is wired up straight away
+     (with the starting UK sizes), so it works even if the database can't be
+     reached; drawSizeTable() runs again once the saved size guide is in.
+     The choice is remembered on this device. */
+  var SIZE_UNIT_KEY = "curvana-size-unit";
+  var sizeUnit = "in";
+  try { if (localStorage.getItem(SIZE_UNIT_KEY) === "cm") sizeUnit = "cm"; } catch (e) { /* private mode */ }
+
+  function drawSizeTable() {
+    var t = $("#sizeTable");
+    if (!t) return;
+    var cm = sizeUnit === "cm";
+    var cell = function (v, isMeasure) {
+      var s = isMeasure ? measureText(v, cm) : v;
+      return has(s) ? esc(s) : "—";
+    };
+    t.innerHTML = (SIZE_GUIDE.length ? SIZE_GUIDE : sizeGuideFrom(null)).map(function (r) {
+      return '<tr><th scope="row">' + esc(r.size) + "</th><td>" + cell(r.uk) + "</td><td>" + cell(r.bust, true) + "</td><td>" + cell(r.waist, true) + "</td><td>" + cell(r.hip, true) + "</td></tr>";
+    }).join("");
+    var cap = $("#sizeCaption");
+    if (cap) cap.textContent = "UK size and body measurements for each size, in " + (cm ? "centimetres" : "inches");
+    $$("[data-unit]").forEach(function (b) { b.setAttribute("aria-pressed", String(b.getAttribute("data-unit") === sizeUnit)); });
+  }
+
+  function initSizeTable() {
+    if (!$("#sizeTable")) return;
+    $$("[data-unit]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        sizeUnit = b.getAttribute("data-unit") === "cm" ? "cm" : "in";
+        try { localStorage.setItem(SIZE_UNIT_KEY, sizeUnit); } catch (e) { /* private mode */ }
+        drawSizeTable();
+      });
+    });
+    drawSizeTable();
+  }
+
   function initSizeGuide() {
     initDelivery();
-    var t = $("#sizeTable");
-    if (!t || !SIZE_GUIDE.length) return;
-    var cell = function (v) { return has(v) ? esc(v) : "—"; };
-    t.innerHTML = SIZE_GUIDE.map(function (r) {
-      return '<tr><th scope="row">' + esc(r.size) + "</th><td>" + cell(r.bust) + "</td><td>" + cell(r.waist) + "</td><td>" + cell(r.hip) + "</td></tr>";
-    }).join("");
+    drawSizeTable();
   }
 
   /* ================= BUYING A PIECE: photos, colour, size, quantity, Add to bag =================
@@ -1472,11 +1533,20 @@
       "</fieldset>";
     }
 
+    /* "XL (UK 14)" when a UK size is filled in (Site settings → Size guide).
+       Where the buttons are narrow, css/buy.css puts "UK 14" on a small
+       second line and hides the brackets. */
     function sizeBtnsHTML() {
+      var anyUk = ALL_SIZES.some(function (s) { return has(ukSize(s)); });
       return ALL_SIZES.map(function (s) {
         var ok = stock.indexOf(s) > -1;
-        return '<button type="button" class="size" data-s="' + s + '" aria-pressed="' + (s === selected) + '"' +
-          (ok ? "" : ' disabled aria-label="' + s + ', sold out' + (multi && has(cur.name) ? " in " + esc(cur.name) : "") + '"') + ">" + s + "</button>";
+        var uk = ukSize(s);
+        var name = s + (has(uk) ? " (UK " + uk + ")" : "");
+        return '<button type="button" class="size' + (anyUk ? " size--uk" : "") + '" data-s="' + s + '" aria-pressed="' + (s === selected) + '"' +
+          (ok ? "" : ' disabled aria-label="' + esc(name) + ', sold out' + (multi && has(cur.name) ? " in " + esc(cur.name) : "") + '"') + ">" +
+          '<span class="size__name">' + s + "</span>" +
+          (has(uk) ? '<span class="size__uk"><span class="size__paren"> (</span>UK ' + esc(uk) + '<span class="size__paren">)</span></span>' : "") +
+        "</button>";
       }).join("");
     }
     function sizeLabel() {
@@ -2181,6 +2251,7 @@
   initNewsletter();
   initMotion();
   initStoryMotion();
+  initSizeTable();
   showLoading();
 
   var finished = false;
