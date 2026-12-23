@@ -418,7 +418,9 @@
 
   function signInHref() {
     // come back to this page after signing in
-    var here = pageFile() + location.search;
+    // a category page (/shop/dresses) comes back through its old address, which Cloudflare sends on to it
+    var cat = location.pathname.match(/^\/shop\/([a-z0-9-]+)\/?$/i);
+    var here = cat ? "shop.html?" + (cat[1] === "new" ? "new=1" : "category=" + cat[1]) : pageFile() + location.search;
     if (/^account\.html/.test(here)) return "account.html";
     return "account.html" + (/^[a-z0-9-]+\.html(\?[\w=&%.-]*)?$/i.test(here) ? "?next=" + encodeURIComponent(here) : "");
   }

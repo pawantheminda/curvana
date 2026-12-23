@@ -1,9 +1,14 @@
 // Cloudflare settings for the website (Workers Static Assets).
-// There's no code and no build step: Cloudflare serves the files in this
-// folder as they are. Workers Builds deploys every push to `main` with
-// `npx wrangler deploy` (see README → Publishing the website).
+// There's no build step: Cloudflare serves the files in this folder as they
+// are. Workers Builds deploys every push to `main` with `npx wrangler deploy`
+// (see README → Publishing the website).
 //
 //  - name: must be the same as the Worker's name in the Cloudflare dashboard.
+//  - main: worker.js, a small piece of code that runs ONLY for the addresses
+//    in run_worker_first: the category pages (/shop/dresses …, /shop/new),
+//    old category links (/shop?category=… → 301 to /shop/…) and
+//    /sitemap.xml. Every other address is served straight from the files.
+//  - assets.binding: lets worker.js read the files (env.ASSETS).
 //  - assets.directory: the top folder of the repository. Files that are not
 //    part of the public website are left out by `.assetsignore`.
 //  - html_handling: `/privacy` serves privacy.html and `/admin/` serves
@@ -16,10 +21,13 @@
   "$schema": "https://unpkg.com/wrangler/config-schema.json",
   "name": "curvana",
   "compatibility_date": "2026-12-01",
+  "main": "worker.js",
   "assets": {
     "directory": "./",
+    "binding": "ASSETS",
     "html_handling": "auto-trailing-slash",
-    "not_found_handling": "404-page"
+    "not_found_handling": "404-page",
+    "run_worker_first": ["/shop", "/shop.html", "/shop/*", "/sitemap.xml"]
   },
   "observability": {
     "enabled": true

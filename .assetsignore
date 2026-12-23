@@ -11,10 +11,11 @@
 .wrangler
 node_modules
 
-# Settings for Cloudflare and Netlify (not pages)
+# Settings and code for Cloudflare and Netlify (not pages)
 wrangler.json
 wrangler.jsonc
 wrangler.toml
+worker.js
 netlify.toml
 package.json
 package-lock.json

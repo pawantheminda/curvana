@@ -8,9 +8,10 @@
                   category links in both, from the "categories" table.
    index.html   → home page: hero slides, "Just landed", the category
                   photos and Our story are filled in from the database.
-   shop.html    → every piece, by category (shop.html?category=dresses),
-                  new (shop.html?new=1), on sale (shop.html?sale=1) or a
-                  search (shop.html?q=linen).
+   shop.html    → every piece (/shop), by category (/shop/dresses), new
+                  (/shop/new), on sale (shop?sale=1) or a search (shop?q=linen).
+                  The category addresses are served by worker.js (Cloudflare),
+                  which also sends old ones (shop.html?category=dresses) on.
    size-guide.html → the size table, delivery, payment and exchanges,
                   from the settings.
    product.html → one page for every product (product.html?id=<slug>).
@@ -501,9 +502,62 @@
     var find = function (x) { for (var i = 0; i < CATEGORIES.length; i++) if (CATEGORIES[i].slug === x) return CATEGORIES[i]; return null; };
     return find(s) || (OLD_CATEGORY_SLUGS[s] ? find(OLD_CATEGORY_SLUGS[s]) : null);
   }
+  /* a category's own page: /shop/dresses (served by worker.js on Cloudflare) */
   function categoryUrl(name) {
     var c = categoryByName(name);
-    return page("shop.html") + "?category=" + encodeURIComponent(c ? c.slug : slug(name));
+    return categoryPage(c ? c.slug : slug(name));
+  }
+  function categoryPage(categorySlug) { return page("shop/" + encodeURIComponent(categorySlug)); }
+  var NEW_IN_URL = "shop/new";
+
+  /* ---------- for Google: titles, descriptions and breadcrumbs ---------- */
+  var SITE_URL = String(CFG.siteUrl || "https://curvanaco.lk").replace(/\/+$/, "");
+  var SHOP_DESCRIPTION = "Shop Curvana & Co: smart-casual dresses, tops, co-ord sets, pants and skirts in sizes L to 4XL. Islandwide delivery in Sri Lanka.";
+  function setHead(sel, attr, value, make) {
+    var el = document.head.querySelector(sel);
+    if (!el && make) { el = make(); document.head.appendChild(el); }
+    if (el) el.setAttribute(attr, value);
+  }
+  function setCanonical(url) {
+    setHead('link[rel="canonical"]', "href", url, function () { var l = document.createElement("link"); l.rel = "canonical"; return l; });
+    setHead('meta[property="og:url"]', "content", url);
+  }
+  function setDescription(text) {
+    setHead('meta[name="description"]', "content", text);
+    setHead('meta[property="og:description"]', "content", text);
+  }
+  /* the BreadcrumbList Google reads (Home › Shop › Dresses …); [[name, url], …], or null to take it away */
+  function setBreadcrumb(steps) {
+    var el = document.getElementById("ld-breadcrumb");
+    if (!steps) { if (el) el.remove(); return; }
+    if (!el) { el = document.createElement("script"); el.type = "application/ld+json"; el.id = "ld-breadcrumb"; document.head.appendChild(el); }
+    el.textContent = JSON.stringify({
+      "@context": "https://schema.org", "@type": "BreadcrumbList",
+      itemListElement: steps.map(function (s, i) { return { "@type": "ListItem", position: i + 1, name: s[0], item: s[1] }; })
+    }).replace(/</g, "\\u003c");
+  }
+  /* the shop page's title, description, canonical address and breadcrumb.
+     The same words as metaFor() in worker.js, which writes them into the
+     page before it's sent (so Google sees them without running this). */
+  function shopMeta(st) {
+    var title, desc = SHOP_DESCRIPTION, canon = SITE_URL + "/shop", crumb = null;
+    if (st.q) title = "Search: " + st.q + " — Curvana & Co";
+    else if (st.sale) title = "Sale — Curvana & Co";
+    else if (st.isNew) {
+      title = "New in: plus-size clothing — Curvana & Co";
+      desc = "The newest smart-casual plus-size pieces in sizes L–4XL, made in Sri Lanka.";
+      canon = SITE_URL + "/shop/new"; crumb = "New in";
+    } else if (st.cat) {
+      title = "Plus-size " + st.cat.name + " — Curvana & Co";
+      desc = "Smart-casual plus-size " + st.cat.name.toLowerCase() + " in sizes L–4XL, made in Sri Lanka.";
+      if (desc.length > 155) desc = "Smart-casual plus-size clothing in sizes L–4XL, made in Sri Lanka.";
+      canon = SITE_URL + "/shop/" + encodeURIComponent(st.cat.slug); crumb = st.cat.name;
+    } else title = "Shop — Curvana & Co";
+    document.title = title;
+    setHead('meta[property="og:title"]', "content", title);
+    setDescription(desc);
+    setCanonical(canon);
+    setBreadcrumb(crumb ? [["Home", SITE_URL + "/"], ["Shop", SITE_URL + "/shop"], [crumb, canon]] : null);
   }
 
   /* ---------- loading state: grey shapes where the content will go ---------- */
@@ -730,9 +784,9 @@
     if (!cats.length) return;
     $$("[data-category-links]").forEach(function (ul) {
       var footer = ul.getAttribute("data-category-links") === "footer";
-      ul.innerHTML = (footer ? '<li><a href="' + page("shop.html") + '?new=1">New in</a></li>' : "") +
+      ul.innerHTML = (footer ? '<li><a href="' + page(NEW_IN_URL) + '">New in</a></li>' : "") +
         cats.map(function (c) {
-          return '<li><a href="' + page("shop.html") + "?category=" + encodeURIComponent(c.slug) + '">' + esc(c.name) + "</a></li>";
+          return '<li><a href="' + categoryPage(c.slug) + '">' + esc(c.name) + "</a></li>";
         }).join("");
     });
     markCurrentLinks();
@@ -979,7 +1033,7 @@
     var h = "";
     try { h = decodeURIComponent(location.hash.slice(1)); } catch (e) { return false; }
     if (h === "shop" || h.indexOf("shop-") === 0) {
-      location.replace(page("shop.html") + (h.length > 5 ? "?category=" + encodeURIComponent(OLD_CATEGORY_SLUGS[h.slice(5)] || h.slice(5)) : ""));
+      location.replace(h.length > 5 ? categoryPage(OLD_CATEGORY_SLUGS[h.slice(5)] || h.slice(5)) : page("shop.html"));
       return true;
     }
     if (h === "size-guide") { location.replace(page("size-guide.html")); return true; }
@@ -1166,7 +1220,7 @@
     var track = $("#landedTrack"), vp = $("#landedViewport");
     if (!track || !vp) return;
     var list = PRODUCTS.filter(function (p) { return inStock(p).length > 0; }).sort(newestFirst).slice(0, 12);
-    var ph = SITE.newArrivalImage, newUrl = page("shop.html") + "?new=1";
+    var ph = SITE.newArrivalImage, newUrl = page(NEW_IN_URL);
     var tile = '<li class="landed-tile' + (ph ? "" : " landed-tile--plain") + '">' +
       '<div class="landed-tile__media"' + (ph && has(ph.alt) ? ' role="img" aria-label="' + esc(ph.alt) + '"' : ' aria-hidden="true"') + ">" +
         imgTag(ph, { alt: "", sizes: "(max-width: 47.99em) 60vw, (max-width: 63.99em) 38vw, 25vw" }) + "</div>" +
@@ -1211,7 +1265,7 @@
     var cats = visibleCategories().slice(0, 4);
     if (!cats.length) { grid.closest("section").hidden = true; return; }
     grid.innerHTML = cats.map(function (c, i) {
-      return '<li><a class="cat-tile" href="' + page("shop.html") + "?category=" + encodeURIComponent(c.slug) + '">' +
+      return '<li><a class="cat-tile" href="' + categoryPage(c.slug) + '">' +
         // the name is written on the photo, so the photo itself needs no description
         '<span class="cat-tile__img shape shape--' + (i % 3 === 0 ? 2 : 3) + '" aria-hidden="true">' +
           imgTag(c.image, { alt: "", sizes: "(min-width: 48em) 50vw, 100vw" }) + "</span>" +
@@ -1379,18 +1433,23 @@
     var onSale = PRODUCTS.filter(function (p) { return p.wasPrice; });
     var LEAD = lead.textContent;
 
+    /* what to show: from the address. /shop/dresses and /shop/new (worker.js),
+       or the old ?category=dresses and ?new=1 (Cloudflare sends those on to
+       the new addresses; they still work wherever the worker doesn't run) */
     function readState() {
       var q = new URLSearchParams(location.search);
-      var asked = q.get("category");
-      return { cat: asked ? categoryBySlug(asked) : null, asked: asked, isNew: /^(1|true|yes)$/i.test(q.get("new") || ""),
+      var m = location.pathname.match(/\/shop\/([^\/]+)\/?$/), fromPath = "";
+      if (m) { try { fromPath = decodeURIComponent(m[1]).toLowerCase(); } catch (e) { fromPath = m[1]; } }
+      var asked = fromPath && fromPath !== "new" ? fromPath : q.get("category");
+      return { cat: asked ? categoryBySlug(asked) : null, asked: asked, isNew: fromPath === "new" || /^(1|true|yes)$/i.test(q.get("new") || ""),
         sale: /^(1|true|yes)$/i.test(q.get("sale") || ""), q: (q.get("q") || "").trim().slice(0, 80) };
     }
     function href(st) {
       var u = page("shop.html");
       if (st.q) return u + "?q=" + encodeURIComponent(st.q);
       if (st.sale) return u + "?sale=1";
-      if (st.isNew) return u + "?new=1";
-      if (st.cat) return u + "?category=" + encodeURIComponent(st.cat.slug);
+      if (st.isNew) return page(NEW_IN_URL);
+      if (st.cat) return categoryPage(st.cat.slug);
       return u;
     }
     function norm(s) { return String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, ""); }
@@ -1428,7 +1487,7 @@
       title.innerHTML = heading;
       eyebrow.textContent = st.q ? "Search" : "The collection";
       lead.textContent = LEAD;
-      document.title = (st.q ? "Search: " + st.q : st.sale ? "Sale" : st.isNew ? "New in" : st.cat ? st.cat.name : "Shop") + " — Curvana & Co";
+      shopMeta(st);
 
       var items = [{ label: "All", st: {} }];
       if (onSale.length || st.sale) items.push({ label: "Sale", st: { sale: true } });
@@ -1449,8 +1508,14 @@
       if (focusSel) { var el = $(focusSel); if (el) el.focus(); }
     }
 
-    function go(st, focusSel) {
-      history.pushState(null, "", href(st));
+    function go(st, focusSel) { goTo(href(st), focusSel); }
+    function goTo(link, focusSel) {
+      // /shop → /shop/dresses changes folder: the page's own links (bag.html,
+      // product.html?…) only stay right after a full load (worker.js fixes them)
+      var to = new URL(link, document.baseURI);
+      var folder = function (path) { return path.replace(/[^\/]*$/, ""); };
+      if (folder(to.pathname) !== folder(location.pathname)) { location.assign(to.href); return; }
+      history.pushState(null, "", to.pathname + to.search + to.hash);
       render(readState(), focusSel);
       markCurrentLinks();
     }
@@ -1458,9 +1523,7 @@
       var a = e.target.closest("a[href]");
       if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
       e.preventDefault();
-      history.pushState(null, "", a.getAttribute("href"));
-      render(readState(), '#shopFilters a[href="' + a.getAttribute("href") + '"]');
-      markCurrentLinks();
+      goTo(a.getAttribute("href"), '#shopFilters a[href="' + a.getAttribute("href") + '"]');
     });
     function searchFrom(f) {
       f.addEventListener("submit", function (e) {
@@ -1930,6 +1993,11 @@
     var canon = $('link[rel="canonical"]');
     if (!canon) { canon = document.createElement("link"); canon.rel = "canonical"; document.head.appendChild(canon); }
     canon.href = site + "/product?id=" + encodeURIComponent(p.id);
+    // breadcrumb for Google: Home › Shop › Dresses › this piece
+    var pc = categoryByName(p.category);
+    setBreadcrumb([["Home", SITE_URL + "/"], ["Shop", SITE_URL + "/shop"]]
+      .concat(p.category ? [[p.category, SITE_URL + "/shop/" + encodeURIComponent(pc ? pc.slug : slug(p.category))]] : [])
+      .concat([[p.name, canon.href]]));
     var metaDesc = $('meta[name="description"]');
     if (metaDesc) metaDesc.setAttribute("content", has(p.description)
       ? p.description

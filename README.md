@@ -116,10 +116,10 @@ The home page photos and "Our story" are in their own tab now: see [Site photos 
 
 The **Categories** tab lists the categories: **Dresses, Tops, Co-ord sets, Pants, Skirts** to start with. They're used by the home page ("Shop by category"), the shop filters, the menu, the footer and the product form.
 
-- **Add category:** type the name and click **Save category**. The web address (for example `shop.html?category=co-ord-sets`) is made from it.
+- **Add category:** type the name and click **Save category**. It gets its own web address by itself, made from the name (for example `curvanaco.lk/shop/co-ord-sets`), with its own page title and description for Google. It's also added to the list of pages for Google (`/sitemap.xml`) within about 5 minutes. **Nothing else to do**, and no deploy needed. The address never changes, even if you rename the category later.
 - **Rename:** click **Edit** and change the name. Every product in it moves with it.
 - **Order:** the up and down arrows. The home page shows the **first four** categories that are on the website.
-- **On the website:** untick it to hide a category everywhere without deleting it.
+- **On the website:** untick it to hide a category everywhere without deleting it. A hidden category is also left out of the sitemap, and its page tells Google not to list it.
 - **Photo:** the big photo under "Shop by category". A tall photo works best (about 4 × 5).
 - **Delete:** only possible while no product is in it. Move its products to another category first (open each product → **Category**).
 
@@ -143,7 +143,7 @@ The **Discounts** tab lists your promo codes, newest first. (Before 07 is run it
 
 The **Site photos & home page** tab has everything on the home page that isn't a product:
 
-- **Hero slides** (up to 6): the full-screen photos at the top, edge to edge, with the logo and menu on top of them. Each has a photo, the button text (for example *Shop dresses*), where the button goes (for example `shop.html?category=dresses`), an optional headline, and a **focus point** (see below). **Add a slide**, the arrows to reorder, and **Remove**. Wide photos work best (about 2400 × 1400). A slide without a photo shows a dark plain background until you add one. They change every 7 seconds with a slow crossfade, stop while someone points at them, and never move by themselves for visitors who turned animations off.
+- **Hero slides** (up to 6): the full-screen photos at the top, edge to edge, with the logo and menu on top of them. Each has a photo, the button text (for example *Shop dresses*), where the button goes (for example `shop/dresses`, or pick one from the list), an optional headline, and a **focus point** (see below). **Add a slide**, the arrows to reorder, and **Remove**. Wide photos work best (about 2400 × 1400). A slide without a photo shows a dark plain background until you add one. They change every 7 seconds with a slow crossfade, stop while someone points at them, and never move by themselves for visitors who turned animations off.
 - **New arrival tile:** the first tile in *Just landed*, the same size as a product photo, with **NEW ARRIVAL** and a **View all** button written over it. Upload a photo and say what's in it, the same way as the other photos. A tall photo works best (about 3 × 4, the piece in the middle); a soft dark layer keeps the writing readable. Without a photo the tile is a plain dark colour, like an empty hero slide. (Needs `08_new_arrival_tile.sql`: until it's run, this part says so and has no upload button.)
 - **Category photos:** the same photos as in the Categories tab, all in one place.
 - **Our story:** the full-width photo (wide, about 2400 × 1400) and the **Sentence** over it, which lights up word by word as visitors scroll. Put `*stars*` around key words, for example `*curve*` or `*confident*`: they're shown in italics, a little bigger, with a hand-drawn line under them (one or two read best). Up to 300 characters. A star without its pair, or two stars with nothing between them, isn't saved: the box says what to fix. (Needs `10_our_story_text.sql`: until it's run, this part says so and the home page shows the sentence below.)
@@ -498,7 +498,17 @@ There's **no build step**. The site is plain files, published as they are (Cloud
 - `.assetsignore`: files that are **not** published: `supabase/`, `README.md` and every other `.md` file, `.claude/`, `scripts/`, `netlify.toml`, `wrangler.jsonc`, `images/PHOTO-NAMES.txt`, `.git`. **Everything else in the folder is public.** If you add a private file or folder, add it to `.assetsignore` first.
 - `_headers`: security headers, and "don't list in Google" for `/admin`, account, wishlist, bag, checkout and order pages.
 - `404.html`: what visitors see (with the code 404) at an address that doesn't exist.
-- `robots.txt` and `sitemap.xml`: for search engines. The sitemap lists the public pages with clean addresses: the home page, `/shop`, `/size-guide` and `/privacy`. The admin dashboard, the customer pages (account, wishlist, bag, checkout, order) and the 404 page are left out. Product pages aren't listed because they change with the stock: search engines find them through the shop's links, and each product page names its own address (canonical `https://curvanaco.lk/product?id=…`, set by `app.js`); a product that doesn't exist gets a noindex tag. `robots.txt` lets search engines visit everything except `/admin`, and points to the sitemap.
+- `worker.js`: a small piece of code that runs only for `/shop…` addresses and `/sitemap.xml` (see **Category pages** below). Everything else is served straight from the files.
+- `robots.txt` and `sitemap.xml`: for search engines. The sitemap lists the public pages with clean addresses: the home page, `/shop`, `/shop/new`, every category that's on the website (`/shop/dresses` …), `/size-guide` and `/privacy`. `worker.js` makes it from the categories in the database; the `sitemap.xml` file is only a spare, used if the database can't be reached. The admin dashboard, the customer pages (account, wishlist, bag, checkout, order) and the 404 page are left out. Product pages aren't listed because they change with the stock: search engines find them through the shop's links, and each product page names its own address (canonical `https://curvanaco.lk/product?id=…`, set by `app.js`); a product that doesn't exist gets a noindex tag. `robots.txt` lets search engines visit everything except `/admin`, and points to the sitemap.
+
+**Category pages.** Every category has its own page: `/shop/dresses`, `/shop/tops`, `/shop/co-ord-sets`, `/shop/pants`, `/shop/skirts`, and `/shop/new` for New in. This helps Google show the categories as links under curvanaco.lk in its results ("sitelinks"; Google decides whether to show them, usually after some weeks). Each page has:
+
+- its own title (*Plus-size Dresses — Curvana & Co*), a one-sentence description (*Smart-casual plus-size dresses in sizes L–4XL, made in Sri Lanka.*), its own canonical address and the heading *Shop Dresses*;
+- a **breadcrumb** for Google (Home › Shop › Dresses). Product pages have one too (Home › Shop › Dresses › The Arden Dress), and the home page tells Google who we are (name, logo, website, Instagram).
+
+They're all the same page (`shop.html`): `worker.js` writes the category's title, description and breadcrumb into it before sending it, reading the category names from the database (kept for 5 minutes). A category that doesn't exist gets the 404 page.
+
+**Old links keep working:** `/shop?category=dresses`, `shop.html?category=dresses` and `?new=1` are sent on (301, "moved for good") to `/shop/dresses` and `/shop/new`. So are the old names (`shirts` → `/shop/tops`, `co-ords` → `/shop/co-ord-sets`), capital letters (`/shop/Dresses`) and a `/` at the end. Hero slide buttons saved with the old addresses still work; you can change them to `shop/dresses` when you next edit them. Search (`shop.html?q=…`) and Sale (`?sale=1`) stay as they are.
 
 **Addresses without `.html`:** Cloudflare serves `privacy.html` at `/privacy`, `product.html?id=wrap-midi` at `/product?id=wrap-midi`, and so on. Links with `.html` (in the pages, in WhatsApp messages, shared before) keep working: Cloudflare sends them on to the address without `.html`, keeping the `?id=…` part. `/admin` goes to `/admin/`.
 
@@ -506,9 +516,9 @@ Product and settings changes made in the admin dashboard **don't** need a deploy
 
 **If a deploy fails:** Cloudflare → **Workers & Pages → curvana → Deployments** → click the failed build to see why. The site keeps showing the last version that worked. In **Settings → Build**, the build command should be empty and the deploy command `npx wrangler deploy`.
 
-**Previewing on your computer:** in VS Code, right-click `index.html` → **Open with Live Server**. The shop and the dashboard (`http://127.0.0.1:5500/admin/`) use the real data in Supabase, so you need an internet connection, and changes you save in the dashboard there are **live**. Double-clicking `index.html` doesn't work properly; always use Live Server.
+**Previewing on your computer:** in VS Code, right-click `index.html` → **Open with Live Server**. The shop and the dashboard (`http://127.0.0.1:5500/admin/`) use the real data in Supabase, so you need an internet connection, and changes you save in the dashboard there are **live**. Double-clicking `index.html` doesn't work properly; always use Live Server. Live Server can't show the category pages (`/shop/dresses`), because they need `worker.js`: use `shop.html?category=dresses` there, or `npx wrangler dev` (below).
 
-To see it exactly as Cloudflare serves it (addresses without `.html`, the 404 page, the headers), run `npx wrangler dev` in this folder (needs Node.js) and open http://localhost:8787. It also uses the real data.
+To see it exactly as Cloudflare serves it (addresses without `.html`, the category pages, the sitemap, the 404 page, the headers), run `npx wrangler dev` in this folder (needs Node.js) and open http://localhost:8787. It also uses the real data.
 
 ### Moving from Netlify to Cloudflare (once)
 
@@ -744,7 +754,8 @@ In `index.html`, `product.html`, `wishlist.html`, `account.html`, `privacy.html`
 | `js/supabase-config.js` | Supabase project address and **publishable** key, used by the shop and the dashboard |
 | `supabase/01_schema.sql`, `supabase/02_seed.sql`, `supabase/03_customer_accounts.sql`, `supabase/04_cart_checkout_orders.sql`, `supabase/05_colour_variants.sql`, `supabase/06_homepage.sql`, `supabase/07_discounts.sql`, `supabase/08_new_arrival_tile.sql`, `supabase/09_newsletter.sql`, `supabase/10_our_story_text.sql`, `supabase/11_colour_note.sql`, `supabase/12_product_details.sql` | The database tables, security rules and starting data, then the customer accounts switch and "delete my account", the cart, checkout and orders, the colours, the categories and home page, sale prices and promo codes, the New arrival tile photo, the newsletter list, the Our story sentence, the colour note, and the product Occasion and ✓ lines (see "Supabase setup") |
 | `index.html` | Home page: hero slider, Just landed, shop by category, our story, the WhatsApp and email section |
-| `shop.html` | Every piece, with category filters and search (`shop.html?category=dresses`, `?new=1`, `?sale=1`, `?q=…`) |
+| `shop.html` | Every piece, with category filters and search. Also the category pages `/shop/dresses` and `/shop/new` (through `worker.js`); `shop.html?sale=1` and `shop.html?q=…` for Sale and search |
+| `worker.js` | Cloudflare code for the category pages (`/shop/dresses`: title, description, breadcrumb), sending old `?category=` links on to them, and making `/sitemap.xml` from the categories. Not published as a file (see `.assetsignore`) |
 | `size-guide.html` | The size chart, and delivery & exchanges |
 | `product.html` | The product page. One page shows any product, using the link `product.html?id=...` |
 | `app.js` | Shop code: loads the products and settings from Supabase, then builds the home page, the shop, the menu and footer categories and the product pages. Also shows the loading shapes and the "Connection problem" message |
@@ -752,10 +763,10 @@ In `index.html`, `product.html`, `wishlist.html`, `account.html`, `privacy.html`
 | `design-reference/` | The approved home page design and the original logo file. For reference only: never published (see `.assetsignore`). The original logo file and other big artwork files (`.tif`, `.psd`, `.ai` and similar) are also kept out of git (see `.gitignore`), so keep your own copy of them |
 | `fonts/` | `cormorant-garamond.woff2` and `manrope.woff2`: the two fonts, cut down to the weights used (Cormorant 500–600, Manrope 400–600) and to Latin letters, about 60 KB together. Their licences (SIL Open Font License: free to use on a website) are the `OFL-*.txt` files next to them |
 | `images/` | The logo: `curvana-logo.svg` (used on every page), `curvana-logo.png` (1200 px wide, used if the SVG can't load) and `curvana-logo-white.svg` (the home page header, on top of the hero photo). See `images/PHOTO-NAMES.txt` |
-| `wrangler.jsonc` | Cloudflare settings: publish the top folder, addresses without `.html`, show `404.html` for unknown addresses |
+| `wrangler.jsonc` | Cloudflare settings: publish the top folder, addresses without `.html`, show `404.html` for unknown addresses, and run `worker.js` first for `/shop…` and `/sitemap.xml` |
 | `.assetsignore` | Files Cloudflare must **not** publish (database files, notes, settings). Everything else is public |
 | `404.html` | "Page not found". Every link in it starts with `/`, because it can appear at any address |
-| `robots.txt`, `sitemap.xml` | For search engines |
+| `robots.txt`, `sitemap.xml` | For search engines (`sitemap.xml` is the spare; the live one is made by `worker.js`) |
 | `netlify.toml` | Netlify settings, only for the old address `curvanaco.netlify.app`: no build step, and (once switched on) the redirect to curvanaco.lk |
 | `_headers` | Headers (Cloudflare, and Netlify until the move): keep `/admin`, `account.html`, `wishlist.html`, `bag.html`, `checkout.html` and `order.html` out of Google; don't allow `/admin`, `account.html`, `checkout.html` or `order.html` inside other websites' frames; never send the order page's private link on to other websites |
 | `favicon.svg`, `favicon-32.png`, `apple-touch-icon.png` | The "C&" icon in the browser tab and on phone home screens: black letters (#141414) on a white square, so it shows on dark and light tabs, made from the logo's own letters. The two PNGs are drawn from `favicon.svg` |
@@ -765,7 +776,7 @@ In `index.html`, `product.html`, `wishlist.html`, `account.html`, `privacy.html`
 
 ## Website address
 
-The site address is `https://curvanaco.lk` (`www.curvanaco.lk` is sent on to it, and so is the old `curvanaco.netlify.app` once [step 6](#moving-from-netlify-to-cloudflare-once) is done). It appears in `js/supabase-config.js` (`siteUrl`: the product and admin links in WhatsApp order messages use it), in `index.html`, `shop.html`, `size-guide.html` (link preview and canonical), `product.html` (link preview; its canonical comes from `siteUrl`), `privacy.html` (canonical), `robots.txt` and `sitemap.xml`, in Cloudflare (**Custom domains**, the www **Redirect Rule**), and in Supabase under **Authentication → URL Configuration**. If it ever changes, change it in all those places. If you skip this, links shared on WhatsApp or Instagram won't show the preview picture, and password reset links won't work.
+The site address is `https://curvanaco.lk` (`www.curvanaco.lk` is sent on to it, and so is the old `curvanaco.netlify.app` once [step 6](#moving-from-netlify-to-cloudflare-once) is done). It appears in `js/supabase-config.js` (`siteUrl`: the product and admin links in WhatsApp order messages use it), in `worker.js` (`SITE`), in `index.html` (also the Google details at the top), `shop.html`, `size-guide.html` (link preview and canonical), `product.html` (link preview; its canonical comes from `siteUrl`), `privacy.html` (canonical), `robots.txt` and `sitemap.xml`, in Cloudflare (**Custom domains**, the www **Redirect Rule**), and in Supabase under **Authentication → URL Configuration**. If it ever changes, change it in all those places. If you skip this, links shared on WhatsApp or Instagram won't show the preview picture, and password reset links won't work.
 
 The email address is `hello@curvanaco.lk`. Cloudflare **Email Routing** passes its emails on to curvana.co@gmail.com (curvanaco.lk → **Email → Email Routing**). Its MX and TXT records in Cloudflare DNS must stay as they are. It's written in the footer of every page, `index.html` (contact section), `privacy.html` and `js/account.js`, and in the dashboard's **Site settings → Contact**.
 

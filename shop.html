@@ -106,11 +106,11 @@
             <p class="drawer__label" id="drawer-cats">Categories</p>
             <!-- filled in from the categories in the database (js: app.js) -->
             <ul class="drawer__cats" aria-labelledby="drawer-cats" data-category-links="drawer">
-              <li><a href="shop.html?category=dresses">Dresses</a></li>
-              <li><a href="shop.html?category=tops">Tops</a></li>
-              <li><a href="shop.html?category=co-ord-sets">Co-ord sets</a></li>
-              <li><a href="shop.html?category=pants">Pants</a></li>
-              <li><a href="shop.html?category=skirts">Skirts</a></li>
+              <li><a href="shop/dresses">Dresses</a></li>
+              <li><a href="shop/tops">Tops</a></li>
+              <li><a href="shop/co-ord-sets">Co-ord sets</a></li>
+              <li><a href="shop/pants">Pants</a></li>
+              <li><a href="shop/skirts">Skirts</a></li>
             </ul>
           </div>
         </li>
@@ -131,8 +131,10 @@
   </div>
 </dialog>
 
-<!-- The shop: every piece on the shop, filtered by category (shop.html?category=dresses),
-     new pieces (shop.html?new=1) or a search (shop.html?q=linen). Filled in by app.js. -->
+<!-- The shop: every piece on the shop, or one category (/shop/dresses), new
+     pieces (/shop/new) or a search (shop.html?q=linen). Filled in by app.js.
+     /shop/… is this same page: worker.js sends it with that category's title,
+     description, canonical address, heading and breadcrumb. -->
 <main id="main" class="page shop-page">
   <div class="home-wrap" id="shop">
     <header class="shop-head">
@@ -182,12 +184,12 @@
       <nav class="site-footer__col" aria-labelledby="footer-shop">
         <h2 class="site-footer__label" id="footer-shop">Shop</h2>
         <ul data-category-links="footer">
-          <li><a href="shop.html?new=1">New in</a></li>
-          <li><a href="shop.html?category=dresses">Dresses</a></li>
-          <li><a href="shop.html?category=tops">Tops</a></li>
-          <li><a href="shop.html?category=co-ord-sets">Co-ord sets</a></li>
-          <li><a href="shop.html?category=pants">Pants</a></li>
-          <li><a href="shop.html?category=skirts">Skirts</a></li>
+          <li><a href="shop/new">New in</a></li>
+          <li><a href="shop/dresses">Dresses</a></li>
+          <li><a href="shop/tops">Tops</a></li>
+          <li><a href="shop/co-ord-sets">Co-ord sets</a></li>
+          <li><a href="shop/pants">Pants</a></li>
+          <li><a href="shop/skirts">Skirts</a></li>
         </ul>
       </nav>
       <nav class="site-footer__col" aria-labelledby="footer-help">

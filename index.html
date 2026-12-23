@@ -22,6 +22,30 @@
 <meta property="og:locale" content="en_GB">
 <meta name="twitter:card" content="summary_large_image">
 
+<!-- For Google: who we are (name, logo, Instagram) and the website itself -->
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "@id": "https://curvanaco.lk/#organization",
+      "name": "Curvana & Co",
+      "url": "https://curvanaco.lk/",
+      "logo": "https://curvanaco.lk/images/curvana-logo.png",
+      "sameAs": ["https://www.instagram.com/curvana.co/"]
+    },
+    {
+      "@type": "WebSite",
+      "@id": "https://curvanaco.lk/#website",
+      "name": "Curvana & Co",
+      "url": "https://curvanaco.lk/",
+      "publisher": { "@id": "https://curvanaco.lk/#organization" }
+    }
+  ]
+}
+</script>
+
 <!-- Browser tab icon -->
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
@@ -113,11 +137,11 @@
             <p class="drawer__label" id="drawer-cats">Categories</p>
             <!-- filled in from the categories in the database (js: app.js) -->
             <ul class="drawer__cats" aria-labelledby="drawer-cats" data-category-links="drawer">
-              <li><a href="shop.html?category=dresses">Dresses</a></li>
-              <li><a href="shop.html?category=tops">Tops</a></li>
-              <li><a href="shop.html?category=co-ord-sets">Co-ord sets</a></li>
-              <li><a href="shop.html?category=pants">Pants</a></li>
-              <li><a href="shop.html?category=skirts">Skirts</a></li>
+              <li><a href="shop/dresses">Dresses</a></li>
+              <li><a href="shop/tops">Tops</a></li>
+              <li><a href="shop/co-ord-sets">Co-ord sets</a></li>
+              <li><a href="shop/pants">Pants</a></li>
+              <li><a href="shop/skirts">Skirts</a></li>
             </ul>
           </div>
         </li>
@@ -186,10 +210,10 @@
       <a class="view-all" href="shop.html">View all<span class="visually-hidden"> pieces</span></a>
     </div>
     <ul class="cat-grid" id="catGrid">
-      <li><a class="cat-tile" href="shop.html?category=dresses"><span class="cat-tile__img shape shape--2" aria-hidden="true"></span><span class="cat-tile__name"><span class="square-mark" aria-hidden="true"></span><span class="cat-tile__text">Dresses</span></span></a></li>
-      <li><a class="cat-tile" href="shop.html?category=tops"><span class="cat-tile__img shape shape--3" aria-hidden="true"></span><span class="cat-tile__name"><span class="square-mark" aria-hidden="true"></span><span class="cat-tile__text">Tops</span></span></a></li>
-      <li><a class="cat-tile" href="shop.html?category=co-ord-sets"><span class="cat-tile__img shape shape--3" aria-hidden="true"></span><span class="cat-tile__name"><span class="square-mark" aria-hidden="true"></span><span class="cat-tile__text">Co-ord sets</span></span></a></li>
-      <li><a class="cat-tile" href="shop.html?category=pants"><span class="cat-tile__img shape shape--2" aria-hidden="true"></span><span class="cat-tile__name"><span class="square-mark" aria-hidden="true"></span><span class="cat-tile__text">Pants</span></span></a></li>
+      <li><a class="cat-tile" href="shop/dresses"><span class="cat-tile__img shape shape--2" aria-hidden="true"></span><span class="cat-tile__name"><span class="square-mark" aria-hidden="true"></span><span class="cat-tile__text">Dresses</span></span></a></li>
+      <li><a class="cat-tile" href="shop/tops"><span class="cat-tile__img shape shape--3" aria-hidden="true"></span><span class="cat-tile__name"><span class="square-mark" aria-hidden="true"></span><span class="cat-tile__text">Tops</span></span></a></li>
+      <li><a class="cat-tile" href="shop/co-ord-sets"><span class="cat-tile__img shape shape--3" aria-hidden="true"></span><span class="cat-tile__name"><span class="square-mark" aria-hidden="true"></span><span class="cat-tile__text">Co-ord sets</span></span></a></li>
+      <li><a class="cat-tile" href="shop/pants"><span class="cat-tile__img shape shape--2" aria-hidden="true"></span><span class="cat-tile__name"><span class="square-mark" aria-hidden="true"></span><span class="cat-tile__text">Pants</span></span></a></li>
     </ul>
   </section>
 
@@ -252,12 +276,12 @@
       <nav class="site-footer__col" aria-labelledby="footer-shop">
         <h2 class="site-footer__label" id="footer-shop">Shop</h2>
         <ul data-category-links="footer">
-          <li><a href="shop.html?new=1">New in</a></li>
-          <li><a href="shop.html?category=dresses">Dresses</a></li>
-          <li><a href="shop.html?category=tops">Tops</a></li>
-          <li><a href="shop.html?category=co-ord-sets">Co-ord sets</a></li>
-          <li><a href="shop.html?category=pants">Pants</a></li>
-          <li><a href="shop.html?category=skirts">Skirts</a></li>
+          <li><a href="shop/new">New in</a></li>
+          <li><a href="shop/dresses">Dresses</a></li>
+          <li><a href="shop/tops">Tops</a></li>
+          <li><a href="shop/co-ord-sets">Co-ord sets</a></li>
+          <li><a href="shop/pants">Pants</a></li>
+          <li><a href="shop/skirts">Skirts</a></li>
         </ul>
       </nav>
       <nav class="site-footer__col" aria-labelledby="footer-help">

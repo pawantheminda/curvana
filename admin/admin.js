@@ -2596,7 +2596,7 @@
   function badLink(v) {
     v = String(v || "").trim();
     if (!v) return "";
-    if (/^\/\//.test(v)) return "Start it with https:// or type a page of the shop, e.g. shop.html?category=dresses.";
+    if (/^\/\//.test(v)) return "Start it with https:// or type a page of the shop, e.g. shop/dresses.";
     if (/^[a-z][a-z0-9+.-]*:/i.test(v) && !/^https?:\/\//i.test(v)) return "Use a page of the shop (e.g. shop.html) or a web address starting with https://.";
     if (/\s/.test(v)) return "A link can’t have spaces.";
     return "";
@@ -2670,7 +2670,7 @@
           '<div class="prow__thumb">' + (img ? '<img src="' + esc(img) + '" alt="" loading="lazy" decoding="async">' : "") + "</div>" +
           '<div class="prow__main">' +
             '<button class="prow__name" type="button" data-cat="edit">' + name + "</button>" +
-            '<p class="prow__meta">' + plural(count, "product") + " · shop.html?category=" + esc(c.slug) +
+            '<p class="prow__meta">' + plural(count, "product") + " · curvanaco.lk/shop/" + esc(c.slug) +
               (img ? "" : " · no photo yet") + (c.visible ? "" : ' <span class="badge badge--hidden">Hidden</span>') + "</p>" +
           "</div>" +
           '<div class="prow__shop"><label class="switch"><input type="checkbox" data-cat="visible"' + (c.visible ? " checked" : "") + (catBusy ? " disabled" : "") +
@@ -2823,8 +2823,8 @@
           '<h1 class="editor-title" tabindex="-1">' + (isNew ? "New category" : esc(c.name)) + "</h1>" +
         "</div>" +
         '<form class="eform" data-cat-form novalidate autocomplete="off">' +
-          section("c1", "Name", isNew ? "Customers see it in the menu, on the home page and in the shop filters."
-              : "Renaming also renames it on every product in it. Its web address stays shop.html?category=" + esc(c.slug) + ", so shared links keep working.",
+          section("c1", "Name", isNew ? "Customers see it in the menu, on the home page and in the shop filters. It gets its own web address by itself (e.g. curvanaco.lk/shop/jumpsuits), and it’s added to the list of pages for Google (sitemap.xml) within about 5 minutes. Nothing else to do."
+              : "Renaming also renames it on every product in it. Its web address stays curvanaco.lk/shop/" + esc(c.slug) + ", so shared links keep working.",
             input("cat-name", "name", "Category name", c ? c.name : "", { required: true, max: 40, placeholder: "e.g. Jumpsuits" }) +
             '<label class="switch"><input type="checkbox" name="visible"' + (!c || c.visible ? " checked" : "") + '><span class="switch__text">On the website</span></label>') +
           section("c2", "Photo", "The big photo under “Shop by category” on the home page (the first four categories on the website are shown). A tall photo works best (about 4 × 5), with the piece in the middle; the name is written in its top-left corner.",
@@ -3296,8 +3296,8 @@
     return out;
   }
   function linkSuggestions() {
-    var out = [["shop.html", "The whole shop"], ["shop.html?new=1", "New in"]];
-    (data.categories || []).forEach(function (c) { out.push(["shop.html?category=" + c.slug, c.name]); });
+    var out = [["shop.html", "The whole shop"], ["shop/new", "New in"]];
+    (data.categories || []).forEach(function (c) { out.push(["shop/" + c.slug, c.name]); });
     out.push(["size-guide.html", "Size guide"], ["#about", "Our story (on the home page)"], ["#contact", "Contact (on the home page)"]);
     return out;
   }
