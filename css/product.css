@@ -45,16 +45,10 @@
 .pdp-buy-now { width: 100%; margin-top: var(--space-3); border-color: var(--border-strong); }
 .pdp-buy-now[hidden] { display: none; }
 
-/* Under the buttons: the details list, the model line, the colour note,
+/* Under the buttons: the spec list (css/buy.css), the colour note,
    "Only 2 left" and the ✓ lines, then the sections */
 .pdp-facts { display: grid; gap: var(--space-4); margin-block: var(--space-6) var(--space-7); }
 .pdp-facts:empty { display: none; }
-/* "FABRIC: soft linen": the same .pick-label / .pick-label__value as the
-   "COLOUR: BLACK" line above, the same space between lines, and the value
-   in normal case because it can be long */
-.pdp-details { display: grid; gap: var(--space-3); }
-.pdp-details__line { margin: 0; line-height: var(--line-height-base); }
-.pdp-details__value { text-transform: none; }
 .ticks { display: grid; gap: var(--space-2); font-family: var(--font-body); font-weight: var(--font-weight-regular); font-size: var(--font-size-xs); line-height: 1.5; color: var(--color-ink-muted); }
 .ticks li { display: flex; gap: var(--space-2); align-items: flex-start; }
 .ticks__icon { flex: none; width: 0.875rem; height: 0.875rem; margin-top: 0.15em; }
@@ -97,7 +91,6 @@
 .acc-body .table-box + p { margin-top: var(--space-3); }
 .acc-body .note { font-size: var(--font-size-sm); }
 .acc-body .desc { margin: 0; }
-.acc-body .desc + .dl { margin-top: var(--space-4); }
 
 /* The garment measurements: always fit the column, never scroll sideways.
    The columns take the width they need (each heading word stays whole) and

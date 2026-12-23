@@ -41,6 +41,7 @@
   --color-stone-2: #DFDAD1;      /* a second photo-box tint, so neighbours differ */
   --color-ink: #141414;          /* text, primary buttons, the small black squares */
   --color-ink-muted: #5A5650;    /* secondary text: 6.5:1 on the page, 6:1 on panels */
+  --color-ink-soft: #3A3732;     /* the values in the product spec list ("FABRIC: SOFT LINEN") */
   --color-white: #FFFFFF;        /* round arrow buttons, text on photos */
   --color-line: #D8D3CA;         /* borders and dividers */
   --color-line-light: #E4E0D8;   /* the header's bottom line */

@@ -192,14 +192,27 @@
 .colour-pick { margin-top: var(--space-7); }
 .colour-pick:empty { display: none; }
 .colour-pick + .pick { margin-top: var(--space-6); }
+/* "COLOUR: BLACK" above the sizes, and the spec list under the buttons
+   ("FABRIC: SOFT LINEN"): the label in Manrope 600 capitals, black; the
+   value after it in Manrope 400 capitals, dark grey. Both 12px. */
 .pick-label {
   margin-bottom: var(--space-3);
   padding: 0;
+  font-family: var(--font-body);
+  font-weight: var(--font-weight-button);
   font-size: var(--font-size-2xs);
-  letter-spacing: var(--letter-spacing-wider);
+  line-height: 1.5;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
+  color: var(--color-ink);
 }
-.pick-label__value { color: var(--text-accent); letter-spacing: var(--letter-spacing-wide); }
+.pick-label__value {
+  font-weight: var(--font-weight-regular);
+  font-size: var(--font-size-2xs);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-ink-soft);
+}
 .swatches { margin: 0; padding: 0; border: 0; min-width: 0; }
 .swatch-row { display: flex; flex-wrap: wrap; gap: var(--space-3); }
 .swatch {
@@ -329,13 +342,24 @@ html.qv-open body { overflow: hidden; }           /* the page behind doesn't scr
 .qv .buy-row .add-btn { border-color: var(--border-strong); }
 .qv__buy { width: 100%; margin-top: var(--space-3); }
 .qv .wa-link { margin-block: var(--space-2) var(--space-4); }
-/* "Model is 5'5" and wears XL (UK 14) · Size guide" (product page: under the
-   details list; quick view: under the buttons) */
-.model-line { font-family: var(--font-body); font-weight: var(--font-weight-regular); font-size: var(--font-size-xs); line-height: 1.5; color: var(--color-ink-muted); }
-.model-line__link { white-space: nowrap; }
-.model-line a { color: var(--color-ink); border-bottom: var(--border-width-hairline) solid currentColor; }
-.model-line a:hover { color: var(--text-accent); }
-.qv .model-line { margin-top: var(--space-2); }
+/* The spec list under the buttons (product page and quick view): OCCASION,
+   FABRIC, FIT, WASH & CARE, the ABOUT THE MODEL block and PRODUCT CODE, each
+   line in the .pick-label style above */
+.spec { display: grid; gap: 0.6875rem; }              /* about 11px between lines */
+.spec__line { margin: 0; }
+.spec__model-lines { display: grid; gap: 0.375rem; margin-top: 0.375rem; line-height: 1.5; }
+.spec__model-line { display: block; }
+/* the small "Size guide" after the model's size */
+.spec__link {
+  margin-left: var(--space-2);
+  font-family: var(--font-body); font-weight: var(--font-weight-regular);
+  font-size: var(--font-size-2xs); letter-spacing: 0; text-transform: none;
+  color: var(--color-ink);
+  border-bottom: var(--border-width-hairline) solid currentColor;
+  white-space: nowrap;
+}
+.spec__link:hover { color: var(--text-secondary); }
+.qv .spec { margin-top: var(--space-2); }
 
 /* "Please note: colours may look slightly different …" (Site settings →
    Colour note): small muted Manrope with an "i" in a circle in front */

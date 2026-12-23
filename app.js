@@ -83,30 +83,41 @@
     var tick = '<svg class="ticks__icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3 8.4l3.1 3.1L13 4.6" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
     return '<ul class="ticks">' + lines.map(function (t) { return "<li>" + tick + "<span>" + esc(t) + "</span></li>"; }).join("") + "</ul>";
   }
-  /* Occasion, Fabric, Fit and Care, one line each (only the ones filled in),
-     styled exactly like the "COLOUR: BLACK" line above them (.pick-label),
-     with the values in normal case because they can be long */
-  function detailsListHTML(p) {
-    var rows = [["Occasion", p.occasion], ["Fabric", p.fabric], ["Fit", p.fit], ["Care", p.care]].filter(function (r) { return has(r[1]); });
-    if (!rows.length) return "";
-    return '<div class="pdp-details">' + rows.map(function (r) {
-      return '<p class="pick-label pdp-details__line">' + r[0] + ': <span class="pick-label__value pdp-details__value">' + esc(String(r[1]).trim()) + "</span></p>";
-    }).join("") + "</div>";
+  /* The spec list under the buttons (product page and quick view), in the
+     same style as the "COLOUR: BLACK" line above the sizes (.pick-label):
+       OCCASION: … / FABRIC: … / FIT: … / WASH & CARE: …
+       ABOUT THE MODEL
+       HEIGHT – 5'5"
+       WEARS 2XL (UK 16)  Size guide
+       PRODUCT CODE: …
+     Only what's filled in. "" when there's nothing. */
+  function specLine(label, value) {
+    return '<p class="pick-label spec__line">' + label + ': <span class="pick-label__value">' + esc(String(value).trim()) + "</span></p>";
   }
-  /* "Model is 5'5" and wears XL (UK 14) · Size guide": what's filled in of
-     the model's height and size, the UK size when there is one, and a link to
-     the size guide. "" when neither is filled in. */
-  function modelLineHTML(p) {
+  function specListHTML(p) {
+    var out = [["Occasion", p.occasion], ["Fabric", p.fabric], ["Fit", p.fit], ["Wash &amp; care", p.care]]
+      .filter(function (r) { return has(r[1]); })
+      .map(function (r) { return specLine(r[0], r[1]); });
+    var model = modelHTML(p);
+    if (model) out.push(model);
+    if (has(p.code)) out.push(specLine("Product code", p.code));
+    return out.length ? '<div class="spec">' + out.join("") + "</div>" : "";
+  }
+  /* "ABOUT THE MODEL", then "HEIGHT – 5'5"" and "WEARS 2XL (UK 16)" (with the
+     UK size when one is filled in) and a small "Size guide" link */
+  function modelHTML(p) {
     var m = p.model || {};
     var height = String(m.height || "").trim();
     var size = String(m.wearing || "").trim().replace(/^size\s+/i, "");
     if (!has(height) && !has(size)) return "";
     var known = ALL_SIZES.filter(function (s) { return s.toLowerCase() === size.toLowerCase(); })[0];
     var uk = known ? ukSize(known) : "";
-    var wears = has(size) ? esc(known || size) + (has(uk) ? " (UK " + esc(uk) + ")" : "") : "";
-    var text = has(height) ? "Model is " + esc(height) + (wears ? " and wears " + wears : "") : "Model wears " + wears;
-    // "· Size guide" stays together when the line wraps on phones
-    return '<p class="model-line">' + text + ' <span class="model-line__link"><span aria-hidden="true">·</span> <a href="' + page("size-guide.html") + '">Size guide</a></span></p>';
+    var link = ' <a class="spec__link" href="' + page("size-guide.html") + '">Size guide</a>';
+    var lines = [];
+    if (has(height)) lines.push('<span class="pick-label__value spec__model-line">Height – ' + esc(height) + "</span>");
+    if (has(size)) lines.push('<span class="pick-label__value spec__model-line">Wears ' + esc(known || size) + (has(uk) ? " (UK " + esc(uk) + ")" : "") + "</span>");
+    lines[lines.length - 1] = lines[lines.length - 1].replace(/<\/span>$/, link + "</span>");   // on the same line, after the size
+    return '<div class="spec__model"><p class="pick-label spec__line">About the model</p><p class="spec__model-lines">' + lines.join("") + "</p></div>";
   }
 
   /* a measurement as typed in the dashboard (inches: "42", "42-44", "42.5–44"),
@@ -1949,10 +1960,9 @@
       ? '<p class="note">Garment measurements in inches — these are measurements of the clothing, not of the body.</p>'
       : '<p class="note missing">Garment measurements for this style are coming soon. Message us on WhatsApp and we\'ll share them.</p>';
 
-    /* "Details & care": the description and the product code (occasion,
-       fabric, fit and care are the list near the top). Only what's filled in. */
-    var detailsBody = (has(p.description) ? '<p class="desc">' + esc(p.description) + "</p>" : "") +
-      (has(p.code) ? '<dl class="dl"><dt>Product code</dt><dd>' + esc(p.code) + "</dd></dl>" : "");
+    /* "Details & care": the description (occasion, fabric, fit, wash & care,
+       the model and the product code are the spec list under the buttons) */
+    var detailsBody = has(p.description) ? '<p class="desc">' + esc(p.description) + "</p>" : "";
 
     function acc(title, body, open) {
       return '<details class="acc"' + (open ? " open" : "") + "><summary>" + title + icon("plus") + '</summary><div class="acc-body">' + body + "</div></details>";
@@ -1982,8 +1992,7 @@
             (canBuy ? '<a class="wa-link" data-order="small" href="#" target="_blank" rel="noopener">' + icon("wa") + "<span></span></a>" : "") +
             // the details list, model line, colour note, "Only 2 left" and the ✓ lines, then the sections
             '<div class="pdp-facts">' +
-              detailsListHTML(p) +
-              modelLineHTML(p) +
+              specListHTML(p) +
               colourNoteHTML() +
               b.lowStockHTML() +
               tickLinesHTML() +
@@ -2154,8 +2163,8 @@
             b.hintHTML() +
             '<a class="wa-link" data-order="small" href="#" target="_blank" rel="noopener">' + icon("wa") + "<span></span></a>"
           : '<a class="btn btn--solid btn--lg order-btn" data-order="main" href="#" target="_blank" rel="noopener">' + icon("wa") + "<span></span></a>" + b.hintHTML()) +
-        // the model's height and size, the colour note and "Only 2 left", as on the product page
-        modelLineHTML(p) +
+        // the spec list (occasion … about the model … product code), the colour note and "Only 2 left", as on the product page
+        specListHTML(p) +
         colourNoteHTML() +
         b.lowStockHTML() +
         '<a class="qv__more" href="' + url + '">View full details</a>' +
