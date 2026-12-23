@@ -445,3 +445,40 @@ html.qv-open body { overflow: hidden; }           /* the page behind doesn't scr
 @media (min-width: 64em) {
   .qv__info { padding-inline: var(--space-7); }
 }
+
+/* "Notify me when it's back" under the size buttons (sold-out sizes; 16_product_tools.sql) */
+.notify:empty { display: none; }
+.notify__ask { margin-top: var(--space-3); }
+.notify__link {
+  min-height: 2.75rem;
+  font-size: var(--font-size-xs);
+  letter-spacing: var(--letter-spacing-wide);
+  color: var(--text-primary);
+  text-align: left;
+}
+.notify__link { text-decoration: underline; text-underline-offset: 0.3em; text-decoration-thickness: 1px; }
+.notify__link:hover { color: var(--text-accent); }
+.notify__form { margin-top: var(--space-1); padding: var(--space-4); border: var(--border-width-hairline) solid var(--border-subtle); background: var(--surface-alt, transparent); }
+.notify__form[hidden] { display: none; }
+.notify__intro { font-size: var(--font-size-xs); line-height: 1.5; color: var(--text-secondary); }
+.notify__row { display: grid; grid-template-columns: 9rem minmax(0, 1fr); gap: var(--space-3); align-items: end; margin-top: var(--space-3); }
+.notify__field { display: grid; gap: var(--space-1); min-width: 0; }
+.notify__field label { font-size: var(--font-size-2xs); letter-spacing: var(--letter-spacing-wider); text-transform: uppercase; }
+.notify__field select,
+.notify__field input {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0 var(--space-3);
+  border: var(--border-width-hairline) solid var(--border-strong);
+  border-radius: 0;
+  background: var(--surface-page);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 1rem;              /* 16px: phones don't zoom in */
+}
+.notify__field input[aria-invalid="true"] { border-color: var(--text-error); }
+.notify__btn { grid-column: 1 / -1; width: 100%; min-height: 2.75rem; white-space: nowrap; }
+.notify__msg { margin-top: var(--space-2); font-size: var(--font-size-sm); line-height: 1.5; }
+.notify__msg:empty { display: none; }
+.notify__msg.is-ok { color: var(--text-success); }
+.notify__msg.is-error { color: var(--text-error); }

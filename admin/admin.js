@@ -632,9 +632,11 @@
     try {
       res = await Promise.all([fetchProducts(), fetchSettings(),
         fetchCategories().then(function (r) { return r; }, function (e) { return { error: e }; }),
-        fetchPromos().then(function (r) { return r; }, function (e) { return { error: e }; })]);
+        fetchPromos().then(function (r) { return r; }, function (e) { return { error: e }; }),
+        fetchCosts().then(function (r) { return r; }, function (e) { return { error: e }; }),
+        fetchWaits().then(function (r) { return r; }, function (e) { return { error: e }; })]);
     }
-    catch (e) { res = [{ error: e }, { error: e }, { error: e }, { error: e }]; }
+    catch (e) { res = [{ error: e }, { error: e }, { error: e }, { error: e }, { error: e }, { error: e }]; }
     if (!currentUser) return;
     // before 06 there's no categories table: the old fixed list is used
     if (res[2].error && noCategoryTable(res[2].error)) res[2] = { data: null };
@@ -654,6 +656,10 @@
     data.settings = res[1].data || null;
     data.categories = res[2].data ? res[2].data : null;
     data.promos = res[3].data ? res[3].data : null;
+    // 16_product_tools.sql: its tables are there (cost prices and requests: admins only)
+    data.productTools = !noSuchTable(res[4].error);
+    data.costs = data.productTools && !res[4].error ? costsFrom(res[4].data) : null;
+    data.waits = data.productTools && !res[5].error ? (res[5].data || []) : null;
     if (data.colourDb === undefined) {
       if (data.products.length) data.colourDb = data.products.some(function (p) { return Object.prototype.hasOwnProperty.call(p, "colours"); });
       else {
@@ -1063,6 +1069,281 @@
   };
 
   /* ------------------------------------------------------------------
+     PRODUCT TOOLS (supabase/16_product_tools.sql): launch times, cost
+     prices and profit, "Notify me when back in stock" requests.
+     data.costs: {product id: cost} and data.waits: [requests] are null
+     before 16 is run (or when they didn't load). Cost prices live in their
+     own admin-only table: they are never part of a product row.
+     ------------------------------------------------------------------ */
+  function productToolsDb() { return data.productTools === true; }
+  function noSuchTable(err) { return !!err && /^(42P01|PGRST205|PGRST200)$/.test(String(err.code || "")); }
+  function costsFrom(rows) {
+    var m = {};
+    (rows || []).forEach(function (r) { if (typeof r.cost === "number") m[r.product_id] = r.cost; });
+    return m;
+  }
+  function fetchCosts() { return withSignal(sb.from("product_costs").select("product_id, cost")); }
+  function fetchWaits() {
+    return withSignal(sb.from("stock_alerts").select("id, product_id, colour_id, size, email, created_at, notified_at")
+      .order("created_at", { ascending: false }).limit(5000));
+  }
+  /* the requests again (they come in all the time): with the orders' refresh */
+  async function loadWaits() {
+    if (!sb || !productToolsDb()) return;
+    var r;
+    try { r = await fetchWaits(); } catch (e) { r = { error: e }; }
+    if (!currentUser || r.error) return;
+    var before = JSON.stringify(data.waits);
+    data.waits = r.data || [];
+    if (before === JSON.stringify(data.waits)) return;
+    if (!productEd) keepFocusRenderRows(); else renderWaitBox();
+  }
+
+  /* ---------- launch time ("Publish at", Sri Lanka time = UTC+5:30, no summer time) ---------- */
+  var LK_MIN = 330;
+  var WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  var WEEKDAYS_LONG = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+  var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  /* database time → the box's "2026-12-26T19:00" (Sri Lanka) */
+  function lkInputValue(iso) {
+    var t = Date.parse(iso || "");
+    return isFinite(t) ? new Date(t + LK_MIN * 60000).toISOString().slice(0, 16) : "";
+  }
+  /* the box's "2026-12-26T19:00" (Sri Lanka) → database time; null = empty, false = not a time */
+  function isoFromLkInput(v) {
+    v = String(v || "").trim();
+    if (!v) return null;
+    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(v)) return false;
+    var t = Date.parse(v.slice(0, 16) + ":00+05:30");
+    return isFinite(t) ? new Date(t).toISOString() : false;
+  }
+  /* "Sat 7 pm", "Sat 7:30 pm"; a week or more away: "Sat 2 Jan, 7 pm"; long: "Saturday 2 January 2027 at 7 pm" */
+  function launchText(iso, long) {
+    var t = Date.parse(iso || "");
+    if (!isFinite(t)) return "";
+    var d = new Date(t + LK_MIN * 60000), h = d.getUTCHours(), m = d.getUTCMinutes();
+    var time = (h % 12 || 12) + (m ? ":" + String(m).padStart(2, "0") : "") + (h < 12 ? " am" : " pm");
+    if (long) return WEEKDAYS_LONG[d.getUTCDay()] + " " + d.getUTCDate() + " " + MONTH_NAMES[d.getUTCMonth()] + " " + d.getUTCFullYear() + " at " + time;
+    var soon = t - Date.now() < 6 * 24 * 3600 * 1000;
+    return WEEKDAYS[d.getUTCDay()] + (soon ? " " : " " + d.getUTCDate() + " " + MONTHS[d.getUTCMonth()] + ", ") + time;
+  }
+  var MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  /* the launch time if it's still to come (ms), else 0 */
+  function launchAt(p) {
+    var t = p && p.publish_at ? Date.parse(p.publish_at) : NaN;
+    return isFinite(t) && t > Date.now() ? t : 0;
+  }
+  /* customers can see it: on the shop, and its launch time (if any) has come */
+  function isLive(p) { return !!p && !!p.published && !launchAt(p); }
+  function scheduled(p) { return !!p && !!p.published && !!launchAt(p); }
+  /* redraw when the next launch time comes, so "Scheduled" turns into "On the shop" by itself */
+  var launchTimer = 0;
+  function watchLaunches() {
+    clearTimeout(launchTimer);
+    var next = 0;
+    data.products.forEach(function (p) { var t = launchAt(p); if (t && (!next || t < next)) next = t; });
+    if (!next || next - Date.now() > 24 * 3600 * 1000) return;
+    launchTimer = setTimeout(function () {
+      if (!currentUser) return;
+      if (productEd) refreshEditorState(); else keepFocusRenderRows();
+      if (activeTab === "overview") renderOverview();
+      watchLaunches();
+    }, next - Date.now() + 1500);
+  }
+
+  /* ---------- cost price and profit ---------- */
+  /* what a piece sells for today: the sale price while a sale is on */
+  function priceToday(p) {
+    var s = saleState(p);
+    return s && s.state === "on" ? p.sale_price : p.price;
+  }
+  function costOf(p) { return data.costs && p && typeof data.costs[p.id] === "number" ? data.costs[p.id] : null; }
+  /* profit on one piece: {profit, pct} (pct = margin, of the selling price), or null */
+  function profitOf(price, cost) {
+    if (typeof price !== "number" || typeof cost !== "number") return null;
+    var pct = price > 0 ? Math.round((price - cost) * 1000 / price) / 10 : 0;
+    return { profit: price - cost, pct: (pct < 0 ? "−" : "") + Math.abs(pct) };
+  }
+  function signedLkr(n) { return (n < 0 ? "−" : "") + "LKR " + Math.abs(n).toLocaleString("en-LK"); }
+
+  /* an order's profit: what the pieces sold for, less the promo discount, less what they
+     cost. Each piece uses its cost when the order was placed (order_costs); a piece
+     ordered before its cost price was typed uses today's cost price (an estimate).
+     Delivery isn't counted: it pays the courier. → {profit, cost, estimate, missing} or null */
+  function orderProfit(o) {
+    if (!productToolsDb() || !data.costs || !o || !Array.isArray(o.items) || !o.items.length) return null;
+    var snap = orders.costs && orders.costs[o.id], lines = snap && Array.isArray(snap.items) ? snap.items : [];
+    var sold = 0, cost = 0, estimate = !snap, missing = 0, unknownPrice = false;
+    o.items.forEach(function (it) {
+      var q = Number(it.qty) || 1;
+      if (typeof it.price === "number") sold += it.price * q; else unknownPrice = true;
+      var had = lines.filter(function (l) {
+        return l.product_id === it.product_id && String(l.colour_id || "") === String(it.colour_id || "") && l.size === it.size && typeof l.cost === "number";
+      })[0];
+      if (had) { cost += had.cost * q; return; }
+      var now = data.costs[it.product_id];
+      if (typeof now === "number") { cost += now * q; estimate = true; }
+      else missing += q;
+    });
+    if (unknownPrice) return { profit: null, cost: cost, estimate: estimate, missing: missing, unknownPrice: true };
+    if (missing) return { profit: null, cost: cost, estimate: estimate, missing: missing };
+    return { profit: sold - (Number(o.discount) || 0) - cost, cost: cost, estimate: estimate, missing: 0 };
+  }
+  /* profit on several orders (cancelled ones aren't counted): {total, counted, left, estimate} */
+  function profitOn(list) {
+    var out = { total: 0, counted: 0, left: 0, estimate: false };
+    list.forEach(function (o) {
+      if (o.status === "cancelled") return;
+      var pr = orderProfit(o);
+      if (!pr || pr.profit == null) { out.left++; return; }
+      out.total += pr.profit; out.counted++;
+      if (pr.estimate) out.estimate = true;
+    });
+    return out;
+  }
+  /* the cost of each order's pieces when it was placed (orders.costs: {order id: row}) */
+  async function loadOrderCosts() {
+    if (!sb || !productToolsDb()) { orders.costs = null; return; }
+    var r;
+    try { r = await withSignal(sb.from("order_costs").select("order_id, items, total_cost").order("updated_at", { ascending: false }).limit(2000)); }
+    catch (e) { r = { error: e }; }
+    if (r.error) { orders.costs = null; return; }
+    var m = {};
+    (r.data || []).forEach(function (x) { m[x.order_id] = x; });
+    orders.costs = m;
+  }
+
+  /* ---------- back-in-stock requests ---------- */
+  function colourName(p, id) {
+    var cols = Array.isArray(p && p.colours) ? p.colours : [];
+    var c = cols.filter(function (x) { return x.id === id; })[0] || (!id ? cols[0] : null);
+    return c ? c.name : (id || "");
+  }
+  /* waiting requests (not emailed yet), grouped by product + colour + size, most first:
+     [{p, product_id, colour_id, size, n, label}] */
+  function waitGroups(productId) {
+    if (!data.waits) return [];
+    var map = {};
+    data.waits.forEach(function (w) {
+      if (w.notified_at || (productId && w.product_id !== productId)) return;
+      var key = w.product_id + "|" + w.colour_id + "|" + w.size;
+      var g = map[key] || (map[key] = { product_id: w.product_id, colour_id: w.colour_id, size: w.size, n: 0, p: findProduct(w.product_id) });
+      g.n++;
+    });
+    return Object.keys(map).map(function (k) {
+      var g = map[k], cols = g.p && Array.isArray(g.p.colours) ? g.p.colours : [];
+      g.colour = g.p ? colourName(g.p, g.colour_id) : g.colour_id;
+      g.label = (g.p ? g.p.name : "A deleted product") + (cols.length > 1 && has(g.colour) ? " · " + g.colour : "") + " · " + g.size;
+      return g;
+    }).sort(function (a, b) { return b.n - a.n || a.label.localeCompare(b.label); });
+  }
+  function waitingFor(p) {
+    return data.waits ? data.waits.filter(function (w) { return w.product_id === p.id && !w.notified_at; }).length : 0;
+  }
+  function waitSentence(g) {
+    return (g.n === 1 ? "1 person is" : g.n + " people are") + " waiting for " + g.size + (has(g.colour) ? " (" + g.colour + ")" : "");
+  }
+  /* the list as a spreadsheet (all products, or one) */
+  function downloadWaits(productId) {
+    var rows = (data.waits || []).filter(function (w) { return !productId || w.product_id === productId; });
+    if (!rows.length) { toast("There are no requests to export yet.", "error"); return; }
+    var out = rows.map(function (w) {
+      var p = findProduct(w.product_id);
+      return {
+        requested: lkStamp(w.created_at),
+        product: p ? p.name : "(deleted product)",
+        product_code: p ? p.product_code || "" : "",
+        colour: p ? colourName(p, w.colour_id) : w.colour_id,
+        size: w.size,
+        email: w.email,
+        emailed: w.notified_at ? lkStamp(w.notified_at) : "",
+        link: p ? location.origin + "/product/" + p.slug + (w.colour_id ? "?colour=" + w.colour_id : "") : ""
+      };
+    });
+    var p0 = productId && findProduct(productId);
+    var name = "curvana-restock-requests-" + (p0 ? p0.slug + "-" : "") + today() + ".csv";
+    download(name, toCsv(out), "text/csv;charset=utf-8");
+    toast("Downloaded " + name + " (" + plural(rows.length, "request") + "). It has customers’ email addresses: keep it private.");
+  }
+  /* "2026-12-23 19:05" in Sri Lanka time */
+  function lkStamp(iso) {
+    var t = Date.parse(iso || "");
+    return isFinite(t) ? new Date(t + LK_MIN * 60000).toISOString().slice(0, 16).replace("T", " ") : "";
+  }
+
+  /* ---------- drag and drop to change an order (mouse, pen and touch) ----------
+     Each row has a grip [data-grip]: hold it and move the row up or down; Esc
+     puts it back. The arrow buttons beside each row do the same from the
+     keyboard. opts: {list: selector of the <ul>, row: selector of a row,
+     key: the row's id attribute, can(): allowed now?, done(id, to, from)} */
+  function dragSort(container, opts) {
+    container.addEventListener("pointerdown", function (e) {
+      var grip = e.target.closest("[data-grip]");
+      if (!grip || (e.pointerType === "mouse" && e.button !== 0) || !opts.can()) return;
+      var ul = grip.closest(opts.list), row = grip.closest(opts.row);
+      if (!ul || !row || !container.contains(ul)) return;
+      e.preventDefault();
+      var rows = function () { return $$(opts.row, ul).filter(function (r) { return r.parentNode === ul; }); };
+      var from = rows().indexOf(row), id = row.getAttribute(opts.key), pid = e.pointerId, y = e.clientY;
+      var done = false, scrollRaf = 0;
+      try { grip.setPointerCapture(pid); } catch (x) { /* older browsers */ }
+      row.classList.add("is-dragging");
+      ul.classList.add("is-sorting");
+      // the neighbours move, never the row being dragged (moving it would make the
+      // browser lose track of the pointer)
+      function place() {
+        for (var guard = 0; guard < 500; guard++) {
+          var list = rows(), i = list.indexOf(row), prev = list[i - 1], next = list[i + 1];
+          if (prev && y < prev.getBoundingClientRect().top + prev.offsetHeight / 2) { ul.insertBefore(prev, row.nextSibling); continue; }
+          if (next && y > next.getBoundingClientRect().top + next.offsetHeight / 2) { ul.insertBefore(next, row); continue; }
+          break;
+        }
+      }
+      // near the top or bottom of the window: scroll, so a row can go anywhere in a long list
+      function edge() {
+        cancelAnimationFrame(scrollRaf);
+        var zone = 64, h = window.innerHeight, dy = y < zone ? -(zone - y) : y > h - zone ? y - (h - zone) : 0;
+        if (!dy || done) return;
+        window.scrollBy(0, Math.max(-18, Math.min(18, dy / 3)));
+        place();
+        scrollRaf = requestAnimationFrame(edge);
+      }
+      function move(ev) { if (ev.pointerId !== pid) return; y = ev.clientY; place(); edge(); }
+      function key(ev) { if (ev.key === "Escape") { ev.preventDefault(); finish(true); } }
+      function finish(cancel) {
+        if (done) return;
+        done = true;
+        cancelAnimationFrame(scrollRaf);
+        document.removeEventListener("pointermove", move, true);
+        document.removeEventListener("pointerup", up, true);
+        document.removeEventListener("pointercancel", up, true);
+        document.removeEventListener("keydown", key, true);
+        try { grip.releasePointerCapture(pid); } catch (x) { /* already released */ }
+        row.classList.remove("is-dragging");
+        ul.classList.remove("is-sorting");
+        var to = rows().indexOf(row);
+        if (cancel || to === from) {
+          // put the others back around it, in their old order
+          for (var k = 0; k < 500 && rows().indexOf(row) !== from; k++) {
+            var now = rows(), at = now.indexOf(row);
+            if (at > from) ul.insertBefore(now[at - 1], row.nextSibling); else ul.insertBefore(now[at + 1], row);
+          }
+          return;
+        }
+        opts.done(id, to, from);
+      }
+      function up(ev) { if (ev.pointerId === pid) finish(ev.type === "pointercancel"); }
+      document.addEventListener("pointermove", move, true);
+      document.addEventListener("pointerup", up, true);
+      document.addEventListener("pointercancel", up, true);
+      document.addEventListener("keydown", key, true);
+    });
+  }
+  function gripHTML() {
+    return '<span class="drag-grip" data-grip aria-hidden="true" title="Drag to move">' + icon("i-grip") + "</span>";
+  }
+
+  /* ------------------------------------------------------------------
      PRODUCTS: list
      ------------------------------------------------------------------ */
   var listFilter = { q: "", cat: "" };
@@ -1120,8 +1401,17 @@
     var saleBadge = !sale ? "" : sale.state === "on" ? ' <span class="badge badge--sale">Sale −' + sale.pct + "%</span>"
       : sale.state === "soon" ? ' <span class="badge badge--hidden">Sale from ' + esc(dayText(p.sale_starts)) + "</span>"
       : ' <span class="badge badge--hidden">Sale ended</span>';
-    return '<li class="prow' + (p.published ? "" : " is-hidden-product") + '" data-id="' + esc(p.id) + '">' +
-      '<div class="prow__order">' + (canMove ?
+    var later = scheduled(p), waiting = waitingFor(p);
+    var launchBadge = later ? ' <span class="badge badge--soon">Scheduled · ' + esc(launchText(p.publish_at)) + "</span>"
+      : !p.published && launchAt(p) ? ' <span class="badge badge--hidden">Launch ' + esc(launchText(p.publish_at)) + " needs “On the shop”</span>" : "";
+    var money = "";
+    if (data.costs) {
+      var cost = costOf(p), pr = profitOf(priceToday(p), cost);
+      money = '<p class="prow__money">' + (cost == null ? '<span class="prow__nocost">No cost price yet</span>'
+        : "Cost " + esc(formatPrice(cost)) + (pr ? ' · <span class="prow__profit' + (pr.profit < 0 ? " is-loss" : "") + '">Profit ' + esc(signedLkr(pr.profit)) + " each · " + pr.pct + "% margin</span>" : " · profit shows once it has a price")) + "</p>";
+    }
+    return '<li class="prow' + (p.published ? "" : " is-hidden-product") + (later ? " is-scheduled" : "") + '" data-id="' + esc(p.id) + '">' +
+      '<div class="prow__order">' + (canMove ? gripHTML() +
         '<button class="mini-btn mini-btn--icon" type="button" data-act="up" aria-label="Move ' + name + ' up"' + (i === 0 || listBusy ? " disabled" : "") + ">" + icon("i-up") + "</button>" +
         '<button class="mini-btn mini-btn--icon" type="button" data-act="down" aria-label="Move ' + name + ' down"' + (i === total - 1 || listBusy ? " disabled" : "") + ">" + icon("i-down") + "</button>" : "") +
       "</div>" +
@@ -1131,7 +1421,9 @@
         '<p class="prow__meta">' + esc(p.category) + (colourText ? " · " + colourText : "") + " · " + priceText +
           (has(p.product_code) ? " · " + esc(p.product_code) : "") +
           (p.is_new ? ' <span class="badge badge--new">New</span>' : "") + saleBadge +
-          (p.published ? "" : ' <span class="badge badge--hidden">Hidden</span>') + "</p>" +
+          (p.published ? "" : ' <span class="badge badge--hidden">Hidden</span>') + launchBadge +
+          (waiting ? ' <span class="badge badge--wait">' + waiting + " waiting for restock</span>" : "") + "</p>" +
+        money +
         '<p class="prow__sizes"><span class="visually-hidden">Sizes in stock: </span>' + chips + "</p>" +
       "</div>" +
       '<div class="prow__shop"><label class="switch"><input type="checkbox" data-act="publish"' + (p.published ? " checked" : "") + ' aria-label="' + name + ' is on the shop"><span class="switch__text">On the shop</span></label></div>' +
@@ -1147,14 +1439,23 @@
     var panel = $("[data-panel=products]"), ul = $("[data-plist]", panel);
     if (!ul) return;
     var list = visibleProducts(), canMove = !filtersOn() && list.length > 1;
-    var live = data.products.filter(function (p) { return p.published; }).length;
+    var live = data.products.filter(isLive).length, later = data.products.filter(scheduled).length;
     $("[data-list-count]", panel).textContent = filtersOn()
       ? plural(list.length, "product") + " found. Clear the search and category to change the order."
-      : plural(data.products.length, "product") + ", " + live + " on the shop. Use the arrows to change the shop order.";
+      : plural(data.products.length, "product") + ", " + live + " on the shop" + (later ? ", " + later + " scheduled" : "") +
+        ". Drag a product by its handle, or use the arrows, to change the shop order (“Featured”).";
     ul.innerHTML = list.length
       ? list.map(function (p, i) { return rowHtml(p, i, list.length, canMove); }).join("")
       : '<li class="empty-list">' + (data.products.length ? "No products match your search." : "No products yet. Click “Add product” to add the first one.") + "</li>";
     if (focusSel) { var el = $(focusSel, panel); if (el && !el.disabled) el.focus(); }
+    watchLaunches();
+  }
+  /* redraw the rows and keep the keyboard on the same button */
+  function keepFocusRenderRows() {
+    if (productEd) return;
+    var a = document.activeElement, row = a && a.closest && a.closest("[data-plist] [data-id]");
+    var act = a && a.getAttribute && a.getAttribute("data-act");
+    renderRows(row && act ? '[data-id="' + row.getAttribute("data-id") + '"] [data-act="' + act + '"]' : null);
   }
 
   function findProduct(id) {
@@ -1182,9 +1483,15 @@
     var row = b.closest("[data-id]"), p = row && findProduct(row.getAttribute("data-id"));
     if (!p) return;
     if (act === "edit") openProduct(p);
-    else if (act === "up" || act === "down") move(p, act === "up" ? -1 : 1);
+    else if (act === "up" || act === "down") { var at = data.products.indexOf(p); move(p, at + (act === "up" ? -1 : 1), act); }
     else if (act === "duplicate") duplicateProduct(p);
     else if (act === "delete") deleteProduct(p);
+  });
+
+  dragSort(productsPanel, {
+    list: "[data-plist]", row: "[data-id]", key: "data-id",
+    can: function () { return !productEd && !listBusy && !filtersOn(); },
+    done: function (id, to) { var p = findProduct(id); if (p) move(p, to, "drag"); }
   });
 
   /* save one change to a product and check the database really made it */
@@ -1215,13 +1522,15 @@
     }
     replaceProduct(r.row);
     renderRows('[data-id="' + p.id + '"] [data-act=publish]');
-    toast(on ? "“" + p.name + "” is now on the shop." : "“" + p.name + "” is now hidden from the shop.");
+    toast(on ? (scheduled(r.row) ? "“" + p.name + "” will appear on the shop on " + launchText(r.row.publish_at, true) + " (Sri Lanka time)." : "“" + p.name + "” is now on the shop.")
+      : "“" + p.name + "” is now hidden from the shop.");
   }
 
-  async function move(p, dir) {
+  /* move a product to place j (0 = first); how: "up" / "down" (the arrows) or "drag" */
+  async function move(p, j, how) {
     if (listBusy || filtersOn()) return;
-    var list = data.products.slice(), i = list.indexOf(p), j = i + dir;
-    if (i < 0 || j < 0 || j >= list.length) return;
+    var list = data.products.slice(), i = list.indexOf(p), dir = j < i ? -1 : 1;
+    if (i < 0 || j < 0 || j >= list.length || i === j) { if (how === "drag") renderRows(); return; }
     list.splice(j, 0, list.splice(i, 1)[0]);
     // number them 1, 2, 3 … and save only the ones that changed
     var changes = [];
@@ -1229,7 +1538,7 @@
     changes.forEach(function (c) { c.p.position = c.position; });
     data.products = list;
     listBusy = true;
-    var focus = '[data-id="' + p.id + '"] [data-act="' + (dir < 0 ? "up" : "down") + '"]';
+    var focus = '[data-id="' + p.id + '"] [data-act="' + (how === "drag" ? "edit" : dir < 0 ? "up" : "down") + '"]';
     renderRows(focus);
     var results = await Promise.all(changes.map(function (c) { return updateProduct(c.p.id, { position: c.position }); }));
     listBusy = false;
@@ -1241,12 +1550,12 @@
     } else {
       results.forEach(function (r) { replaceProduct(r.row); });
       sortProducts();
-      toast("Shop order saved: “" + p.name + "” moved " + (dir < 0 ? "up." : "down."));
+      toast("Shop order saved: “" + p.name + "” " + (how === "drag" ? "is now number " + (j + 1) + " of " + list.length + "." : "moved " + (dir < 0 ? "up." : "down.")));
     }
     if (!productEd) {
       renderRows(focus);
       var still = $(focus);
-      if (!still) { var other = $('[data-id="' + p.id + '"] [data-act="' + (dir < 0 ? "down" : "up") + '"]'); if (other) other.focus(); }
+      if ((!still || still.disabled) && how !== "drag") { var other = $('[data-id="' + p.id + '"] [data-act="' + (dir < 0 ? "down" : "up") + '"]'); if (other) other.focus(); }
     }
   }
 
@@ -1343,6 +1652,12 @@
       var r = await withSignal(sb.from("products").insert(row).select("*").single());
       if (r.error) throw r.error;
       data.products.push(r.data);
+      // the copy costs the same (if it has a cost price)
+      if (costOf(p) != null) {
+        var cc;
+        try { cc = await withSignal(sb.from("product_costs").upsert({ product_id: id, cost: costOf(p) }).select("product_id")); } catch (e) { cc = { error: e }; }
+        if (!cc.error) data.costs[id] = costOf(p);
+      }
       sortProducts();
       t.remove();
       toast("Copy made. It's hidden from the shop until you switch “On the shop” on.");
@@ -1393,7 +1708,7 @@
       measurements: ["Bust", "Waist", "Hip", "Length"].map(function (n) {
         var m = { name: n }; SIZES.forEach(function (s) { m[s] = ""; }); return m;
       }),
-      is_new: false, photos: [], published: false, fit: "", product_code: ""
+      is_new: false, photos: [], published: false, fit: "", product_code: "", publish_at: null
     };
   }
   /* how a piece fits: suggestions, our own words (any text is fine) */
@@ -1430,8 +1745,9 @@
     var isNew = !p;
     var src = isNew ? blankProduct() : clone(p);
     var panel = $("[data-panel=products]");
+    var costText = !isNew && costOf(p) != null ? String(costOf(p)) : "";
     var ed = productEd = {
-      isNew: isNew, id: src.id, original: isNew ? null : clone(p),
+      isNew: isNew, id: src.id, original: isNew ? null : clone(p), costSaved: costText,
       measurements: clone(src.measurements || []), colours: [],
       // the address follows the name: always for a new product, and for a hidden one
       // whose address is still the one made from its name (e.g. a copy just made)
@@ -1457,6 +1773,13 @@
               "</select></div>" +
               input("pe-price", "price", "Price (LKR)", src.price == null ? "" : String(src.price), { inputmode: "numeric", max: 9, placeholder: "e.g. 4950", hint: "Numbers only. Leave empty to show “Price on request”." }) +
             "</div>" +
+            (productToolsDb() && data.costs
+              ? '<div class="grid-2 cost-fields">' +
+                  input("pe-cost", "cost", "Cost price (LKR)", costText, { inputmode: "numeric", max: 9, placeholder: "e.g. 2500",
+                    hint: "What one piece costs you. Only admins see it: it’s kept apart from the product, never on the website." }) +
+                  '<p class="profit-note" data-profit-note aria-live="polite"></p>' +
+                "</div>"
+              : productToolsDb() ? '<div class="notice"><p>The cost prices didn’t load, so the cost price can’t be changed right now. Reload the page to try again.</p></div>' : "") +
             (discountsDb()
               ? '<div class="field sale-fields"><span class="field__label">Sale (optional)</span>' +
                   '<div class="grid-3">' +
@@ -1473,6 +1796,16 @@
               '<p class="field__hint">Leave it off while you’re still adding photos and details.</p>' +
               '<label class="switch"><input type="checkbox" name="is_new"' + (src.is_new ? " checked" : "") + '><span class="switch__text">Show a “NEW” label</span></label>' +
             "</div>" +
+            (productToolsDb()
+              ? '<div class="field launch-field">' +
+                  '<label for="pe-publish-at">Publish at <span class="field__opt">(optional, Sri Lanka time)</span></label>' +
+                  '<div class="launch-field__row"><input id="pe-publish-at" name="publish_at" type="datetime-local" value="' + esc(lkInputValue(src.publish_at)) + '" aria-describedby="pe-publish-at-err pe-publish-at-hint pe-publish-at-note">' +
+                    '<button class="text-btn" type="button" data-ed="clear-launch">No launch time</button></div>' +
+                  '<p class="field__error" id="pe-publish-at-err"></p>' +
+                  '<p class="field__hint" id="pe-publish-at-hint">For a launch: switch “On the shop” on and choose the day and time. Until then the piece stays hidden everywhere (shop, search, its link); it appears by itself at that time.</p>' +
+                  '<p class="launch-note" id="pe-publish-at-note" data-launch-note aria-live="polite"></p>' +
+                "</div>"
+              : '<div class="notice"><p>To schedule a launch time and add cost prices, first run <strong>supabase/16_product_tools.sql</strong> in Supabase → SQL Editor (see README → Product tools), then reload this page.</p></div>') +
             input("pe-slug", "slug", "Web address", src.slug, { required: true, max: 80, prefix: "curvanaco.lk/product/", placeholder: "verona-co-ord-set",
               hint: '<span data-slug-preview></span> Made from the name; you can change it. Small letters, numbers and dashes. <span data-slug-warn></span>' })
           ) +
@@ -1480,6 +1813,7 @@
             (multiOk ? "Each colour has its own photos and sizes. The first colour is the main one, shown on the shop page. " : "") +
               "Tall photos look best; the first photo is the main one. Switch a size off when it sells out: it shows crossed out on the website." +
               (stockColumn() ? " To count stock, type how many you have of a size: confirmed orders take pieces off, and at 0 the size switches off by itself. Leave it empty to not count." : ""),
+            '<div class="waitbox" data-ed-waits hidden></div>' +
             '<div class="ccards" data-ed-colours></div>' +
             (multiOk ? '<div class="ccards__add"><button class="btn btn--outline btn--sm" type="button" data-ed="cadd">' + icon("i-plus") + "Add another colour</button>" +
               '<p class="field__hint" data-cadd-hint></p></div>' : "")) +
@@ -1526,7 +1860,8 @@
     startColours.forEach(function (c) { addColourCard(c, !isNew && has(c.id)); });
     renderColourTools();
     renderMeasurements();
-    ed.snapshot = JSON.stringify(collectProduct());
+    renderWaitBox();
+    ed.snapshot = snapshotOf(ed.costSaved);
     refreshEditorHead();
     refreshEditorState();
     window.scrollTo(0, 0);
@@ -1747,6 +2082,7 @@
       model_size: f.model_size.value
     };
     if (f.occasion) d.occasion = f.occasion.value.trim();     // after 12_product_details.sql
+    if (f.publish_at) d.publish_at = isoFromLkInput(f.publish_at.value);    // after 16 (false = not a time: refused below)
     if (discountsDb() && f.sale_price) {
       var sale = f.sale_price.value.replace(/[\s,]/g, "").replace(/^(rs\.?|lkr)/i, "");
       d.sale_price = sale === "" ? null : (/^\d+$/.test(sale) ? Number(sale) : f.sale_price.value.trim());
@@ -1781,7 +2117,7 @@
 
   function productDirty() {
     if (!productEd) return false;
-    return photosBusy(productEd) > 0 || JSON.stringify(collectProduct()) !== productEd.snapshot;
+    return photosBusy(productEd) > 0 || snapshotOf(costBoxValue()) !== productEd.snapshot;
   }
   function isDirty() {
     return productDirty() || !!(settingsEd && settingsEd.dirty()) || homeDirty() || categoryDirty() || promoDirty() || orderDirty();
@@ -1793,7 +2129,7 @@
     $("[data-ed-title]", panel).textContent = ed.isNew ? "New product" : saved.name;
     var a = $("[data-ed-actions]", panel);
     var html = ed.isNew ? "" :
-      (saved.published ? '<a class="mini-btn" href="/product/' + encodeURIComponent(saved.slug) + '" target="_blank" rel="noopener">View on shop</a>' : "") +
+      (isLive(saved) ? '<a class="mini-btn" href="/product/' + encodeURIComponent(saved.slug) + '" target="_blank" rel="noopener">View on shop</a>' : "") +
       '<button class="mini-btn" type="button" data-ed="duplicate">Duplicate</button>' +
       '<button class="mini-btn mini-btn--danger" type="button" data-ed="delete">Delete</button>';
     if (a.innerHTML !== html) a.innerHTML = html;    // redraw only when it changes (keeps keyboard focus)
@@ -1826,6 +2162,53 @@
     el.textContent = text;
     el.hidden = !text;
   }
+  /* the editor as it is now, to tell whether anything changed (the cost price is saved apart) */
+  function snapshotOf(cost) { return JSON.stringify(collectProduct()) + "|" + cost; }
+  function costBoxValue() {
+    var f = productEd && productEd.form;
+    return f && f.cost ? f.cost.value.replace(/[\s,]/g, "").replace(/^(rs\.?|lkr)/i, "") : (productEd ? productEd.costSaved : "");
+  }
+  /* under "Publish at": what will happen */
+  function refreshLaunchNote() {
+    var ed = productEd, el = ed && ed.form && $("[data-launch-note]", ed.form);
+    if (!el) return;
+    var f = ed.form, iso = isoFromLkInput(f.publish_at.value), text = "";
+    if (iso) {
+      var later = Date.parse(iso) > Date.now();
+      text = !later ? "This time has passed, so it doesn’t hold anything back."
+        : f.published.checked ? "Scheduled: it appears on the shop on " + launchText(iso, true) + ". Until then customers can’t see it."
+        : "“On the shop” is off, so it won’t appear at that time. Switch it on to schedule the launch.";
+    }
+    el.textContent = text;
+    el.classList.toggle("is-warning", !!iso && Date.parse(iso) > Date.now() && !f.published.checked);
+    el.hidden = !text;
+  }
+  /* beside the cost price: profit on one piece, at today's price (the sale price during a sale) */
+  function refreshProfitNote() {
+    var ed = productEd, el = ed && ed.form && $("[data-profit-note]", ed.form);
+    if (!el) return;
+    var f = ed.form, num = function (v) { v = String(v || "").replace(/[\s,]/g, "").replace(/^(rs\.?|lkr)/i, ""); return /^\d+$/.test(v) ? Number(v) : null; };
+    var p = { price: num(f.price.value), sale_price: f.sale_price ? num(f.sale_price.value) : null,
+      sale_starts: f.sale_starts ? f.sale_starts.value || null : null, sale_ends: f.sale_ends ? f.sale_ends.value || null : null };
+    var price = priceToday(p), pr = profitOf(price, num(costBoxValue())), s = saleState(p);
+    el.innerHTML = !pr ? (num(costBoxValue()) == null ? "Type the cost price to see the profit on each piece." : "The profit shows once the piece has a price.")
+      : '<span class="profit-note__num' + (pr.profit < 0 ? " is-loss" : "") + '">' + (pr.profit < 0 ? "Loss " : "Profit ") + esc(signedLkr(Math.abs(pr.profit))) + "</span> on each piece · " +
+        pr.pct + "% margin" + (s && s.state === "on" ? " (at the sale price, " + esc(formatPrice(price)) + ")" : "");
+  }
+  /* "4 people are waiting for XL (Olive)" at the top of the colours */
+  function renderWaitBox() {
+    var ed = productEd, box = ed && ed.form && $("[data-ed-waits]", ed.form);
+    if (!box) return;
+    var groups = ed.isNew ? [] : waitGroups(ed.id), n = groups.reduce(function (a, g) { return a + g.n; }, 0);
+    box.hidden = !groups.length;
+    if (!groups.length) { box.innerHTML = ""; return; }
+    var focusBtn = box.contains(document.activeElement);
+    box.innerHTML = '<p class="waitbox__title">' + icon("i-bell") + "Waiting for restock (" + plural(n, "request") + ")</p>" +
+      '<ul class="waitbox__list">' + groups.map(function (g) { return "<li>" + esc(waitSentence(g)) + "</li>"; }).join("") + "</ul>" +
+      '<p class="waitbox__foot">Switch the size back on (or type a stock count) when it’s back. Emails to them can be added later; for now export the list. ' +
+        '<button class="mini-btn" type="button" data-ed="waits-csv">' + icon("i-download") + "Export CSV</button></p>";
+    if (focusBtn) $("[data-ed=waits-csv]", box).focus();
+  }
   var stateTimer = 0;
   function refreshEditorState() {
     if (stateTimer) return;
@@ -1840,9 +2223,12 @@
       el.textContent = photosBusy(ed) ? "Photos are still uploading…" :
         dirty ? "You have unsaved changes." :
         ed.isNew ? "Not saved yet." :
+        scheduled(ed.original) ? "All changes saved. Scheduled: it appears on " + launchText(ed.original.publish_at) + "." :
         ed.original.published ? "All changes saved. This product is on the shop." : "All changes saved. Hidden from the shop.";
       refreshEditorHead();
       refreshSaleNote();
+      refreshLaunchNote();
+      refreshProfitNote();
     });
   }
 
@@ -1906,6 +2292,14 @@
     if (!ed || !b) return;
     var act = b.getAttribute("data-ed");
     if (act === "back" || act === "cancel") { closeProduct(); return; }
+    if (act === "clear-launch") {
+      ed.form.publish_at.value = "";
+      clearFieldError(ed.form.publish_at);
+      ed.form.publish_at.focus();
+      refreshEditorState();
+      return;
+    }
+    if (act === "waits-csv") { downloadWaits(ed.id); return; }
     if (act === "cadd") {
       if (ed.colours.length >= MAX_COLOURS) return;
       var nc = addColourCard({ id: "", name: "", hex: "", photos: [], sizes: SIZES.slice(), stock: {} }, false);
@@ -2050,6 +2444,8 @@
       else if (sp >= d.price) bad.push([f.sale_price, "The sale price must be lower than the price (" + formatPrice(d.price) + ")."]);
       if (d.sale_starts && d.sale_ends && d.sale_ends < d.sale_starts) bad.push([f.sale_ends, "The last day can’t be before the first day."]);
     }
+    if (d.publish_at === false) bad.push([f.publish_at, "Choose a day and a time, or click “No launch time”."]);
+    if (f.cost && has(costBoxValue()) && !/^\d{1,9}$/.test(costBoxValue())) bad.push([f.cost, "Numbers only, e.g. 2500. Leave it empty if you don’t know it."]);
     if (!d.slug) bad.push([f.slug, "Type a web address, e.g. wrap-midi."]);
     else if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(d.slug)) bad.push([f.slug, "Use only lowercase letters, numbers and single dashes, e.g. wrap-midi-olive."]);
     else if (data.products.some(function (p) { return p.slug === d.slug && p.id !== ed.id; })) bad.push([f.slug, "Another product already uses this web address. Change it a little, e.g. add the colour."]);
@@ -2114,6 +2510,21 @@
     }
     var row = r.data[0];
     var before = ed.original;
+    // the cost price: in its own table (admins only), after the product exists
+    var costMsg = "", cv = costBoxValue();
+    if (ed.form.cost && cv !== ed.costSaved) {
+      var cr;
+      try {
+        cr = cv === "" ? await withSignal(sb.from("product_costs").delete().eq("product_id", row.id).select("product_id"))
+          : await withSignal(sb.from("product_costs").upsert({ product_id: row.id, cost: Number(cv) }).select("product_id, cost"));
+      } catch (err) { cr = { error: err }; }
+      if (cr.error || (cv !== "" && (!cr.data || !cr.data.length))) {
+        costMsg = " But the cost price wasn’t saved: " + (cr.error ? friendly(cr.error, "not saved") : "the database refused") + ". Try saving again.";
+      } else {
+        if (cv === "") delete data.costs[row.id]; else data.costs[row.id] = Number(cv);
+        ed.costSaved = cv;
+      }
+    }
     replaceProduct(row);
     sortProducts();
     // photos taken out of this product: delete their files (unless used elsewhere)
@@ -2129,9 +2540,11 @@
     if (Array.isArray(row.colours)) {
       ed.colours.forEach(function (c, i) { if (row.colours[i]) { c.id = row.colours[i].id; c.saved = true; } });
     }
-    ed.snapshot = JSON.stringify(collectProduct());
+    ed.snapshot = snapshotOf(ed.costSaved);
     refreshEditorState();
-    toast(row.published ? "Saved. The changes are live on the shop." : "Saved. It's hidden from the shop until you switch “On the shop” on.");
+    toast((scheduled(row) ? "Saved. It appears on the shop on " + launchText(row.publish_at, true) + " (Sri Lanka time)."
+      : row.published ? "Saved. The changes are live on the shop." : "Saved. It's hidden from the shop until you switch “On the shop” on.") + costMsg,
+      costMsg ? "error" : undefined);
   }
 
   /* ------------------------------------------------------------------
@@ -2779,11 +3192,11 @@
         '<div><p class="eyebrow">Shop</p><h1 class="panel-title" tabindex="-1" data-cat-title>Categories</h1></div>' +
         '<div class="panel-actions"><button class="btn btn--solid" type="button" data-cat="new">' + icon("i-plus") + "Add category</button></div>" +
       "</div>" +
-      '<p class="list-count">' + plural(n, "category", "categories") + ". The order here is the order on the website (menu, home page, shop filters and footer). A hidden category stays out of all of those, but its products are still on the shop.</p>" +
-      '<ul class="plist">' + (n ? list.map(function (c, i) {
+      '<p class="list-count">' + plural(n, "category", "categories") + ". The order here is the order on the website (menu, home page, shop filters and footer): drag a category by its handle, or use the arrows, to change it. A hidden category stays out of all of those, but its products are still on the shop.</p>" +
+      '<ul class="plist" data-cat-list>' + (n ? list.map(function (c, i) {
         var name = esc(c.name), count = productsIn(c.name), img = c.image && c.image.src ? photoUrl(c.image.small || c.image.src) : "";
         return '<li class="prow' + (c.visible ? "" : " is-hidden-product") + '" data-cat-id="' + esc(c.id) + '">' +
-          '<div class="prow__order">' +
+          '<div class="prow__order">' + (n > 1 ? gripHTML() : "") +
             '<button class="mini-btn mini-btn--icon" type="button" data-cat="up" aria-label="Move ' + name + ' up"' + (i === 0 || catBusy ? " disabled" : "") + ">" + icon("i-up") + "</button>" +
             '<button class="mini-btn mini-btn--icon" type="button" data-cat="down" aria-label="Move ' + name + ' down"' + (i === n - 1 || catBusy ? " disabled" : "") + ">" + icon("i-down") + "</button>" +
           "</div>" +
@@ -2842,6 +3255,16 @@
   }
 
   if (catPanel) {
+    dragSort(catPanel, {
+      list: "[data-cat-list]", row: "[data-cat-id]", key: "data-cat-id",
+      can: function () { return !catBusy && !catEd && !!data.categories; },
+      done: function (id, to) {
+        var c = findCategory(id), i = data.categories.indexOf(c);
+        if (!c || i < 0) return;
+        data.categories.splice(to, 0, data.categories.splice(i, 1)[0]);
+        saveCategoryOrder('[data-cat-id="' + c.id + '"] [data-cat=edit]');
+      }
+    });
     catPanel.addEventListener("click", async function (e) {
       var b = e.target.closest("[data-cat]");
       if (!b || catBusy) return;
@@ -3760,7 +4183,7 @@
   var PAY_METHOD = { whatsapp: "Agree on WhatsApp", cod: "Cash on delivery", bank: "Bank transfer", card: "Card" };
   var ORDERS_REFRESH_MS = 60000;
 
-  var orders = { list: [], loaded: false, loading: false, error: null, known: null, slips: null };   // known: the order ids seen so far, to spot new ones
+  var orders = { list: [], loaded: false, loading: false, error: null, known: null, slips: null, costs: null };   // known: the order ids seen so far, to spot new ones
   // slips: { order id: [payment slips] } once 15 is run (null before, or if they didn't load)
   var selectedOrders = new Set();   // ticked in the Orders list (for "Change progress" and "Print invoices")
   var orderFilter = { q: "", status: "", pay: "" };
@@ -3932,7 +4355,7 @@
     orders.error = null;
     orders.list = r.data || [];
     orders.loaded = true;
-    await loadSlips();
+    await Promise.all([loadSlips(), loadOrderCosts(), orders.known ? loadWaits() : null]);
     if (!currentUser) return;
     // orders that weren't there last time (and weren't added from this dashboard): "New order …"
     var arrived = orders.known ? orders.list.filter(function (o) { return !orders.known.has(o.id) && o.source !== "admin"; }) : [];
@@ -4060,6 +4483,7 @@
         '<p class="orow__total">' + (o.total == null ? "Total to be confirmed" : esc(money(o.total))) + "</p>" +
         (has(o.promo_code) ? '<p class="orow__pay">Code ' + esc(o.promo_code) + (o.discount ? " (−" + esc(money(o.discount)) + ")" : "") + "</p>" : "") +
         '<p class="orow__pay">' + esc(PAY_METHOD[o.payment_method] || "") + "</p>" +
+        profitLine(o) +
         '<p class="orow__chips">' + stateBadge(o) + statusChip(o.status) + payChip(o.payment_status) +
           (slipWaiting(o) ? '<span class="ochip ochip--slip">Slip to check</span>' : "") + "</p>" +
       "</div>" +
@@ -4070,13 +4494,30 @@
     "</li>";
   }
 
+  /* "Profit LKR 2,450" under an order's total (admins only; after 16) */
+  function profitLine(o) {
+    if (o.status === "cancelled") return "";
+    var pr = orderProfit(o);
+    if (!pr) return "";
+    if (pr.profit == null) return '<p class="orow__profit is-unknown">' + (pr.unknownPrice ? "Profit: price to confirm" : "Profit: cost price missing") + "</p>";
+    return '<p class="orow__profit' + (pr.profit < 0 ? " is-loss" : "") + '">' + (pr.estimate ? "≈ " : "") + "Profit " + esc(signedLkr(pr.profit)) + "</p>";
+  }
+  /* the profit on the orders shown, for the line above the list */
+  function profitSummary(list) {
+    if (!productToolsDb() || !data.costs) return "";
+    var t = profitOn(list);
+    if (!t.counted && !t.left) return "";
+    return " Profit on " + (ordFiltersOn() ? "these orders" : "all orders") + ": " + (t.estimate ? "about " : "") + signedLkr(t.total) +
+      (t.left ? " (" + plural(t.left, "order") + " left out: a cost price or price is missing)" : "") + ". Cancelled orders aren’t counted.";
+  }
+
   function renderOrderRows() {
     var ul = $("[data-orows]", ordersPanel);
     if (!ul) return;
     var list = visibleOrders(), all = orders.list.length, fresh = orders.list.filter(isNewOrder).length;
-    $("[data-ocount]", ordersPanel).textContent = !orders.loaded ? "" : ordFiltersOn()
+    $("[data-ocount]", ordersPanel).textContent = !orders.loaded ? "" : (ordFiltersOn()
       ? plural(list.length, "order") + " found."
-      : plural(all, "order") + (fresh ? ", " + fresh + " new (not opened yet)." : ".") + (all >= 1000 ? " Showing the newest 1,000." : "");
+      : plural(all, "order") + (fresh ? ", " + fresh + " new (not opened yet)." : ".") + (all >= 1000 ? " Showing the newest 1,000." : "")) + profitSummary(list);
     ul.innerHTML = list.length
       ? list.map(orderRowHtml).join("")
       : '<li class="empty-list">' + (!orders.loaded ? "" : all ? "No orders match your search." : "No orders yet. Orders placed on the website appear here.") + "</li>";
@@ -4257,6 +4698,25 @@
   });
 
   /* ---------- one order ---------- */
+  /* on the order page, under the total: cost of the pieces and the profit (admins only; after 16) */
+  function orderProfitRows(o) {
+    var pr = orderProfit(o);
+    if (!pr) return "";
+    return '<div class="ototals__cost"><dt>Cost of the pieces' + (pr.estimate ? " (estimate)" : "") + "</dt><dd>" + (pr.missing ? "—" : esc(money(pr.cost))) + "</dd></div>" +
+      '<div class="ototals__profit' + (pr.profit != null && pr.profit < 0 ? " is-loss" : "") + '"><dt>Profit <span class="ototals__private">(only admins see this)</span></dt><dd>' +
+        (pr.profit == null ? "—" : (pr.estimate ? "≈ " : "") + esc(signedLkr(pr.profit))) + "</dd></div>";
+  }
+  function orderProfitNote(o) {
+    var pr = orderProfit(o);
+    if (!pr) return "";
+    var bits = [];
+    if (pr.unknownPrice) bits.push("A piece is “price on request”, so the profit isn’t known yet.");
+    else if (pr.missing) bits.push(plural(pr.missing, "piece has", "pieces have") + " no cost price yet. Add it on the product (Products → Edit → Cost price) to see the profit.");
+    if (pr.estimate && !pr.missing) bits.push("Some pieces were ordered before their cost price was typed, so today’s cost price is used.");
+    bits.push("Profit = the pieces’ prices − the promo discount − their cost price when ordered. Delivery isn’t counted.");
+    return '<p class="field__hint ototals__note">' + bits.map(esc).join(" ") + "</p>";
+  }
+
   function openOrder(o) {
     var ed = orderEd = { id: o.id, original: clone(o), note: "", noteLoaded: false, saving: false, closed: false, snapshot: "",
       events: undefined, eventsError: null, slips: undefined, slipsError: null };
@@ -4327,7 +4787,9 @@
                 (o.delivery_label !== undefined ? "<div><dt>Delivery" + (has(o.delivery_label) ? " (" + esc(o.delivery_label) + ")" : "") +
                   (o.promo_kind === "free_delivery" ? ", promo code " + esc(o.promo_code || "") : "") + "</dt><dd>" + (o.delivery_fee === 0 ? "Free" : esc(money(o.delivery_fee))) + "</dd></div>" : "") +
                 '<div class="ototals__total"><dt>Total</dt><dd>' + esc(money(o.total)) + "</dd></div>" +
+                orderProfitRows(o) +
               "</dl>" +
+              orderProfitNote(o) +
               (o.total == null ? '<p class="field__hint">The total isn’t known yet (a piece is “price on request”, or the delivery charge is “to be confirmed”). Agree it with the customer on WhatsApp.</p>' : "") +
               (o.payment_method ? '<p class="order-pay">Payment method: <strong>' + esc(PAY_METHOD[o.payment_method] || o.payment_method) + "</strong></p>" : "")) +
             section("o2", "Customer", "",
@@ -4920,6 +5382,7 @@
             '<div class="ov-col">' +
               '<section class="card" aria-labelledby="ov-todo-t" data-ov="todo"></section>' +
               '<section class="card" aria-labelledby="ov-stock-t" data-ov="stock"></section>' +
+              '<section class="card" aria-labelledby="ov-wait-t" data-ov="waits" hidden></section>' +
               '<section class="card" aria-labelledby="ov-cust-t" data-ov="customers"></section>' +
             "</div>" +
           "</div>" +
@@ -4934,7 +5397,7 @@
     var snd = $("[data-ov-act=sound]", ovPanel), on = soundOn();
     snd.setAttribute("aria-pressed", on ? "true" : "false");
     snd.innerHTML = icon(on ? "i-bell" : "i-bell-off") + (on ? "Sound on" : "Sound off") + '<span class="visually-hidden"> for new orders</span>';
-    ovStats(); ovSales(); ovPipe(); ovRecent(); ovBest(); ovTodo(); ovStock(); ovCustomers();
+    ovStats(); ovSales(); ovPipe(); ovRecent(); ovBest(); ovTodo(); ovStock(); ovWaits(); ovCustomers();
     ovResults();
     if (key) { var back = $('[data-k="' + key + '"]', ovPanel); if (back) back.focus({ preventScroll: true }); }
   }
@@ -4964,7 +5427,7 @@
         '<p class="ov-stat__sub">' + (ok ? (todays.length ? "<strong>" + awaitingToday + "</strong> " + (awaitingToday === 1 ? "awaits" : "await") + " payment" : "None yet today") : "Orders didn’t load") + "</p></div>" +
       '<div class="card ov-stat"><h2 class="ov-stat__label">Sales today</h2>' +
         '<p class="ov-stat__num">' + (ok ? "<small>LKR</small>" + esc(st.total.toLocaleString("en-LK")) : dash) + "</p>" +
-        '<p class="ov-stat__sub">' + (ok ? change + "<br>This month: <strong>" + esc(lkr(monthTotal)) + "</strong>" : "Orders didn’t load") + "</p></div>" +
+        '<p class="ov-stat__sub">' + (ok ? change + "<br>This month: <strong>" + esc(lkr(monthTotal)) + "</strong>" + ovProfitText(t, month) : "Orders didn’t load") + "</p></div>" +
       '<div class="card ov-stat"><h2 class="ov-stat__label">Visitors today</h2>' +
         '<p class="ov-stat__num">' + (typeof v === "number" ? esc(v.toLocaleString("en-GB")) : v === undefined ? "…" : dash) + "</p>" +
         '<p class="ov-stat__sub">' + (typeof v === "number"
@@ -4973,6 +5436,39 @@
       '<div class="card ov-stat"><h2 class="ov-stat__label">Low stock</h2>' +
         '<p class="ov-stat__num">' + (alerts ? alerts.length : dash) + "</p>" +
         '<p class="ov-stat__sub">' + (alerts ? (alerts.length ? "Colour + size options with " + LOW_STOCK + " or fewer left" + (soldOut ? ", <strong>" + soldOut + "</strong> sold out" : "") : "Nothing is running low") : "Products didn’t load") + "</p></div>";
+  }
+
+  /* under "Sales today": the profit today and this month (after 16, once cost prices are typed) */
+  function ovProfitText(t, month) {
+    if (!productToolsDb() || !data.costs || !orders.loaded) return "";
+    var day = profitOn(orders.list.filter(function (o) { return lkDate(o.created_at) === t; }));
+    var mon = profitOn(orders.list.filter(function (o) { return lkDate(o.created_at).slice(0, 7) === month; }));
+    if (!mon.counted && !mon.left) return "";
+    if (!mon.counted) return '<br><span class="ov-profit">Profit shows once the pieces sold have cost prices (Products → Edit).</span>';
+    var about = function (x) { return x.estimate ? "≈ " : ""; };
+    return '<br><span class="ov-profit">Profit today: <strong>' + esc(about(day) + signedLkr(day.total)) + "</strong> · month: <strong>" + esc(about(mon) + signedLkr(mon.total)) + "</strong>" +
+      (mon.left ? " (" + plural(mon.left, "order") + " without cost prices left out)" : "") + "</span>";
+  }
+
+  /* "Notify me when back in stock": who's waiting, most first */
+  function ovWaits() {
+    var box = $("[data-ov=waits]", ovPanel);
+    if (!box) return;
+    box.hidden = !productToolsDb();
+    if (!productToolsDb()) { box.innerHTML = ""; return; }
+    var groups = waitGroups(null), n = groups.reduce(function (a, g) { return a + g.n; }, 0);
+    box.innerHTML = '<div class="card__head"><h2 class="card__title" id="ov-wait-t">Waiting for restock</h2>' +
+        (n ? '<button class="card__link" type="button" data-ov-act="waits-csv" data-k="waits-csv">Export CSV</button>' : "") + "</div>" +
+      (!data.waits ? '<div class="card__body"><p class="card__empty">— The requests didn’t load. Reload the page to try again.</p></div>'
+        : !groups.length ? '<div class="card__body"><p class="card__empty">No requests yet. When a size is sold out, customers can ask to be told when it’s back; they show here.</p></div>'
+        : '<p class="card__body ov-wait__sum">' + plural(n, "request") + " for " + plural(groups.length, "size") + ".</p>" +
+          '<ul class="ov-list">' + groups.slice(0, 6).map(function (g, i) {
+            var inner = thumbHTML(g.p ? productPhotos(g.p)[0] : null) +
+              '<span class="ov-row__main"><span class="ov-row__title" style="display:block">' + esc(g.label) + "</span></span>" +
+              '<span class="ov-row__side"><span><strong>' + g.n + "</strong> waiting</span></span>";
+            return "<li>" + (g.p ? '<button class="ov-row" type="button" data-ov-act="product" data-id="' + esc(g.p.id) + '" data-k="wait-' + i + '">' + inner + "</button>" : '<div class="ov-row">' + inner + "</div>") + "</li>";
+          }).join("") + "</ul>" +
+          (groups.length > 6 ? '<p class="card__body ov-wait__more">+ ' + plural(groups.length - 6, "more size") + " in the CSV.</p>" : ""));
   }
 
   /* sales, last 7 days: one bar a day (today in black), "Show as table" for the numbers */
@@ -5158,7 +5654,7 @@
       grp("Products", p, function (x) {
         return '<li><button class="ov-result" type="button" data-ov-act="product" data-id="' + esc(x.id) + '" data-k="r-p-' + esc(x.id) + '">' + thumbHTML(productPhotos(x)[0]) +
           '<span class="ov-result__main"><strong>' + esc(x.name) + "</strong>" + (has(x.product_code) ? " · " + esc(x.product_code) : "") + "</span>" +
-          '<span class="ov-result__side">' + esc(x.published ? x.category : "Hidden") + "</span></button></li>";
+          '<span class="ov-result__side">' + esc(scheduled(x) ? "Scheduled" : x.published ? x.category : "Hidden") + "</span></button></li>";
       }) +
       grp("Customers", c, function (x) {
         return '<li><button class="ov-result" type="button" data-ov-act="customer" data-q="' + esc(x.phone || x.email || x.name) + '" data-k="r-c-' + esc(x.key) + '">' +
@@ -5221,6 +5717,7 @@
     if (act === "stage") { goToOrders({ status: b.getAttribute("data-stage") }); return; }
     if (act === "customer") { goToOrders({ q: b.getAttribute("data-q") }); return; }
     if (act === "order") { var o = findOrder(b.getAttribute("data-id")); if (o) goToOrder(o); return; }
+    if (act === "waits-csv") { downloadWaits(null); return; }
     if (act === "product") { var p = findProduct(b.getAttribute("data-id")); if (p) goToProduct(p); }
   });
   // the chart follows the card's width

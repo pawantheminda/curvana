@@ -150,7 +150,17 @@
     <nav class="shop-filters" aria-label="Categories">
       <ul id="shopFilters"></ul>
     </nav>
-    <p class="shop-count" id="shopCount" role="status"></p>
+    <div class="shop-bar">
+      <p class="shop-count" id="shopCount" role="status"></p>
+      <div class="shop-sort"><label for="shop-sort">Sort</label>
+        <select id="shop-sort" data-shop-sort>
+          <option value="">Featured</option>
+          <option value="new">Newest</option>
+          <option value="low">Price: low to high</option>
+          <option value="high">Price: high to low</option>
+        </select>
+      </div>
+    </div>
     <ul class="product-grid" id="grid">
       <noscript><li class="empty-note">Please turn on JavaScript to see our collection, or message us on WhatsApp: 070 369 9555.</li></noscript>
     </ul>

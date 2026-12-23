@@ -380,6 +380,8 @@
   var HAS_COLOURS = false;
   /* true once supabase/07_discounts.sql has been run (sale prices and promo codes) */
   var HAS_DISCOUNTS = false;
+  /* true once supabase/16_product_tools.sql has been run ("Notify me when back in stock") */
+  var HAS_RESTOCK = false;
 
   /* database row (products) → the shape the page code uses */
   function productFromRow(r) {
@@ -493,6 +495,7 @@
       SIZE_GUIDE = SITE.sizeGuide;
       HAS_COLOURS = (res[1].data || []).some(function (r) { return r && Object.prototype.hasOwnProperty.call(r, "colours"); });
       HAS_DISCOUNTS = (res[1].data || []).some(function (r) { return r && Object.prototype.hasOwnProperty.call(r, "sale_price"); });
+      HAS_RESTOCK = (res[1].data || []).some(function (r) { return r && Object.prototype.hasOwnProperty.call(r, "publish_at"); });
       PRODUCTS = (res[1].data || []).filter(function (r) { return r && has(r.slug) && has(r.name); }).map(productFromRow);
       CATEGORIES = categoriesFrom(catRows);
     });
@@ -1549,6 +1552,9 @@
         return '<li><a href="' + href(it.st) + '"' + (on ? ' aria-current="page"' : "") + ">" + esc(it.label) + "</a></li>";
       }).join("");
 
+      // Sort: "Featured" is the order set in the dashboard (Products: drag or the arrows)
+      if (sortBy) list = sortList(list, sortBy);
+      if (sortBox) sortBox.parentNode.hidden = list.length < 2;
       countEl.innerHTML = note + (list.length ? plural(list.length, "piece", "pieces") : "") +
         (st.q ? ' · <a href="' + page("shop.html") + '">Show everything</a>' : "");
       grid.innerHTML = list.length ? list.map(cardHTML).join("") : '<li class="empty-note">' + empty + "</li>";
@@ -1557,6 +1563,20 @@
       if (headerInput) headerInput.value = st.q;
       if (focusSel) { var el = $(focusSel); if (el) el.focus(); }
     }
+
+    var sortBox = $("[data-shop-sort]"), sortBy = "";
+    function sortList(list, by) {
+      var price = function (p) { return typeof p.price === "number" ? p.price : null; };
+      return list.slice().sort(function (a, b) {
+        if (by === "new") return newestFirst(a, b);
+        var pa = price(a), pb = price(b);
+        if (pa === pb) return 0;
+        if (pa === null) return 1;            // "Price on request" last
+        if (pb === null) return -1;
+        return by === "low" ? pa - pb : pb - pa;
+      });
+    }
+    if (sortBox) sortBox.addEventListener("change", function () { sortBy = sortBox.value; render(readState()); });
 
     function go(st, focusSel) { goTo(href(st), focusSel); }
     function goTo(link, focusSel) {
@@ -1731,7 +1751,83 @@
     /* "Size", the size guide link and the size buttons */
     function sizesHTML() {
       return '<div class="pick"><span id="' + idp + 'sizeLabel">' + sizeLabel() + '</span><a href="' + page("size-guide.html") + '">Size guide</a></div>' +
-        '<div class="sizes" id="' + idp + 'sizes" role="group" aria-label="Choose your size">' + sizeBtnsHTML() + "</div>";
+        '<div class="sizes" id="' + idp + 'sizes" role="group" aria-label="Choose your size">' + sizeBtnsHTML() + "</div>" +
+        '<div class="notify" id="' + idp + 'notify">' + notifyHTML() + "</div>";
+    }
+    /* "Notify me when it's back": for the sizes sold out in this colour. The email
+       goes to request_stock_alert (supabase/16_product_tools.sql) with the
+       publishable key: only the shop's admins can read the list. */
+    function notifyHTML() {
+      if (!HAS_RESTOCK || !has(p.uuid)) return "";
+      var out = ALL_SIZES.filter(function (s) { return stock.indexOf(s) < 0; });
+      if (!out.length) return "";
+      var colourBit = multi && has(cur.name) ? " in " + cur.name : "";
+      return '<p class="notify__ask"><button type="button" class="notify__link" data-notify-open aria-expanded="false" aria-controls="' + idp + 'notifyForm">' +
+          (stock.length ? (out.length === 1 ? out[0] + " sold out? Notify me when it’s back" : "Size sold out? Notify me when it’s back") : "Notify me when it’s back") + "</button></p>" +
+        '<form class="notify__form" id="' + idp + 'notifyForm" hidden novalidate aria-label="Notify me when it’s back' + esc(colourBit) + '">' +
+          '<p class="notify__intro">We’ll email you once when your size' + esc(colourBit) + " is back. We only use your email for this.</p>" +
+          '<div class="notify__row">' +
+            '<div class="notify__field"><label for="' + idp + 'notifySize">Size</label>' +
+              '<select id="' + idp + 'notifySize" name="size">' + out.map(function (s) {
+                var uk = ukSize(s);
+                return '<option value="' + s + '">' + s + (has(uk) ? " (UK " + esc(uk) + ")" : "") + "</option>";
+              }).join("") + "</select></div>" +
+            '<div class="notify__field notify__field--email"><label for="' + idp + 'notifyEmail">Email</label>' +
+              '<input id="' + idp + 'notifyEmail" name="email" type="email" inputmode="email" autocomplete="email" maxlength="254" placeholder="name@example.com" aria-describedby="' + idp + 'notifyMsg"></div>' +
+            '<button class="btn btn--outline notify__btn" type="submit">Notify me</button>' +
+          "</div>" +
+          '<div class="newsletter__trap" aria-hidden="true"><label for="' + idp + 'notifyCompany">Company</label><input id="' + idp + 'notifyCompany" name="company" type="text" tabindex="-1" autocomplete="off"></div>' +
+          '<p class="notify__msg" id="' + idp + 'notifyMsg" role="status" aria-live="polite"></p>' +
+        "</form>";
+    }
+    var NOTIFY_MSG = {
+      invalid: "Please type a valid email address, like name@example.com.",
+      busy: "Lots of requests just now. Please try again in a few minutes.",
+      error: "Sorry, that didn’t work just now. Please try again later, or ask us about a restock on WhatsApp."
+    };
+    var notifySending = false;
+    function sendNotify(form) {
+      if (notifySending) return;
+      var input = form.elements.email, size = form.elements.size.value, trap = form.elements.company;
+      var msg = el("notifyMsg"), btn = $(".notify__btn", form);
+      var email = String(input.value || "").trim().toLowerCase();
+      function say(kind, text) {
+        msg.textContent = text || NOTIFY_MSG[kind] || NOTIFY_MSG.error;
+        msg.className = "notify__msg" + (kind === "ok" ? " is-ok" : " is-error");
+        if (kind === "invalid") input.setAttribute("aria-invalid", "true"); else input.removeAttribute("aria-invalid");
+      }
+      var okText = "Thank you! We’ll email you when size " + size + (multi && has(cur.name) ? " in " + cur.name : "") + " is back.";
+      if (!NEWSLETTER_EMAIL.test(email) || email.length > 254) { say("invalid"); input.focus(); return; }
+      // a bot filled in the hidden box: act as if it worked, send nothing
+      if (trap && trap.value) { say("ok", okText); input.value = ""; return; }
+      if (!has(CFG.url) || !has(CFG.publishableKey) || /PASTE_YOUR/i.test(CFG.publishableKey) || !window.fetch) { say("error"); return; }
+      notifySending = true;
+      var refocus = document.activeElement === btn;
+      btn.disabled = true;
+      form.setAttribute("aria-busy", "true");
+      var ctrl = window.AbortController ? new AbortController() : null;
+      var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, 15000);
+      fetch(String(CFG.url).replace(/\/+$/, "") + "/rest/v1/rpc/request_stock_alert", {
+        method: "POST",
+        headers: { apikey: CFG.publishableKey, "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ p_product: p.uuid, p_colour: cur.id || "", p_size: size, p_email: email }),
+        signal: ctrl ? ctrl.signal : undefined
+      }).then(function (res) {
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        return res.json();
+      }).then(function (answer) {
+        if (answer === "ok") { say("ok", okText); input.value = ""; }
+        else say(answer === "invalid" || answer === "busy" ? answer : "error");
+      }).catch(function (err) {
+        if (window.console) console.warn("Notify me failed:", err && err.message);
+        say("error");
+      }).then(function () {
+        clearTimeout(timer);
+        notifySending = false;
+        btn.disabled = false;
+        form.removeAttribute("aria-busy");
+        if (refocus && (!document.activeElement || document.activeElement === document.body)) btn.focus({ preventScroll: true });
+      });
     }
     /* "Only 2 left in stock. Order soon." with a small clock: shown when the
        chosen colour and size has 1–5 left (a stock count from the dashboard);
@@ -1883,6 +1979,7 @@
       if (nameEl) nameEl.textContent = cur.name;
       el("sizeLabel").innerHTML = sizeLabel();
       el("sizes").innerHTML = sizeBtnsHTML();
+      if (el("notify")) el("notify").innerHTML = notifyHTML();
       setHint("");
       updateOrder();
       if (o.onColour) o.onColour(api);
@@ -1955,7 +2052,25 @@
         if (addB) { add(addB.getAttribute("data-add") === "toast"); return; }
         if (e.target.closest("[data-buy-now]")) { if (add(false)) location.href = page("checkout.html"); return; }
         var order = e.target.closest("[data-order]");
-        if (order && stock.length && !selected) { e.preventDefault(); needSize(); }
+        if (order && stock.length && !selected) { e.preventDefault(); needSize(); return; }
+        var ask = e.target.closest("[data-notify-open]");
+        if (ask) {
+          var form = el("notifyForm"), open = form.hidden;
+          form.hidden = !open;
+          ask.setAttribute("aria-expanded", String(open));
+          if (open) form.elements.email.focus();
+        }
+      });
+      box.addEventListener("submit", function (e) {
+        if (!e.target.matches || !e.target.matches(".notify__form")) return;
+        e.preventDefault();
+        sendNotify(e.target);
+      });
+      box.addEventListener("input", function (e) {
+        if (e.target.name === "email" && e.target.closest(".notify__form") && e.target.getAttribute("aria-invalid")) {
+          e.target.removeAttribute("aria-invalid");
+          var m = el("notifyMsg"); if (m) m.textContent = "";
+        }
       });
       box.addEventListener("change", function (e) {
         if (e.target.matches && e.target.matches(".swatch__input")) setColour(e.target.value);

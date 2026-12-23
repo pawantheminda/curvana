@@ -133,7 +133,7 @@ body { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: col
 .field__hint { font-size: var(--font-size-xs); color: var(--text-secondary); line-height: 1.5; }
 
 input[type="text"], input[type="email"], input[type="password"], input[type="number"],
-input[type="search"], input[type="tel"], input[type="url"], input[type="date"], select, textarea {
+input[type="search"], input[type="tel"], input[type="url"], input[type="date"], input[type="datetime-local"], select, textarea {
   /* white boxes with a thin line; black when you're in them */
   width: 100%;
   min-height: 3rem;
@@ -1177,3 +1177,69 @@ button.ov-row, a.ov-row { width: 100%; text-align: left; }
   .print-area--a5 .invoice__total { font-size: 10pt; }
   .print-area--a5 .invoice__thanks { margin-top: 6mm; font-size: 11pt; }
 }
+
+/* ---------- Product tools (16_product_tools.sql) ---------- */
+/* drag and drop: hold the handle (the arrows do the same from the keyboard) */
+.prow__order:has(.drag-grip) { grid-template-columns: auto auto; align-items: center; }
+.prow__order .drag-grip { grid-row: span 2; }
+.drag-grip {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 1.75rem; min-height: 4.25rem;
+  color: var(--text-secondary);
+  cursor: grab;
+  touch-action: none;           /* a finger on the handle moves the row, not the page */
+  user-select: none; -webkit-user-select: none;
+}
+.drag-grip:hover { color: var(--text-primary); background: var(--surface-alt); }
+.drag-grip .icon { width: 1.25rem; height: 1.25rem; }
+.is-sorting { cursor: grabbing; user-select: none; -webkit-user-select: none; }
+.is-sorting .drag-grip { cursor: grabbing; }
+.prow.is-dragging {
+  position: relative; z-index: 2;
+  background: var(--admin-card);
+  outline: 2px solid var(--color-ink); outline-offset: -2px;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.12);
+}
+@media (forced-colors: active) { .prow.is-dragging { outline-color: Highlight; } }
+
+.badge--soon { background: var(--badge-amber-bg); color: var(--badge-amber-ink); }
+.badge--wait { background: var(--badge-green-bg); color: var(--badge-green-ink); }
+@media (forced-colors: active) { .badge--soon, .badge--wait { border: 1px solid CanvasText; } }
+.prow.is-scheduled .prow__thumb { opacity: 0.75; }
+.prow__money { margin-top: 2px; font-size: var(--font-size-xs); color: var(--text-secondary); }
+.prow__nocost { font-style: italic; }
+.prow__profit { color: var(--badge-green-ink); font-weight: var(--font-weight-medium); }
+.prow__profit.is-loss, .profit-note__num.is-loss, .orow__profit.is-loss, .ototals__profit.is-loss dd { color: var(--text-error); }
+
+.field__opt { font-weight: 400; color: var(--text-secondary); text-transform: none; letter-spacing: 0; }
+.launch-field__row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
+.launch-field__row input { flex: 0 1 16rem; min-width: 0; }
+.launch-note { font-size: var(--font-size-sm); color: var(--text-accent); }
+.launch-note.is-warning { color: var(--badge-amber-ink); background: var(--badge-amber-bg); padding: var(--space-2) var(--space-3); }
+.launch-note[hidden] { display: none; }
+.cost-fields { align-items: center; }
+.profit-note { font-size: var(--font-size-sm); color: var(--text-secondary); }
+.profit-note__num { color: var(--badge-green-ink); font-weight: var(--font-weight-bold); }
+@media (max-width: 34rem) { .cost-fields { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); } }
+
+/* "4 people are waiting for XL" on the product page */
+.waitbox { padding: var(--space-4); background: var(--badge-green-bg); color: var(--badge-green-ink); font-size: var(--font-size-sm); }
+.waitbox[hidden] { display: none; }
+.waitbox__title { display: flex; align-items: center; gap: var(--space-2); font-weight: var(--font-weight-bold); }
+.waitbox__title .icon { width: 1.1rem; height: 1.1rem; }
+.waitbox__list { margin: var(--space-2) 0 0 var(--space-5); list-style: disc; }
+.waitbox__foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-top: var(--space-3); font-size: var(--font-size-xs); }
+.waitbox__foot .mini-btn { background: var(--admin-card); }
+@media (forced-colors: active) { .waitbox { border: 1px solid CanvasText; } }
+
+/* profit on orders (admins only) */
+.orow__profit { font-size: var(--font-size-xs); color: var(--badge-green-ink); font-weight: var(--font-weight-medium); }
+.orow__profit.is-unknown { color: var(--text-secondary); font-weight: 400; }
+.ototals__cost dd { color: var(--text-secondary); }
+.ototals__profit { padding-top: var(--space-2); border-top: var(--border-width-hairline) dashed var(--admin-line); }
+.ototals__profit dd { font-weight: var(--font-weight-bold); color: var(--badge-green-ink); }
+.ototals__private { font-size: var(--font-size-2xs); }
+.ototals__note { margin-top: var(--space-2); }
+.ov-profit { display: inline-block; margin-top: var(--space-1); }
+.ov-wait__sum { padding-bottom: 0; font-size: var(--font-size-xs); color: var(--text-secondary); }
+.ov-wait__more { padding-top: var(--space-2); font-size: var(--font-size-xs); color: var(--text-secondary); }

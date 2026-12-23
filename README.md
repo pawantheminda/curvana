@@ -62,7 +62,7 @@ The first page after signing in: the shop today, at a glance. All days and times
 - **One search box** for everything: type an order number (CUR-0015), a customer's name, a phone number (typed any way: 0771234567, 077 123 4567, +94…) or a product name. Results come grouped into **Orders**, **Products** and **Customers**. Click one to open it (a customer opens Orders searched by their number). Esc clears the box.
 - **Four numbers:**
   - **New orders today**, and how many of them still await payment.
-  - **Sales today** in LKR, with the change against yesterday (for example −15% vs yesterday) and the total for this month. Cancelled orders never count as sales.
+  - **Sales today** in LKR, with the change against yesterday (for example −15% vs yesterday) and the total for this month. Cancelled orders never count as sales. After `16_product_tools.sql`, also the **profit today and this month** (see [Cost price and profit](#cost-price-and-profit)). Orders with a piece that has no cost price are left out, and the line says how many.
   - **Visitors today** (from the [Visitors](#visitors) page), and how many visits became orders (today's orders ÷ today's visits). It shows — until Visitors is set up.
   - **Low stock:** how many colour + size options have **2 or fewer** left (and how many are sold out). Only sizes whose stock you count are included (see [Stock counts](#stock-counts)), plus sizes switched off as sold out.
 - **Sales, last 7 days:** one bar per day, today in black, with the amount on top. **Show as table** lists the days with the number of orders and the sales.
@@ -72,6 +72,7 @@ The first page after signing in: the shop today, at a glance. All days and times
   - **Shipped**, and **Done** (delivered).
 - **Recent orders:** the last 5, with a coloured label (Awaiting payment = soft amber, Pay on delivery = soft amber, Paid = soft green, Shipped = stone, Delivered = dark, Cancelled = soft red) and a **WhatsApp** button. It opens a chat with the customer with a message ready for that step, for example *"Hi Hiruni, your Curvana & Co order CUR-0015 is on its way!"*. You can still change the message before sending. Change the wording in **Settings → WhatsApp messages**.
 - **To do:** made by itself from the orders and stock: payment slips customers uploaded (after 15), payments to check, orders to pack, and sizes to restock (sold out first). Each line opens the right order or product.
+- **Waiting for restock** (after 16): the sizes customers asked about with **Notify me**, most-wanted first, for example *"The Arden Dress · 3XL — 2 waiting"*. Click one to open the product; **Export CSV** downloads the whole list (see [Notify me when back in stock](#notify-me-when-back-in-stock)).
 - **Inventory alerts:** the 5 sizes with the fewest left, with a photo and a label: **Sold out** (soft red), **1 left** (soft amber), **2 left** (soft green). Click one to open the product.
 - **Best sellers:** the pieces sold most in the last 30 days (by number of pieces, cancelled orders left out).
 - **Top customers:** the customers with the most orders (by WhatsApp number, or email or name if there's no number).
@@ -80,7 +81,11 @@ The first page after signing in: the shop today, at a glance. All days and times
 
 ### Finding a product
 
-The **Products** tab lists every product, including hidden ones, in the order customers see them. Each line shows the main photo, name, category, its colours (with their swatches), price, product code, a **NEW** label if it has one, and the sizes. A crossed-out size is sold out in every colour.
+The **Products** tab lists every product, including hidden ones, in the order customers see them. Each line shows the main photo, name, category, its colours (with their swatches), price, product code, a **NEW** label if it has one, and the sizes. A crossed-out size is sold out in every colour. After `16_product_tools.sql` a line can also show:
+
+- **Scheduled · Sat 7 pm**: a launch time is set (see [Scheduling a launch](#scheduling-a-launch)). Customers can't see it yet.
+- **3 waiting for restock**: customers asked to be told when a sold-out size is back.
+- **Cost LKR 2,500 · Profit LKR 4,390 each · 63.7% margin** (only admins see this), or *No cost price yet*. During a sale, the profit uses the sale price. A loss shows in red.
 
 - **Search:** type part of a name, colour or product code.
 - **Category:** show only Dresses, Shirts, Tops or Co-ords.
@@ -116,9 +121,46 @@ New products go to the end of the shop.
 - **Renaming a colour** is fine: bags, wishlists and links that point to it keep working.
 - **Put a piece on sale:** under **1 · Basic info → Sale**, type the **Sale price** (lower than the price). Optionally choose a **First day** and **Last day** (Sri Lanka dates, both days included); leave them empty to start now and run until you remove it. The line under the boxes says what customers will see, for example "On sale now: LKR 5,890 instead of LKR 6,890 (−15%)". To end a sale, clear the sale price and save. The product list shows **Sale −15%**, **Sale from 10 Jan 2027** or **Sale ended**. (Appears after 07 is run, see [Sales and promo codes](#sales-and-promo-codes).)
 - **Hide or show a product:** use the **On the shop** switch in the list. It saves straight away.
-- **Change the shop order:** use the **▲ ▼** arrows in the list. Each click saves straight away. (The arrows are hidden while you're searching or filtering; clear the search box and the category to see them.)
+- **Change the shop order:** hold the **⋮⋮ handle** beside a product and drag it up or down (with a mouse, or a finger on a phone or tablet). Let go and the new order saves straight away; press **Esc** while dragging to put it back. With the keyboard, use the **▲ ▼** arrows instead; each click saves straight away. (The handle and arrows are hidden while you're searching or filtering; clear the search box and the category to see them.) This order is **Featured** on the shop: the order customers see first, before they pick another **Sort** (Newest, Price low to high, Price high to low). **Categories** has the same handle and arrows.
 - **Duplicate:** makes a hidden copy, called "… (copy)", with the same details, sale price, colours and copies of all their photos. The copy starts with an empty product code and no stock counts. Handy for a similar style. (For the same style in another colour, use **Add another colour** instead.)
 - **Delete:** asks you to confirm, then removes the product and its uploaded photos for good. If you might sell it again, switch **On the shop** off instead.
+
+### Scheduling a launch
+
+*Needs `16_product_tools.sql` (see [Product tools: run 16_product_tools.sql](#product-tools-run-16_product_toolssql)).*
+
+1. Open the product. Under **1 · Basic info**, switch **On the shop** on.
+2. In **Publish at**, choose the day and time, in **Sri Lanka time**.
+3. Save. The line under the box says, for example, *"Scheduled: it appears on the shop on Saturday 26 December 2026 at 7 pm."*
+
+Until then the piece is hidden everywhere, as if it were switched off: the shop, search, the home page, the sitemap Google reads, and its own link (people get "This piece isn't available"). It can't be ordered. At that time it appears by itself; you don't need to be online. (Pages the website keeps for speed catch up within a few minutes.) To launch it straight away, click **No launch time** and save. If **On the shop** is off, the launch time does nothing, and the editor warns you.
+
+### Cost price and profit
+
+*Needs `16_product_tools.sql`.* Under **1 · Basic info**, type the **Cost price (LKR)**: what one piece costs you. The line beside it shows the profit on each piece and the margin (profit ÷ selling price), for example *"Profit LKR 4,390 on each piece · 63.7% margin"*. Leave it empty if you don't know it.
+
+**Only admins can see cost prices.** They're kept in their own private table, never in the product details the website reads, so visitors and customers can't see them, even with technical tricks.
+
+When an order is placed, the database **remembers each piece's cost price at that moment**, so changing a cost price later never changes the profit on old orders. Profit shows:
+
+- **On each order** (Orders → open one), under the total: *Cost of the pieces* and *Profit (only admins see this)*. Profit = the pieces' prices − the promo discount − their cost price when ordered. Delivery isn't counted (it pays the courier).
+- **In the order list:** under each order's total, and above the list for all the orders shown (or the ones you searched for or filtered).
+- **On the Overview:** today and this month, in **Sales today**.
+
+Orders placed before a piece had a cost price use today's cost price, marked **≈** (an estimate). If a piece has no cost price at all, that order shows "cost price missing" and is left out of the totals. Cancelled orders never count. **Duplicate** copies the cost price too.
+
+### Notify me when back in stock
+
+*Needs `16_product_tools.sql`.* When a size is sold out in the colour a customer is looking at, a small **"Size sold out? Notify me when it's back"** link appears under the sizes on the product page and in the quick view. It opens a little form: the size (only the sold-out ones), their email, and **Notify me**. They see *"Thank you! We'll email you when size 3XL is back."*
+
+It has the same protection as the newsletter: the address must look real, a hidden box catches robots, and there's a limit of 5 tries per internet connection in 10 minutes (300 in total). Each person is kept once per product, colour and size.
+
+**Only admins can see the list.** You'll find it:
+
+- on the product: **"2 people are waiting for 3XL (Black)"** at the top of **2 · Colours, photos & sizes**, with **Export CSV** for that product;
+- on the **Overview**, in **Waiting for restock**, with **Export CSV** for everything.
+
+The CSV has the date asked, product, product code, colour, size, email, and the product's link. It holds customers' email addresses, so keep it private. **Nothing sends emails yet** (that will be added later): when a size is back, switch it on (or type a stock count), then email or message the people on the list yourself.
 
 If you try to leave a page with unsaved changes (back to the list, another website, closing the tab, signing out), the dashboard asks first.
 
@@ -421,6 +463,16 @@ Until it's run, products keep their current addresses (`/product/statement-dress
 - updates the customer's order page (`get_order_receipt`) to also show the courier details and whether a slip was received (never the slip itself, and still never the phone number, email or street address).
 
 Until it's run, the dashboard prints invoices and changes several orders at once as usual, and says "run 15" where the courier, timeline and slips would be. Customers don't see an upload button.
+
+### Product tools: run 16_product_tools.sql
+
+*For Pawan, once, after 01, 05, 07, 09 and 13 (any time after 15 is fine).* Supabase → **SQL Editor** → **New query** → paste all of `supabase/16_product_tools.sql` → **Run**. The check at the bottom should show **one row, every column `true`**: `publish_at_ready`, `shop_hides_scheduled`, `old_links_hide_scheduled`, `orders_refuse_scheduled`, `products_have_no_cost`, `row_security_on`, `visitors_cant_read_costs_or_requests`, `only_admins_read_them`, `costs_and_requests_cant_be_made_up`, `orders_keep_their_costs`, `each_request_once`, `visitors_can_ask`, `runs_safely`, `rejects_bad_emails`. It's safe to run again: it never deletes products, cost prices, order costs or requests. It:
+
+- adds **Publish at** (`publish_at`) to products, and changes the rule for reading products: visitors see a product only when it's on the shop **and** its launch time has come (admins always see all). Old addresses of a scheduled product stay hidden too, and the checkout refuses a piece that isn't launched yet;
+- makes `product_costs` (one cost price per product) and `order_costs` (each order's cost prices at the time it was placed, written by the database itself). **Admins only**: visitors and customers can't read them, and the products table never holds a cost;
+- makes `stock_alerts` (the Notify me requests, admins only) and `request_stock_alert()`, the only way in from the website, with the newsletter's checks and limits (`stock_alert_attempts`, kept 1 day as scrambled codes).
+
+Until it's run, everything works as before: the editor says "run 16" where **Publish at** and **Cost price** would be, and the shop doesn't show **Notify me**. Dragging to change the order and the shop's **Sort** work without it.
 
 ### WhatsApp messages: run 14_whatsapp_templates.sql
 
@@ -822,6 +874,7 @@ How it works:
 14. Then `supabase/13_clean_product_urls.sql` (clean product addresses, and old ones that keep working). Its check at the bottom should be all `true`.
 15. Then `supabase/14_whatsapp_templates.sql` (the WhatsApp message wording, editable in Settings). Its check at the bottom should be all `true`.
 16. Then `supabase/15_order_tools.sql` (courier tracking, the order timeline and payment slips). Its check at the bottom should be all `true`.
+17. Then `supabase/16_product_tools.sql` (launch times, cost prices and profit, "Notify me when back in stock"). Its check at the bottom should be all `true`.
 
 All these files are safe to run again. They don't delete anything, and the seed never overwrites rows that already exist.
 
@@ -879,13 +932,17 @@ where schemaname = 'public'
 order by tablename;
 ```
 
-Every row must say `rowsecurity = true`: `admins`, `cart_items`, `order_admin_notes`, `order_events` (after 15), `order_attempt_secret`, `order_attempts`, `newsletter_attempts`, `newsletter_secret`, `newsletter_subscribers`, `order_payments`, `orders`, `products`, `profiles`, `site_settings` and `wishlists`. **Advisors → Security Advisor** should show no "RLS disabled" errors.
+Every row must say `rowsecurity = true`: `admins`, `cart_items`, `order_admin_notes`, `order_events` (after 15), `order_costs`, `product_costs`, `stock_alerts` and `stock_alert_attempts` (after 16), `order_attempt_secret`, `order_attempts`, `newsletter_attempts`, `newsletter_secret`, `newsletter_subscribers`, `order_payments`, `orders`, `products`, `profiles`, `site_settings` and `wishlists`. **Advisors → Security Advisor** should show no "RLS disabled" errors.
 
 ### What the rules are
 
 | Table | Visitors | Logged-in customer | Admin |
 |---|---|---|---|
-| `products` | read published | read published | read, add, edit, delete everything |
+| `products` | read published (after 16: and launched: a future **Publish at** hides it) | the same | read, add, edit, delete everything |
+| `product_costs` (cost prices, after 16) | none | none | read, add, edit, delete |
+| `order_costs` (each order's cost prices, after 16) | none | none, not even on their own orders | read. Written only by the database when an order is placed or its pieces change |
+| `stock_alerts` ("Notify me" requests, after 16) | none (ask only through `request_stock_alert()`; never read) | the same | read; mark as emailed; delete |
+| `stock_alert_attempts` (request limits, after 16) | none | none | none (only `request_stock_alert()` uses it) |
 | `site_settings` | read (including the `customer_accounts` switch and the checkout settings) | read | read, edit |
 | `profiles` | none | read and edit own name, phone and address; delete own account (`delete_my_account()`, which deletes the profile and wishlist too) | read all |
 | `wishlists` | none | read, add and remove own | none (their own only, like customers) |
@@ -933,7 +990,7 @@ In `index.html`, `product.html`, `wishlist.html`, `account.html`, `privacy.html`
 | `privacy.html` | Privacy policy, with the **[To confirm: …]** gaps to fill in |
 | `js/account.js` | The wishlist (browser or account), Sign in and the name menu in the header, and everything on `account.html` |
 | `js/supabase-config.js` | Supabase project address and **publishable** key, used by the shop and the dashboard |
-| `supabase/01_schema.sql`, `supabase/02_seed.sql`, `supabase/03_customer_accounts.sql`, `supabase/04_cart_checkout_orders.sql`, `supabase/05_colour_variants.sql`, `supabase/06_homepage.sql`, `supabase/07_discounts.sql`, `supabase/08_new_arrival_tile.sql`, `supabase/09_newsletter.sql`, `supabase/10_our_story_text.sql`, `supabase/11_colour_note.sql`, `supabase/12_product_details.sql`, `supabase/13_clean_product_urls.sql`, `supabase/14_whatsapp_templates.sql`, `supabase/15_order_tools.sql` | The database tables, security rules and starting data, then the customer accounts switch and "delete my account", the cart, checkout and orders, the colours, the categories and home page, sale prices and promo codes, the New arrival tile photo, the newsletter list, the Our story sentence, the colour note, the product Occasion and ✓ lines, the clean product addresses with their old ones, the dashboard's WhatsApp message wording, and the order tools: courier tracking, the order timeline and private payment slips (see "Supabase setup") |
+| `supabase/01_schema.sql`, `supabase/02_seed.sql`, `supabase/03_customer_accounts.sql`, `supabase/04_cart_checkout_orders.sql`, `supabase/05_colour_variants.sql`, `supabase/06_homepage.sql`, `supabase/07_discounts.sql`, `supabase/08_new_arrival_tile.sql`, `supabase/09_newsletter.sql`, `supabase/10_our_story_text.sql`, `supabase/11_colour_note.sql`, `supabase/12_product_details.sql`, `supabase/13_clean_product_urls.sql`, `supabase/14_whatsapp_templates.sql`, `supabase/15_order_tools.sql`, `supabase/16_product_tools.sql` | The database tables, security rules and starting data, then the customer accounts switch and "delete my account", the cart, checkout and orders, the colours, the categories and home page, sale prices and promo codes, the New arrival tile photo, the newsletter list, the Our story sentence, the colour note, the product Occasion and ✓ lines, the clean product addresses with their old ones, the dashboard's WhatsApp message wording, the order tools: courier tracking, the order timeline and private payment slips, and the product tools: launch times, private cost prices and profit, and "Notify me when back in stock" (see "Supabase setup") |
 | `index.html` | Home page: hero slider, Just landed, shop by category, our story, the WhatsApp and email section |
 | `shop.html` | Every piece, with category filters and search. Also the category pages `/shop/dresses` and `/shop/new` (through `worker.js`); `shop.html?sale=1` and `shop.html?q=…` for Sale and search |
 | `worker.js` | Cloudflare code for the category pages (`/shop/dresses`) and product pages (`/product/<address>`): their title, description and details for Google; sending old links (`?category=`, `product.html?id=`, old addresses) on to them; and making `/sitemap.xml` from the categories and products. Not published as a file (see `.assetsignore`) |
