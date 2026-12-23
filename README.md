@@ -71,7 +71,7 @@ The first page after signing in: the shop today, at a glance. All days and times
   - **To pack:** paid, or **cash on delivery** (they pay the courier, so you can pack it straight away), and not shipped yet.
   - **Shipped**, and **Done** (delivered).
 - **Recent orders:** the last 5, with a coloured label (Awaiting payment = soft amber, Pay on delivery = soft amber, Paid = soft green, Shipped = stone, Delivered = dark, Cancelled = soft red) and a **WhatsApp** button. It opens a chat with the customer with a message ready for that step, for example *"Hi Hiruni, your Curvana & Co order CUR-0015 is on its way!"*. You can still change the message before sending. Change the wording in **Settings → WhatsApp messages**.
-- **To do:** made by itself from the orders and stock: payments to check, orders to pack, and sizes to restock (sold out first). Each line opens the right order or product.
+- **To do:** made by itself from the orders and stock: payment slips customers uploaded (after 15), payments to check, orders to pack, and sizes to restock (sold out first). Each line opens the right order or product.
 - **Inventory alerts:** the 5 sizes with the fewest left, with a photo and a label: **Sold out** (soft red), **1 left** (soft amber), **2 left** (soft green). Click one to open the product.
 - **Best sellers:** the pieces sold most in the last 30 days (by number of pieces, cancelled orders left out).
 - **Top customers:** the customers with the most orders (by WhatsApp number, or email or name if there's no number).
@@ -141,7 +141,7 @@ The **Site settings** tab has:
 - **Colour note:** the small note under every product's details, starting with "Please note: colours may look slightly different from the photos because of lighting and screen settings." The same on every product; empty it to hide it. (Appears after 11 is run; until then every product shows that sentence.)
 - **Product page ticks:** up to three short lines with a thin ✓, under the colour note on every product page. They start as "Islandwide delivery across Sri Lanka" and "Easy ordering and quick replies on WhatsApp". Empty a box to leave that line out; all empty hides them. (Appears after 12 is run; until then every product shows those two lines.)
 - **Koko instalments:** off at first. When it's on, every product card shows "or 3 × LKR … with Koko" under the price (the price divided by 3). Only switch it on once Koko is set up for the shop. (Appears after 06 is run.)
-- **WhatsApp messages:** the ready-made messages behind the **WhatsApp** buttons on the Overview's recent orders, and the **Send "…" message** button on each order. There's one for each step: **Awaiting payment**, **Pay on delivery (cash on delivery)**, **Paid**, **Shipped**, **Delivered** and **Cancelled**. In the text, `{name}` becomes the customer's first name, `{order}` the order number (CUR-0015) and `{total}` the total (LKR 7,290). Empty a box to go back to the standard wording. At most 600 characters each. These words are stored with the other site settings, which the website can read, so never put private details in them. (Appears after `14_whatsapp_templates.sql` is run: see [WhatsApp messages: run 14_whatsapp_templates.sql](#whatsapp-messages-run-14_whatsapp_templatessql). Until then the standard wording is used.)
+- **WhatsApp messages:** the ready-made messages behind the **WhatsApp** buttons on the Overview's recent orders, and the **Send "…" message** button on each order. There's one for each step: **Awaiting payment**, **Pay on delivery (cash on delivery)**, **Paid**, **Shipped**, **Delivered** and **Cancelled**. In the text, `{name}` becomes the customer's first name, `{order}` the order number (CUR-0015), `{total}` the total (LKR 7,290) and `{tracking}` the courier lines (see [Orders](#orders); the Shipped message gets them even without `{tracking}`). Empty a box to go back to the standard wording. At most 600 characters each. These words are stored with the other site settings, which the website can read, so never put private details in them. (Appears after `14_whatsapp_templates.sql` is run: see [WhatsApp messages: run 14_whatsapp_templates.sql](#whatsapp-messages-run-14_whatsapp_templatessql). Until then the standard wording is used.)
 - **Size guide:** the table on the size guide page. For each size (L to 4XL):
   - **UK size:** just the number, for example *14*; the website adds "UK". It starts as L = 12, XL = 14, 2XL = 16, 3XL = 18, 4XL = 20 (these show on the website until you save something else). The UK size also shows on the size buttons of every product page and quick view: "XL (UK 14)" where all five buttons fit on one line, or "XL" with a small "UK 14" under it where they don't (phones, and the narrow column next to the photos). Empty it and save to show just "XL" (and "—" in the table).
   - **Bust, waist and hip:** body measurements **in inches**, a number or a range, for example *42–44* (typing *42-44* or *42 to 44* is fine; it's saved as 42–44). Empty boxes show "—".
@@ -260,6 +260,30 @@ The **Orders** page lists every order placed on the website, newest first. Order
 - **Private note:** only admins ever see it.
 - Click **Save**.
 - **Export CSV** downloads the orders in the list (as searched and filtered) for Excel or Google Sheets, with your private notes and the `promo_code` and `discount` columns.
+
+**Invoices and packing slips.** On an order, choose **Paper** (A4 or A5) and click **Print invoice**. The page shows the logo, order number and date, the customer's name, mobile and delivery address, every piece with its colour, size, quantity and prices, the discount, delivery and total, the payment method (and whether it's paid), a **Packed** tick box for each piece, and "Thank you for shopping with Curvana & Co!" with your WhatsApp number and email. Nothing from the dashboard is printed. To print several at once, tick them in the list (see below) and click **Print invoices**: each order gets its own page. The paper size you choose is remembered on that computer. In the print window, choose your printer, or **Save as PDF** to send it on WhatsApp.
+
+**Several orders at once.** Each order in the list has a tick box, and **Select all shown** ticks every order in the list as it's searched and filtered. With orders ticked, you can:
+- **Change progress to…** → choose (for example Shipped) → **Apply**. A box lists the order numbers and what customers will see, and asks you to confirm. Stock counts change just as they would one by one. If any one of them can't change (for example not enough stock), none of them change, and the message says why.
+- **Print invoices** (one page each).
+- **Clear selection.**
+
+Changing the search or filters un-ticks orders that are no longer shown, so you only ever change what you can see.
+
+*The tools below need `supabase/15_order_tools.sql` to be run once (see [Order tools: run 15_order_tools.sql](#order-tools-run-15_order_toolssql)). Until then, the order page says so where they would be.*
+
+**Courier tracking.** On an order, under **Courier**: the courier's name (Domex, Prompt Xpress, Koombiyo… or type another), the **tracking number**, and an optional **tracking link** (the courier's page for the parcel, starting with `https://`; if you paste one without `https://`, it's added for you). Click **Save**. Once filled in:
+- the customer's order page shows **Your parcel** with the courier, the tracking number and a **Track your parcel** button (and My orders shows them too);
+- the **"Shipped"** WhatsApp message gets the courier lines at the end: *"Courier: Domex · Tracking number: DX123456 · Track it here: https://…"*. In **Settings → WhatsApp messages** you can place them yourself with `{tracking}`; if you leave it out, they're added at the end of the Shipped message anyway.
+
+**Timeline.** Each order has a **Timeline**, newest first: when it was placed, every change of progress (for example "Requested → Confirmed"), every payment change ("Payment confirmed: marked paid"), the courier details, payment slips the customer uploaded, and your notes. Each line has the date, time and who did it (your email, "the customer", or "automatically"). The database writes the progress, payment and courier lines itself when you save, including changes made with **Several orders at once**, so they can't be skipped. Under it, **Add a note** keeps a dated note (for example "Called her, she'll pay tomorrow"). Only admins can read the timeline, and nobody (not even admins) can change or delete a line. The **Private note** box is still there for one note you keep editing; the timeline is for a history.
+
+**Payment slips.** A customer paying by bank transfer (or "agree on WhatsApp") sees **Upload payment slip** on their order page while the order is unpaid. They can choose a photo or PDF of the slip (JPG, PNG or PDF, at most 5 MB, at most 5 per order). The page then says "Payment slip received". Then:
+- the order shows **Slip to check** in the Orders list, and **Progress → Payment slip to check** lists them all;
+- the **Overview → To do** list shows "Slip uploaded for CUR-0012: check it and mark paid";
+- on the order, **Payment slip** shows the slip (click it, or **Open full size**, to see it in a new tab; the link works for an hour, so reload the page if it has expired). When the money is in your account, click **Mark as paid**. That saves the order as Paid (with anything else you changed on it), and it's added to the timeline.
+
+Slips are kept **private**: in a storage folder only admins can open. Customers can only add a slip to their own order (they need the private link to their order page, the same as seeing the order at all), can't see or replace other slips, and can't even list them. After an order is paid, cancelled or 90 days old, no more slips can be added to it.
 
 **A normal order:** it arrives as **Requested** and the customer sends you the WhatsApp message. Check the pieces, agree the delivery charge and total if they say "to be confirmed", then set **Confirmed**. Mark **Paid** when the money is in (bank transfer: when they've sent the slip; cash on delivery: when the courier pays you). Set **Shipped** when it goes out, and **Delivered** when it arrives.
 
@@ -386,6 +410,17 @@ Every product has its own clean address: **curvanaco.lk/product/verona-golden-br
 - gives **every product a clean address from its name, once** (for example `burnt-terracotta-co-ordset-copy` → `verona-golden-brown-co-ord-set`, `statement-dress` → `arden-dress-cud001`), and remembers the old ones. Running the file again never changes addresses after that.
 
 Until it's run, products keep their current addresses (`/product/statement-dress`), which work; only addresses changed in the dashboard before then don't send people on. Nothing to deploy for it: the website reads the database directly.
+
+### Order tools: run 15_order_tools.sql
+
+*For Pawan, once, after 01, 04 and 07 (any time after 14 is fine).* Supabase → **SQL Editor** → **New query** → paste all of `supabase/15_order_tools.sql` → **Run**. The check at the bottom should show **one row, every column `true`**: `courier_columns_added`, `admins_can_set_courier`, `visitors_cant_set_courier`, `timeline_table_ready`, `timeline_row_security_on`, `visitors_cant_see_timeline`, `only_admins_read_timeline`, `only_admins_add_notes`, `nobody_edits_timeline`, `changes_recorded`, `slips_bucket_private`, `slips_jpg_png_pdf_5mb`, `customers_upload_to_own_order_only`, `customers_cant_list_or_read_slips`, `admins_can_view_slips`, `slip_check_turns_strangers_away`, `visitors_cant_list_slips`, `order_page_shows_tracking_not_phone`. It's safe to run again: it never deletes orders, notes, timeline lines or slips. It:
+
+- adds **courier name, tracking number and tracking link** to each order (only admins can change them; the link must start with `https://`);
+- makes the **order timeline** (`order_events`): the database itself writes a line whenever an order is placed or its progress, payment or courier details change, with who did it. Admins can read it and add notes; nobody can change or delete a line. Customers can't see it;
+- makes the **private storage folder** `payment-slips` (JPG, PNG or PDF, 5 MB each) with its rules: a customer can only add a slip to their own order, using the private code from their order link (the same rule as seeing the order page), while it's unpaid, not cash on delivery, not cancelled and under 90 days old, at most 5 per order. Only admins can list, open or delete slips. Nobody can replace one;
+- updates the customer's order page (`get_order_receipt`) to also show the courier details and whether a slip was received (never the slip itself, and still never the phone number, email or street address).
+
+Until it's run, the dashboard prints invoices and changes several orders at once as usual, and says "run 15" where the courier, timeline and slips would be. Customers don't see an upload button.
 
 ### WhatsApp messages: run 14_whatsapp_templates.sql
 
@@ -786,6 +821,7 @@ How it works:
 13. Then `supabase/12_product_details.sql` (each product's Occasion, and the product page's ✓ lines, editable in the dashboard). Its check at the bottom should be all `true`.
 14. Then `supabase/13_clean_product_urls.sql` (clean product addresses, and old ones that keep working). Its check at the bottom should be all `true`.
 15. Then `supabase/14_whatsapp_templates.sql` (the WhatsApp message wording, editable in Settings). Its check at the bottom should be all `true`.
+16. Then `supabase/15_order_tools.sql` (courier tracking, the order timeline and payment slips). Its check at the bottom should be all `true`.
 
 All these files are safe to run again. They don't delete anything, and the seed never overwrites rows that already exist.
 
@@ -843,7 +879,7 @@ where schemaname = 'public'
 order by tablename;
 ```
 
-Every row must say `rowsecurity = true`: `admins`, `cart_items`, `order_admin_notes`, `order_attempt_secret`, `order_attempts`, `newsletter_attempts`, `newsletter_secret`, `newsletter_subscribers`, `order_payments`, `orders`, `products`, `profiles`, `site_settings` and `wishlists`. **Advisors → Security Advisor** should show no "RLS disabled" errors.
+Every row must say `rowsecurity = true`: `admins`, `cart_items`, `order_admin_notes`, `order_events` (after 15), `order_attempt_secret`, `order_attempts`, `newsletter_attempts`, `newsletter_secret`, `newsletter_subscribers`, `order_payments`, `orders`, `products`, `profiles`, `site_settings` and `wishlists`. **Advisors → Security Advisor** should show no "RLS disabled" errors.
 
 ### What the rules are
 
@@ -858,12 +894,14 @@ Every row must say `rowsecurity = true`: `admins`, `cart_items`, `order_admin_no
 | `order_payments` | none | none | read (only the payment company's Edge Function will write here, later) |
 | `order_attempts`, `order_attempt_secret` (anti-spam) | none | none | none (only `place_order()` uses them) |
 | `order_admin_notes` (private notes) | none | none, not even on their own orders | read, add, edit, delete |
+| `order_events` (the order timeline, after 15) | none | none, not even on their own orders | read; add notes. Nobody changes or deletes a line; progress, payment and courier lines are written by the database |
 | `admins` | none | none | read |
 | `promo_codes` | none (check one code through `check_promo()`; never list them) | the same | read, add, edit, delete |
 | `promo_attempts` (wrong-code counter) | none | none | none (only `check_promo()` uses it) |
 | `newsletter_subscribers` | none (sign up only through `subscribe_newsletter()`) | the same | read; switch "unsubscribed" on or off. Nobody adds, changes addresses or deletes from the website |
 | `newsletter_attempts`, `newsletter_secret` (sign-up limits) | none | none | none (only `subscribe_newsletter()` uses them) |
 | Storage `product-photos` | view photos by link | view photos by link | list, upload, replace, delete (images only, 5 MB each) |
+| Storage `payment-slips` (PRIVATE, after 15) | add a slip to their own order only (needs the order's private link; unpaid, not cash on delivery, not cancelled, at most 5; JPG, PNG or PDF, 5 MB each). Never list, open, replace or delete | the same | list, open (with links that work for an hour), delete. Nobody replaces a slip |
 
 The admin dashboard relies on these rules. It never has more power than the signed-in person: a non-admin who signs in gets "You don't have access", and even if they bypassed the page with their own code, the database would refuse every change. The dashboard also checks that each save really changed a row, and only saves a product or the settings if nobody else changed them since they were opened.
 
@@ -884,7 +922,7 @@ In `index.html`, `product.html`, `wishlist.html`, `account.html`, `privacy.html`
 
 | File | What it is |
 |---|---|
-| `admin/index.html`, `admin/admin.js`, `admin/admin.css` | The admin dashboard at `/admin` (sign in, the Overview page with the new-order alert, products and stock counts, sale prices, photos, categories, promo codes, site photos & home page, site settings and checkout settings, orders, newsletter, visitors, backup) |
+| `admin/index.html`, `admin/admin.js`, `admin/admin.css` | The admin dashboard at `/admin` (sign in, the Overview page with the new-order alert, orders with invoices, courier tracking, timeline and payment slips, products and stock counts, sale prices, photos, categories, promo codes, site photos & home page, site settings and checkout settings, orders, newsletter, visitors, backup) |
 | `supabase/functions/analytics/index.ts` | The Supabase Edge Function behind the dashboard's **Visitors** tab: asks Cloudflare Web Analytics for the numbers, only for admins, kept 10 minutes. Its secrets: `CF_API_TOKEN`, `CF_ACCOUNT_ID`, `CF_SITE_TAG` (see "Visitors: setting it up") |
 | `bag.html` | The bag |
 | `checkout.html` | Checkout (no account needed) |
@@ -895,7 +933,7 @@ In `index.html`, `product.html`, `wishlist.html`, `account.html`, `privacy.html`
 | `privacy.html` | Privacy policy, with the **[To confirm: …]** gaps to fill in |
 | `js/account.js` | The wishlist (browser or account), Sign in and the name menu in the header, and everything on `account.html` |
 | `js/supabase-config.js` | Supabase project address and **publishable** key, used by the shop and the dashboard |
-| `supabase/01_schema.sql`, `supabase/02_seed.sql`, `supabase/03_customer_accounts.sql`, `supabase/04_cart_checkout_orders.sql`, `supabase/05_colour_variants.sql`, `supabase/06_homepage.sql`, `supabase/07_discounts.sql`, `supabase/08_new_arrival_tile.sql`, `supabase/09_newsletter.sql`, `supabase/10_our_story_text.sql`, `supabase/11_colour_note.sql`, `supabase/12_product_details.sql`, `supabase/13_clean_product_urls.sql`, `supabase/14_whatsapp_templates.sql` | The database tables, security rules and starting data, then the customer accounts switch and "delete my account", the cart, checkout and orders, the colours, the categories and home page, sale prices and promo codes, the New arrival tile photo, the newsletter list, the Our story sentence, the colour note, the product Occasion and ✓ lines, the clean product addresses with their old ones, and the dashboard's WhatsApp message wording (see "Supabase setup") |
+| `supabase/01_schema.sql`, `supabase/02_seed.sql`, `supabase/03_customer_accounts.sql`, `supabase/04_cart_checkout_orders.sql`, `supabase/05_colour_variants.sql`, `supabase/06_homepage.sql`, `supabase/07_discounts.sql`, `supabase/08_new_arrival_tile.sql`, `supabase/09_newsletter.sql`, `supabase/10_our_story_text.sql`, `supabase/11_colour_note.sql`, `supabase/12_product_details.sql`, `supabase/13_clean_product_urls.sql`, `supabase/14_whatsapp_templates.sql`, `supabase/15_order_tools.sql` | The database tables, security rules and starting data, then the customer accounts switch and "delete my account", the cart, checkout and orders, the colours, the categories and home page, sale prices and promo codes, the New arrival tile photo, the newsletter list, the Our story sentence, the colour note, the product Occasion and ✓ lines, the clean product addresses with their old ones, the dashboard's WhatsApp message wording, and the order tools: courier tracking, the order timeline and private payment slips (see "Supabase setup") |
 | `index.html` | Home page: hero slider, Just landed, shop by category, our story, the WhatsApp and email section |
 | `shop.html` | Every piece, with category filters and search. Also the category pages `/shop/dresses` and `/shop/new` (through `worker.js`); `shop.html?sale=1` and `shop.html?q=…` for Sale and search |
 | `worker.js` | Cloudflare code for the category pages (`/shop/dresses`) and product pages (`/product/<address>`): their title, description and details for Google; sending old links (`?category=`, `product.html?id=`, old addresses) on to them; and making `/sitemap.xml` from the categories and products. Not published as a file (see `.assetsignore`) |

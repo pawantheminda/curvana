@@ -1081,7 +1081,7 @@
       "Please confirm my order. Thank you!";
   }
 
-  function nextSteps(o) {
+  function nextSteps(o, slipsOn) {
     var bank = settings().bank_details;
     var steps = [];
     steps.push("<li><strong>Send your order on WhatsApp</strong> with the button above, so it reaches us straight away.</li>");
@@ -1089,7 +1089,7 @@
       (o.total === null ? ", and the total" : "") + ".</li>");
     if (o.payment_method === "bank") {
       steps.push("<li><strong>Pay by bank transfer</strong> once we've confirmed" + (o.total === null ? "" : ": " + money(o.total)) +
-        ". Use <strong>" + esc(o.order_number) + "</strong> as the reference, then send us a photo of the payment slip on WhatsApp." +
+        ". Use <strong>" + esc(o.order_number) + "</strong> as the reference, then " + (slipsOn ? "upload the payment slip on this page, or send us a photo of it on WhatsApp." : "send us a photo of the payment slip on WhatsApp.") +
         (has(bank) ? '<div class="bank-box"><p class="bank-box__title">Our bank details</p><p class="bank-box__text">' + esc(bank) + "</p></div>"
           : " We'll send you our bank details on WhatsApp.") + "</li>");
       steps.push("<li><strong>We send it.</strong> Your parcel goes out once the payment is in.</li>");
@@ -1099,6 +1099,61 @@
       steps.push("<li><strong>We agree on payment</strong> together on WhatsApp, then send your parcel.</li>");
     }
     return '<ol class="next-steps">' + steps.join("") + "</ol>";
+  }
+
+  /* the courier and tracking number, once we've sent it (supabase/15_order_tools.sql) */
+  function trackingHTML(o) {
+    if (!o || !(has(o.courier_name) || has(o.tracking_number) || has(o.tracking_url))) return "";
+    var url = /^https:\/\/[^\s<>"]+$/i.test(o.tracking_url || "") ? o.tracking_url : "";
+    var lines = [];
+    if (has(o.courier_name)) lines.push("Courier: <strong>" + esc(o.courier_name) + "</strong>");
+    if (has(o.tracking_number)) lines.push("Tracking number: <strong>" + esc(o.tracking_number) + "</strong>");
+    return '<div class="order-track">' +
+      '<p class="order-message__label">Your parcel</p>' +
+      (lines.length ? "<p>" + lines.join("<br>") + "</p>" : "") +
+      (url ? '<a class="btn btn--outline order-track__btn" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">Track your parcel</a>' : "") +
+    "</div>";
+  }
+
+  /* "Upload payment slip": only for this order (the private code in the link), only while it can
+     still be paid by transfer. The file goes to a PRIVATE place only Curvana & Co can open. */
+  var SLIP_TYPES = { "image/jpeg": "jpg", "image/png": "png", "application/pdf": "pdf" };
+  var SLIP_EXT = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", pdf: "application/pdf" };
+  var SLIP_MAX = 5 * 1024 * 1024;
+  function slipHTML(o) {
+    if (!o || o.can_upload_slip === undefined) return "";        // before 15 is run
+    var n = Number(o.slips) || 0;
+    if (!o.can_upload_slip) return "";
+    var d = o.slip_at ? new Date(o.slip_at) : null;
+    var when = d && !isNaN(d) ? d.toLocaleDateString("en-GB", { day: "numeric", month: "long" }) : "";
+    return '<section class="slip-box" aria-labelledby="slip-title">' +
+      '<h2 class="order-sub" id="slip-title" tabindex="-1">' + (n ? "Payment slip received" : "Paid by bank transfer?") + "</h2>" +
+      (n ? "<p>Thank you! We received your slip" + (when ? " on " + esc(when) : "") + ". We’ll check it and mark your order paid.</p>"
+         : "<p>Upload a photo or PDF of your payment slip and we’ll check it and mark your order paid. JPG, PNG or PDF, up to 5 MB. Only Curvana &amp; Co can see it.</p>") +
+      (n < 5
+        ? '<input type="file" accept="image/jpeg,image/png,application/pdf,.jpg,.jpeg,.png,.pdf" hidden data-slip-input>' +
+          '<button class="btn ' + (n ? "btn--outline" : "btn--solid") + '" type="button" data-slip-btn>' + (n ? "Upload another slip" : "Upload payment slip") + "</button>"
+        : "") +
+      '<p class="slip-box__msg" role="status" data-slip-msg></p>' +
+    "</section>";
+  }
+  function newId() {
+    if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+    var b = new Uint8Array(16);
+    crypto.getRandomValues(b);
+    b[6] = (b[6] & 0x0f) | 0x40; b[8] = (b[8] & 0x3f) | 0x80;
+    var h = Array.prototype.map.call(b, function (x) { return (x + 256).toString(16).slice(1); }).join("");
+    return h.slice(0, 8) + "-" + h.slice(8, 12) + "-" + h.slice(12, 16) + "-" + h.slice(16, 20) + "-" + h.slice(20);
+  }
+  function slipError(err) {
+    var m = errText(err).toLowerCase(), code = String((err && (err.statusCode || err.status || err.code)) || "");
+    if (isNetwork(err)) return "We couldn't connect. Check your internet connection and try again.";
+    if (code === "413" || /too large|maximum allowed size|exceeded/.test(m)) return "That file is too big. The limit is 5 MB: try a smaller photo or a screenshot.";
+    if (/mime|content type/.test(m)) return "Please choose a JPG, PNG or PDF file.";
+    if (code === "403" || /row-level security|unauthori[sz]ed|policy|permission/.test(m)) {
+      return "We couldn't add a slip to this order (it may already be paid, or have 5 slips). Please send it to us on WhatsApp instead.";
+    }
+    return "The slip didn't upload. Please try again, or send it to us on WhatsApp.";
   }
 
   function orderItemsHTML(o) {
@@ -1148,8 +1203,10 @@
               '<div><dt>Progress</dt><dd><span class="status-chip status-chip--' + esc(status) + '">' + esc(STATUS[status] || status) + "</span></dd></div>" +
               '<div><dt>Payment</dt><dd>' + esc(PAY_STATUS[live.payment_status] || live.payment_status || "") + "</dd></div>" +
               "</dl>" : "") +
+            (live && !cancelled ? trackingHTML(live) : "") +
             (live && has(live.customer_message) ? '<div class="notice-box order-message"><p class="order-message__label">A message from us</p><p>' + esc(live.customer_message) + "</p></div>" : "") +
-            (cancelled ? "" : '<h2 class="order-sub">What happens next</h2>' + nextSteps(o)) +
+            (live && !cancelled ? slipHTML(live) : "") +
+            (cancelled ? "" : '<h2 class="order-sub">What happens next</h2>' + nextSteps(o, !!(live && live.can_upload_slip))) +
             '<p class="order-keep">Keep this page to check your order’s progress: bookmark it, or find it later in your browser history.' +
               (accountUser() ? ' It’s also in <a class="text-link" href="account.html#orders">My orders</a>.' : "") + "</p>" +
           "</div>" +
@@ -1170,6 +1227,42 @@
         '<p class="page__lead">' + text + "</p></header>" +
         '<div class="page-actions"><a class="btn btn--solid" href="' + esc(waUrl("Hello Curvana & Co! I'd like to ask about my order.")) + '" target="_blank" rel="noopener">' + icon("wa") + "Ask us on WhatsApp</a>" +
         '<a class="btn btn--outline" href="shop.html">Back to the shop</a></div>';
+    }
+
+    // payment slip upload
+    root.addEventListener("click", function (e) {
+      if (!e.target.closest("[data-slip-btn]")) return;
+      var inp = $("[data-slip-input]", root);
+      if (inp) { inp.value = ""; inp.click(); }
+    });
+    root.addEventListener("change", function (e) {
+      if (!e.target.matches("[data-slip-input]")) return;
+      var file = e.target.files && e.target.files[0];
+      if (file) uploadSlip(file);
+    });
+    function uploadSlip(file) {
+      var msg = $("[data-slip-msg]", root), btn = $("[data-slip-btn]", root);
+      function say(text, bad) { if (msg) { msg.textContent = text; msg.classList.toggle("is-error", !!bad); } }
+      var type = SLIP_TYPES[file.type] ? file.type : (SLIP_EXT[String(file.name || "").split(".").pop().toLowerCase()] || "");
+      if (!SLIP_TYPES[type]) { say("Please choose a JPG, PNG or PDF file.", true); return; }
+      if (!file.size) { say("That file is empty. Please choose another one.", true); return; }
+      if (file.size > SLIP_MAX) { say("That file is too big. The limit is 5 MB: try a smaller photo or a screenshot.", true); return; }
+      if (!c || !c.storage) { say("The page didn't load properly. Please reload it.", true); return; }
+      var path = token.toLowerCase() + "/" + newId() + "." + SLIP_TYPES[type];
+      if (btn) btn.disabled = true;
+      say("Uploading your slip…");
+      // some phones give a photo no file type: send it labelled, or the private folder turns it away
+      var body = file.type === type ? file : new Blob([file], { type: type });
+      c.storage.from("payment-slips").upload(path, body, { contentType: type, upsert: false, cacheControl: "3600" }).then(function (r) {
+        if (r.error) { if (btn) btn.disabled = false; say(slipError(r.error), true); return; }
+        say("Uploaded. Thank you!");
+        return limit(c.rpc("get_order_receipt", { p_token: token })).then(function (x) {
+          if (!x || x.error || !x.data) return;
+          render(cached || x.data, x.data);
+          var t = $("#slip-title", root);
+          if (t) t.focus();
+        });
+      }, function (err) { if (btn) btn.disabled = false; say(slipError(err), true); });
     }
 
     if (cached) render(cached, null);
@@ -1233,6 +1326,10 @@
             (o.payment_status ? " · " + esc(PAY_STATUS[o.payment_status] || o.payment_status) : "") + "</p>" +
           '<p class="my-order__items">' + esc(names) + "</p>" +
           (has(o.customer_message) ? '<p class="my-order__msg"><strong>From us:</strong> ' + esc(o.customer_message) + "</p>" : "") +
+          (o.status !== "cancelled" && (has(o.courier_name) || has(o.tracking_number))
+            ? '<p class="my-order__msg"><strong>Courier:</strong> ' + esc([o.courier_name, o.tracking_number ? "tracking number " + o.tracking_number : ""].filter(has).join(", ")) +
+                (/^https:\/\/[^\s<>"]+$/i.test(o.tracking_url || "") ? ' · <a class="text-link" href="' + esc(o.tracking_url) + '" target="_blank" rel="noopener noreferrer">Track your parcel</a>' : "") + "</p>"
+            : "") +
         "</li>";
       }).join("") + "</ul>";
     }

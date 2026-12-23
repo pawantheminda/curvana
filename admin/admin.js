@@ -2212,7 +2212,7 @@
               }).join("")
             : '<div class="notice"><p>To change these, first run <strong>supabase/12_product_details.sql</strong> in Supabase → SQL Editor (see README → Product page details), then reload this page. Until then every product shows: “' +
               TICK_LINES_DEFAULT.map(esc).join("” and “") + "”.</p></div>")) +
-        section("s7", "WhatsApp messages", "The ready-made messages behind the WhatsApp buttons on the Overview and on each order, one for each stage. {name} becomes the customer’s first name, {order} the order number and {total} the total. Everyone can read these settings, so never put private details in them.",
+        section("s7", "WhatsApp messages", "The ready-made messages behind the WhatsApp buttons on the Overview and on each order, one for each stage. {name} becomes the customer’s first name, {order} the order number, {total} the total and {tracking} the courier and tracking number (when they’re filled in on the order; the Shipped message gets them even without {tracking}). Everyone can read these settings, so never put private details in them.",
           (templatesDb()
             ? WA_TEMPLATES.map(function (t) {
                 var saved = s.whatsapp_templates && has(s.whatsapp_templates[t[0]]) ? String(s.whatsapp_templates[t[0]]) : t[2];
@@ -3760,7 +3760,9 @@
   var PAY_METHOD = { whatsapp: "Agree on WhatsApp", cod: "Cash on delivery", bank: "Bank transfer", card: "Card" };
   var ORDERS_REFRESH_MS = 60000;
 
-  var orders = { list: [], loaded: false, loading: false, error: null, known: null };   // known: the order ids seen so far, to spot new ones
+  var orders = { list: [], loaded: false, loading: false, error: null, known: null, slips: null };   // known: the order ids seen so far, to spot new ones
+  // slips: { order id: [payment slips] } once 15 is run (null before, or if they didn't load)
+  var selectedOrders = new Set();   // ticked in the Orders list (for "Change progress" and "Print invoices")
   var orderFilter = { q: "", status: "", pay: "" };
   var orderEd = null;          // the open order, if any
   var ordersPanel = $("[data-panel=orders]");
@@ -3838,7 +3840,7 @@
     ["awaiting_payment", "Awaiting payment", "Hi {name}, thank you for your Curvana & Co order {order} ({total}). We're waiting for your payment: message us if you need our bank details."],
     ["cash_on_delivery", "Pay on delivery (cash on delivery)", "Hi {name}, thank you for your Curvana & Co order {order}. We're getting it ready; please keep {total} ready to pay in cash when it arrives."],
     ["paid", "Paid", "Hi {name}, we've received your payment for Curvana & Co order {order}. Thank you! We're packing it now."],
-    ["shipped", "Shipped", "Hi {name}, your Curvana & Co order {order} has been shipped!"],
+    ["shipped", "Shipped", "Hi {name}, your Curvana & Co order {order} has been shipped!{tracking}"],
     ["delivered", "Delivered", "Hi {name}, your Curvana & Co order {order} has been delivered. We hope you love it!"],
     ["cancelled", "Cancelled", "Hi {name}, your Curvana & Co order {order} has been cancelled. Message us if you have any questions."]
   ];
@@ -3853,12 +3855,26 @@
     var st = orderState(o);
     return st.key === "awaiting" ? (st.cod ? "cash_on_delivery" : "awaiting_payment") : st.key;
   }
+  /* the courier lines for the "Shipped" message (15): "Courier: Domex", "Tracking number: …", "Track it here: https://…" */
+  function trackingText(o) {
+    var lines = [];
+    if (has(o.courier_name)) lines.push("Courier: " + o.courier_name);
+    if (has(o.tracking_number)) lines.push("Tracking number: " + o.tracking_number);
+    if (has(o.tracking_url)) lines.push("Track it here: " + o.tracking_url);
+    return lines.join("\n");
+  }
   function waStageText(o) {
     var first = String(o.customer_name || "").trim().split(/\s+/)[0] || "there";
-    return waTemplate(stageTemplateKey(o))
+    var key = stageTemplateKey(o), text = waTemplate(key), tr = trackingText(o);
+    var tagged = /\{tracking\}/.test(text);
+    text = text
       .replace(/\{name\}/g, first)
       .replace(/\{order\}/g, o.order_number || "")
-      .replace(/\{total\}/g, o.total == null ? "the total we agree" : "LKR " + Number(o.total).toLocaleString("en-LK"));
+      .replace(/\{total\}/g, o.total == null ? "the total we agree" : "LKR " + Number(o.total).toLocaleString("en-LK"))
+      .replace(/\{tracking\}/g, tr ? "\n\n" + tr : "");
+    // a saved "Shipped" message without {tracking} still gets the courier details
+    if (!tagged && tr && key === "shipped") text += "\n\n" + tr;
+    return text;
   }
   function waStageLink(o) { return "https://wa.me/" + waNumberOf(o.customer_phone) + "?text=" + encodeURIComponent(waStageText(o)); }
 
@@ -3877,6 +3893,24 @@
   function replaceOrder(row) {
     for (var i = 0; i < orders.list.length; i++) if (orders.list[i].id === row.id) { orders.list[i] = row; return; }
     orders.list.unshift(row);
+  }
+
+  /* true once supabase/15_order_tools.sql has been run (courier, timeline and payment slips) */
+  function orderToolsDb() {
+    var o = orders.list[0];
+    return !!o && Object.prototype.hasOwnProperty.call(o, "tracking_number");
+  }
+  function slipsOf(o) { return (orders.slips && orders.slips[o.id]) || []; }
+  /* a slip is waiting to be checked: the customer uploaded one and the order isn't paid yet */
+  function slipWaiting(o) { return slipsOf(o).length > 0 && o.payment_status === "unpaid" && o.status !== "cancelled"; }
+  async function loadSlips() {
+    if (!sb || !orderToolsDb()) { orders.slips = null; return; }
+    var r;
+    try { r = await withSignal(sb.rpc("admin_payment_slips", {})); } catch (e) { r = { error: e }; }
+    if (r.error) { orders.slips = null; return; }
+    var map = {};
+    (r.data || []).forEach(function (sl) { (map[sl.order_id] = map[sl.order_id] || []).push(sl); });
+    orders.slips = map;
   }
 
   function fetchOrders() {
@@ -3898,6 +3932,8 @@
     orders.error = null;
     orders.list = r.data || [];
     orders.loaded = true;
+    await loadSlips();
+    if (!currentUser) return;
     // orders that weren't there last time (and weren't added from this dashboard): "New order …"
     var arrived = orders.known ? orders.list.filter(function (o) { return !orders.known.has(o.id) && o.source !== "admin"; }) : [];
     orders.known = new Set(orders.list.map(function (o) { return o.id; }));
@@ -3944,7 +3980,7 @@
     var q = orderFilter.q.trim().toLowerCase(), qd = q.replace(/\D/g, "");
     return orders.list.filter(function (o) {
       var f = orderFilter.status;
-      if (f === "new" ? !isNewOrder(o) : f === "awaiting" || f === "topack" ? orderStage(o) !== f : f && o.status !== f) return false;
+      if (f === "new" ? !isNewOrder(o) : f === "slip" ? !slipWaiting(o) : f === "awaiting" || f === "topack" ? orderStage(o) !== f : f && o.status !== f) return false;
       if (orderFilter.pay && o.payment_status !== orderFilter.pay) return false;
       if (!q) return true;
       var hay = [o.order_number, o.customer_name, o.customer_email, o.city, o.district, o.customer_phone, o.promo_code, itemsText(o)].join(" ").toLowerCase();
@@ -3977,6 +4013,7 @@
           '<option value="new"' + (orderFilter.status === "new" ? " selected" : "") + ">New (not opened yet)</option>" +
           '<option value="awaiting"' + (orderFilter.status === "awaiting" ? " selected" : "") + ">Awaiting payment</option>" +
           '<option value="topack"' + (orderFilter.status === "topack" ? " selected" : "") + ">To pack (paid, or cash on delivery)</option>" +
+          (orders.slips || orderFilter.status === "slip" ? '<option value="slip"' + (orderFilter.status === "slip" ? " selected" : "") + ">Payment slip to check</option>" : "") +
           ORDER_STATUS_KEYS.map(function (k) { return '<option value="' + k + '"' + (orderFilter.status === k ? " selected" : "") + ">" + ORDER_STATUS[k].label + "</option>"; }).join("") +
         "</select></div>" +
         '<div class="field"><label for="o-pay">Payment</label><select id="o-pay" data-opay>' +
@@ -3985,6 +4022,23 @@
         "</select></div>" +
       "</div>" +
       '<p class="list-count" data-ocount aria-live="polite"></p>' +
+      '<div class="obulk" data-obulk role="group" aria-label="Selected orders">' +
+        '<label class="obulk__all"><input type="checkbox" data-osel-all><span>Select all shown</span></label>' +
+        '<p class="obulk__count" data-obulk-count aria-live="polite"></p>' +
+        '<div class="obulk__actions" data-obulk-actions hidden>' +
+          '<div class="obulk__group">' +
+            '<label class="visually-hidden" for="ob-status">Change progress to</label>' +
+            '<select id="ob-status" data-obulk-status><option value="">Change progress to…</option>' +
+              ORDER_STATUS_KEYS.map(function (k) { return '<option value="' + k + '">' + ORDER_STATUS[k].label + "</option>"; }).join("") +
+            "</select>" +
+            '<button class="btn btn--solid btn--sm" type="button" data-oact="bulk-status">Apply</button>' +
+          "</div>" +
+          '<div class="obulk__group">' + paperPick("ob-paper") +
+            '<button class="btn btn--outline btn--sm" type="button" data-oact="bulk-print">' + icon("i-print") + "Print invoices</button>" +
+          "</div>" +
+          '<button class="text-btn" type="button" data-oact="bulk-clear">Clear selection</button>' +
+        "</div>" +
+      "</div>" +
       '<ul class="olist" data-orows></ul>';
     renderOrderRows();
     if (focusSel) { var el = $(focusSel, p); if (el) el.focus(); }
@@ -3995,7 +4049,8 @@
     var num = esc(o.order_number);
     return '<li class="orow' + (fresh ? " is-new" : "") + (o.status === "cancelled" ? " is-cancelled" : "") + '" data-oid="' + esc(o.id) + '">' +
       '<div class="orow__main">' +
-        '<p class="orow__head"><button class="orow__num" type="button" data-oact="open">' + num + "</button>" +
+        '<p class="orow__head"><input class="orow__check" type="checkbox" data-osel value="' + esc(o.id) + '"' + (selectedOrders.has(o.id) ? " checked" : "") + ' aria-label="Select order ' + num + '">' +
+          '<button class="orow__num" type="button" data-oact="open">' + num + "</button>" +
           (fresh ? ' <span class="badge badge--new">New</span>' : "") + "</p>" +
         '<p class="orow__meta">' + esc(when(o.created_at, true)) + " · " + esc(o.customer_name) +
           (has(o.city) ? " · " + esc(o.city) + (has(o.district) && o.district !== o.city ? ", " + esc(o.district) : "") : "") + "</p>" +
@@ -4005,7 +4060,8 @@
         '<p class="orow__total">' + (o.total == null ? "Total to be confirmed" : esc(money(o.total))) + "</p>" +
         (has(o.promo_code) ? '<p class="orow__pay">Code ' + esc(o.promo_code) + (o.discount ? " (−" + esc(money(o.discount)) + ")" : "") + "</p>" : "") +
         '<p class="orow__pay">' + esc(PAY_METHOD[o.payment_method] || "") + "</p>" +
-        '<p class="orow__chips">' + stateBadge(o) + statusChip(o.status) + payChip(o.payment_status) + "</p>" +
+        '<p class="orow__chips">' + stateBadge(o) + statusChip(o.status) + payChip(o.payment_status) +
+          (slipWaiting(o) ? '<span class="ochip ochip--slip">Slip to check</span>' : "") + "</p>" +
       "</div>" +
       '<div class="orow__actions">' +
         '<button class="mini-btn" type="button" data-oact="open" aria-label="Open order ' + num + '">Open</button>' +
@@ -4024,6 +4080,149 @@
     ul.innerHTML = list.length
       ? list.map(orderRowHtml).join("")
       : '<li class="empty-list">' + (!orders.loaded ? "" : all ? "No orders match your search." : "No orders yet. Orders placed on the website appear here.") + "</li>";
+    updateBulk();
+  }
+
+  /* ---------- several orders at once: change the progress, print the invoices ---------- */
+  function updateBulk() {
+    var box = $("[data-obulk]", ordersPanel);
+    if (!box) return;
+    var shown = visibleOrders(), ids = {};
+    shown.forEach(function (o) { ids[o.id] = true; });
+    // only orders you can see stay ticked (a new search or filter un-ticks the others)
+    Array.from(selectedOrders).forEach(function (id) { if (!ids[id]) selectedOrders.delete(id); });
+    var n = selectedOrders.size, all = $("[data-osel-all]", box);
+    box.hidden = !shown.length;
+    all.checked = n > 0 && n === shown.length;
+    all.indeterminate = n > 0 && n < shown.length;
+    $("[data-obulk-count]", box).textContent = n ? plural(n, "order") + " selected." : "Tick orders to change their progress or print their invoices together.";
+    var acts = $("[data-obulk-actions]", box);
+    if (!n && acts.contains(document.activeElement)) all.focus();
+    acts.hidden = !n;
+  }
+  function selectedList() {
+    return orders.list.filter(function (o) { return selectedOrders.has(o.id); });
+  }
+  var BULK_NOTE = {
+    requested: "Each customer sees “Received” again. Pieces taken off the stock counts go back.",
+    confirmed: "Each customer sees “Confirmed”. Their pieces come off the stock counts (sizes you count).",
+    shipped: "Each customer sees “On its way”. Pieces come off the stock counts if they hadn’t yet.",
+    delivered: "Each customer sees “Delivered”.",
+    cancelled: "Each customer sees “Cancelled” on their order page. Pieces taken off the stock counts go back."
+  };
+  async function bulkStatus(btn) {
+    var sel = $("[data-obulk-status]", ordersPanel), to = sel.value;
+    if (!to) { toast("Choose the progress to change them to first.", "error"); sel.focus(); return; }
+    var picked = selectedList(), change = picked.filter(function (o) { return o.status !== to; });
+    var label = ORDER_STATUS[to].label;
+    if (!change.length) { toast("The selected orders are already " + label.toLowerCase() + ".", "error"); return; }
+    var same = picked.length - change.length;
+    var ok = await confirmBox({
+      title: "Change " + plural(change.length, "order") + " to " + label + "?",
+      html: "<p><strong>" + change.map(function (o) { return esc(o.order_number); }).join(", ") + "</strong></p>" +
+        "<p>" + esc(BULK_NOTE[to]) + (orderToolsDb() ? " The change is added to each order’s timeline." : "") + "</p>" +
+        (same ? "<p>" + esc(plural(same, "other order")) + " already " + (same === 1 ? "is" : "are") + " " + esc(label.toLowerCase()) + " and stay" + (same === 1 ? "s" : "") + " as " + (same === 1 ? "it is" : "they are") + ".</p>" : ""),
+      plain: change.map(function (o) { return o.order_number; }).join(", "),
+      ok: "Change " + plural(change.length, "order"), cancel: "Keep them as they are", danger: to === "cancelled"
+    });
+    if (!ok || orderEd) return;
+    var done = busyButton(btn, "Changing…"), r;
+    try {
+      r = await withSignal(sb.from("orders").update({ status: to }).in("id", change.map(function (o) { return o.id; })).select("*"));
+    } catch (e) { r = { error: e }; }
+    done();
+    if (r.error) {
+      toast(String(r.error.code || "") === "CUSTK" ? "Nothing was changed: " + errText(r.error) : friendly(r.error, "nothing was changed"), "error");
+      return;
+    }
+    (r.data || []).forEach(replaceOrder);
+    updateNewCount();
+    selectedOrders.clear();
+    sel.value = "";
+    renderOrderRows();
+    $("[data-osel-all]", ordersPanel).focus();
+    toast("Changed " + plural((r.data || []).length, "order") + " to " + label.toLowerCase() + ".");
+    if (activeTab === "overview") renderOverview();
+  }
+
+  /* ---------- invoices and packing slips (one per page; A4 or A5) ---------- */
+  var PAPER_KEY = "curvana-admin-paper";
+  function paper() { try { return localStorage.getItem(PAPER_KEY) === "a5" ? "a5" : "a4"; } catch (e) { return "a4"; } }
+  function setPaper(v) { try { localStorage.setItem(PAPER_KEY, v === "a5" ? "a5" : "a4"); } catch (e) { /* this visit only */ } }
+  function paperPick(id) {
+    var p = paper();
+    return '<label class="paper-pick" for="' + id + '"><span>Paper</span><select id="' + id + '" data-paper>' +
+      '<option value="a4"' + (p === "a4" ? " selected" : "") + ">A4</option>" +
+      '<option value="a5"' + (p === "a5" ? " selected" : "") + ">A5</option></select></label>";
+  }
+  document.addEventListener("change", function (e) {
+    if (!e.target.matches || !e.target.matches("[data-paper]")) return;
+    setPaper(e.target.value);
+    $$("[data-paper]").forEach(function (s) { s.value = paper(); });
+  });
+  function invoiceHTML(o) {
+    var s = data.settings || {};
+    var addr = [o.customer_address, o.city, has(o.district) ? o.district + " district" : "", o.postal_code].filter(has);
+    var pay = PAY_METHOD[o.payment_method] || o.payment_method || "";
+    var payState = o.status === "cancelled" ? "Cancelled"
+      : o.payment_status === "paid" ? "Paid" + (o.paid_at ? " on " + when(o.paid_at) : "")
+      : o.payment_status === "refunded" ? "Refunded"
+      : o.payment_method === "cod" ? "To pay the courier in cash: " + money(o.total)
+      : "Not paid yet";
+    var contact = [has(s.whatsapp) ? "WhatsApp " + s.whatsapp : "", has(s.email) ? s.email : "", "curvanaco.lk"].filter(has).join(" · ");
+    return '<article class="invoice">' +
+      '<header class="invoice__head">' +
+        '<img class="invoice__logo" src="/images/curvana-logo.svg" alt="Curvana &amp; Co" width="1200" height="135">' +
+        '<div class="invoice__id"><p class="invoice__kind">Invoice &amp; packing slip</p>' +
+          '<p class="invoice__num">Order ' + esc(o.order_number) + "</p>" +
+          "<p>" + esc(when(o.created_at)) + "</p></div>" +
+      "</header>" +
+      '<div class="invoice__parties">' +
+        '<div><h2 class="invoice__h">Deliver to</h2><p><strong>' + esc(o.customer_name) + "</strong><br>" + esc(o.customer_phone || "") + "<br>" + addr.map(esc).join("<br>") + "</p>" +
+          (has(o.customer_note) ? '<p class="invoice__note">Note: ' + esc(o.customer_note) + "</p>" : "") + "</div>" +
+        '<div><h2 class="invoice__h">Payment</h2><p>' + esc(pay) + "<br>" + esc(payState) + "</p>" +
+          (has(o.delivery_label) ? '<h2 class="invoice__h">Delivery</h2><p>' + esc(o.delivery_label) + (has(o.courier_name) ? "<br>" + esc(o.courier_name) + (has(o.tracking_number) ? ", " + esc(o.tracking_number) : "") : "") + "</p>" : "") + "</div>" +
+      "</div>" +
+      '<table class="invoice__items"><thead><tr><th scope="col">Piece</th><th scope="col">Colour</th><th scope="col">Size</th><th scope="col" class="num">Qty</th><th scope="col" class="num">Price</th><th scope="col" class="num">Total</th><th scope="col" class="invoice__tick">Packed</th></tr></thead><tbody>' +
+        (o.items || []).map(function (it) {
+          var q = Number(it.qty) || 1;
+          return "<tr><td>" + esc(it.name) + (has(it.code) ? '<span class="invoice__code">' + esc(it.code) + "</span>" : "") + "</td>" +
+            "<td>" + esc(it.colour || "—") + "</td><td>" + esc(it.size) + '</td><td class="num">' + q + "</td>" +
+            '<td class="num">' + (it.price == null ? "On request" : esc(money(it.price))) + "</td>" +
+            '<td class="num">' + (it.price == null ? "—" : esc(money(it.price * q))) + "</td>" +
+            '<td class="invoice__tick"><span class="invoice__box"></span></td></tr>';
+        }).join("") +
+      "</tbody></table>" +
+      '<dl class="invoice__totals">' +
+        "<div><dt>Subtotal</dt><dd>" + esc(money(o.subtotal)) + "</dd></div>" +
+        (o.discount ? "<div><dt>Discount" + (has(o.promo_code) ? " (" + esc(o.promo_code) + ")" : "") + "</dt><dd>−" + esc(money(o.discount)) + "</dd></div>" : "") +
+        "<div><dt>Delivery</dt><dd>" + (o.delivery_fee === 0 ? "Free" : esc(money(o.delivery_fee))) + "</dd></div>" +
+        '<div class="invoice__total"><dt>Total</dt><dd>' + esc(money(o.total)) + "</dd></div>" +
+      "</dl>" +
+      '<p class="invoice__thanks">Thank you for shopping with Curvana &amp; Co!</p>' +
+      '<p class="invoice__contact">' + esc(contact) + "</p>" +
+    "</article>";
+  }
+  function printOrders(list) {
+    if (!list.length) return;
+    $$(".print-area, style[data-print-page]").forEach(function (el) { el.remove(); });
+    var a5 = paper() === "a5";
+    var style = document.createElement("style");
+    style.setAttribute("data-print-page", "");
+    style.textContent = "@page { size: " + (a5 ? "A5" : "A4") + " portrait; margin: " + (a5 ? "8mm" : "14mm") + "; }";
+    var area = document.createElement("div");
+    area.className = "print-area" + (a5 ? " print-area--a5" : "");
+    area.innerHTML = list.map(invoiceHTML).join("");
+    document.head.appendChild(style);
+    document.body.appendChild(area);
+    function clean() { window.removeEventListener("afterprint", clean); area.remove(); style.remove(); }
+    var imgs = $$("img", area);
+    Promise.all(imgs.map(function (img) {
+      return img.complete ? null : new Promise(function (ok) { img.onload = img.onerror = ok; setTimeout(ok, 3000); });
+    })).then(function () {
+      window.addEventListener("afterprint", clean);
+      window.print();
+    });
   }
 
   /* list events */
@@ -4033,6 +4232,16 @@
   ordersPanel.addEventListener("change", function (e) {
     if (e.target.matches("[data-ostatus]")) { orderFilter.status = e.target.value; renderOrderRows(); }
     if (e.target.matches("[data-opay]")) { orderFilter.pay = e.target.value; renderOrderRows(); }
+    if (e.target.matches("[data-osel]")) {
+      if (e.target.checked) selectedOrders.add(e.target.value); else selectedOrders.delete(e.target.value);
+      updateBulk();
+    }
+    if (e.target.matches("[data-osel-all]")) {
+      var on = e.target.checked;
+      visibleOrders().forEach(function (o) { if (on) selectedOrders.add(o.id); else selectedOrders.delete(o.id); });
+      $$("[data-osel]", ordersPanel).forEach(function (c) { c.checked = on; });
+      updateBulk();
+    }
   });
   ordersPanel.addEventListener("click", function (e) {
     var b = e.target.closest("button[data-oact]");
@@ -4040,14 +4249,20 @@
     var act = b.getAttribute("data-oact");
     if (act === "refresh") { loadOrders(false).then(function () { var r = $("[data-oact=refresh]", ordersPanel); if (r) r.focus(); }); return; }
     if (act === "csv") { exportOrdersCsv(b); return; }
+    if (act === "bulk-status") { bulkStatus(b); return; }
+    if (act === "bulk-print") { printOrders(selectedList()); return; }
+    if (act === "bulk-clear") { selectedOrders.clear(); renderOrderRows(); $("[data-osel-all]", ordersPanel).focus(); return; }
     var row = b.closest("[data-oid]"), o = row && findOrder(row.getAttribute("data-oid"));
     if (o && act === "open") openOrder(o);
   });
 
   /* ---------- one order ---------- */
   function openOrder(o) {
-    var ed = orderEd = { id: o.id, original: clone(o), note: "", noteLoaded: false, saving: false, closed: false, snapshot: "" };
+    var ed = orderEd = { id: o.id, original: clone(o), note: "", noteLoaded: false, saving: false, closed: false, snapshot: "",
+      events: undefined, eventsError: null, slips: undefined, slipsError: null };
     renderOrder();
+    loadTimeline(ed);
+    loadOrderSlips(ed);
     window.scrollTo(0, 0);
     $("[data-otitle]", ordersPanel).focus({ preventScroll: true });
     // the private note
@@ -4073,7 +4288,7 @@
   }
 
   function renderOrder() {
-    var ed = orderEd, o = ed.original;
+    var ed = orderEd, o = ed.original, tools = Object.prototype.hasOwnProperty.call(o, "tracking_number");
     var addr = [o.customer_address, o.city, has(o.district) ? o.district + " district" : "", o.postal_code].filter(has);
     var phone = String(o.customer_phone || "");
     ordersPanel.innerHTML =
@@ -4084,6 +4299,8 @@
             (waNumberOf(phone) ? '<a class="btn btn--solid btn--sm" href="' + esc(waToCustomer(o)) + '" target="_blank" rel="noopener">' + icon("i-wa") + "Message on WhatsApp</a>" : "") +
             (waNumberOf(phone) ? '<a class="btn btn--outline btn--sm" href="' + esc(waStageLink(o)) + '" target="_blank" rel="noopener">' + icon("i-wa") + "Send “" + esc(orderState(o).label) + "” message</a>" : "") +
             (o.public_token ? '<a class="mini-btn" href="/order.html?t=' + encodeURIComponent(o.public_token) + '" target="_blank" rel="noopener noreferrer">Customer’s page</a>' : "") +
+            '<span class="print-pick">' + paperPick("od-paper") +
+              '<button class="mini-btn" type="button" data-od="print">' + icon("i-print") + "Print invoice</button></span>" +
           "</div>" +
           '<h1 class="editor-title" tabindex="-1" data-otitle>Order ' + esc(o.order_number) + "</h1>" +
           '<p class="order-sub">Placed ' + esc(when(o.created_at, true)) + (o.source === "admin" ? " (added by an admin)" : " on the website") +
@@ -4121,6 +4338,18 @@
                 '<div><dt>Deliver to</dt><dd class="odetails__addr">' + addr.map(esc).join("<br>") + "</dd></div>" +
                 (has(o.customer_note) ? '<div><dt>Their note</dt><dd class="odetails__note">' + esc(o.customer_note) + "</dd></div>" : "") +
               "</dl>") +
+            (tools && (o.payment_method === "bank" || o.payment_method === "whatsapp" || slipsOf(o).length)
+              ? section("o4", "Payment slip", "", '<div data-oslips></div>') : "") +
+            section("o5", "Timeline", "Every change of progress and payment, the courier details and your notes, with who did it. Only admins see this.",
+              '<div data-otimeline></div>' +
+              (tools
+                ? '<div class="onote">' +
+                    '<div class="field"><label for="od-newnote">Add a note</label>' +
+                      '<textarea id="od-newnote" rows="2" maxlength="2000" data-newnote aria-describedby="od-newnote-hint"></textarea>' +
+                      '<p class="field__hint" id="od-newnote-hint">Only admins see notes. Each one is kept with the date, time and your email, and can’t be changed or deleted.</p></div>' +
+                    '<button class="btn btn--outline btn--sm" type="button" data-od="addnote">Add note</button>' +
+                  "</div>"
+                : "")) +
           "</div>" +
           '<form class="eform order-grid__manage" data-oform novalidate autocomplete="off">' +
             section("o3", "Progress &amp; payment", "",
@@ -4137,7 +4366,18 @@
                 '<p class="field__hint" id="od-msg-hint">Optional. Shown on the customer’s order page (and in My orders), e.g. “Sent with Domex, tracking 123456”.</p></div>' +
               '<div class="field"><label for="od-note">Private note</label>' +
                 '<textarea id="od-note" name="admin_note" rows="3" maxlength="2000" disabled placeholder="Loading…" aria-describedby="od-note-hint"></textarea>' +
-                '<p class="field__hint" id="od-note-hint">Only admins see this. Customers never do.</p></div>') +
+                '<p class="field__hint" id="od-note-hint">Only admins see this. Customers never do.' + (tools ? " For a dated note, use “Add a note” in the timeline." : "") + "</p></div>") +
+            (tools
+              ? section("o6", "Courier", "Once filled in, the customer’s order page shows these, and they’re added to the “Shipped” WhatsApp message.",
+                  '<div class="field"><label for="od-courier">Courier</label>' +
+                    '<input id="od-courier" name="courier_name" type="text" maxlength="60" list="od-couriers" value="' + esc(o.courier_name || "") + '" placeholder="e.g. Domex">' +
+                    '<datalist id="od-couriers"><option value="Domex"><option value="Prompt Xpress"><option value="Koombiyo"><option value="Pronto"><option value="Grasshoppers"><option value="Sri Lanka Post"></datalist></div>' +
+                  '<div class="field"><label for="od-track">Tracking number</label>' +
+                    '<input id="od-track" name="tracking_number" type="text" maxlength="80" value="' + esc(o.tracking_number || "") + '" autocomplete="off"></div>' +
+                  '<div class="field"><label for="od-track-url">Tracking link</label>' +
+                    '<input id="od-track-url" name="tracking_url" type="url" maxlength="500" inputmode="url" value="' + esc(o.tracking_url || "") + '" placeholder="https://…" aria-describedby="od-track-url-hint">' +
+                    '<p class="field__hint" id="od-track-url-hint">Optional. The courier’s page for this parcel, starting with https://</p></div>')
+              : (o.status === "shipped" ? '<p class="field__hint">To add a courier and tracking number here, run <strong>supabase/15_order_tools.sql</strong> (see README → Orders).</p>' : "")) +
             '<div class="savebar">' +
               '<p class="savebar__state" data-ostate></p>' +
               '<div class="savebar__actions"><button class="btn btn--solid" type="submit" data-od="save">Save</button></div>' +
@@ -4149,6 +4389,129 @@
     if (ed.noteLoaded) { ed.form.admin_note.disabled = false; ed.form.admin_note.value = ed.note; ed.form.admin_note.placeholder = ""; }
     ed.snapshot = JSON.stringify(collectOrder());
     refreshOrderState();
+    renderTimeline();
+    renderOrderSlips();
+  }
+
+  /* ---------- the timeline (15): progress, payment, courier, notes ---------- */
+  function missingTools(err) {
+    var m = errText(err), c = String((err && err.code) || "");
+    return c === "42P01" || c === "PGRST205" || c === "PGRST202" || /order_events|admin_payment_slips|schema cache/i.test(m);
+  }
+  function loadTimeline(ed) {
+    withSignal(sb.from("order_events").select("*").eq("order_id", ed.id).order("created_at", { ascending: false }).limit(300)).then(function (r) {
+      if (orderEd !== ed) return;
+      ed.events = r.error ? null : (r.data || []);
+      ed.eventsError = r.error || null;
+      renderTimeline();
+    }, function (e) {
+      if (orderEd !== ed) return;
+      ed.events = null; ed.eventsError = e; renderTimeline();
+    });
+  }
+  function eventLine(ev) {
+    var lab = function (k) { return (ORDER_STATUS[k] || {}).label || k; };
+    switch (ev.kind) {
+      case "placed": return { text: ev.new_value === "admin" ? "Order added in the dashboard" : "Order placed on the website", who: ev.by_email ? "by " + ev.by_email : "by the customer" };
+      case "status": return { text: "Progress: " + lab(ev.old_value) + " → " + lab(ev.new_value) };
+      case "payment": return { text: ev.new_value === "paid" ? "Payment confirmed: marked paid" : "Payment: " + (PAY_STATUS[ev.old_value] || ev.old_value) + " → " + (PAY_STATUS[ev.new_value] || ev.new_value), mark: ev.new_value === "paid" ? "green" : "" };
+      case "courier": return { text: has(ev.new_value) ? "Courier details: " + ev.new_value : "Courier details removed" };
+      case "note": return { text: ev.note || "", note: true };
+      case "slip": return { text: "Payment slip uploaded", who: "by the customer", mark: "amber" };
+    }
+    return { text: ev.kind };
+  }
+  function renderTimeline() {
+    var ed = orderEd, box = ed && $("[data-otimeline]", ordersPanel);
+    if (!box) return;
+    var o = ed.original;
+    if (!Object.prototype.hasOwnProperty.call(o, "tracking_number") || (ed.eventsError && missingTools(ed.eventsError))) {
+      box.innerHTML = '<div class="notice"><p>To keep a timeline of every change, run <strong>supabase/15_order_tools.sql</strong> in Supabase → SQL Editor (see README → Orders), then reload this page.</p></div>';
+      return;
+    }
+    if (ed.events === undefined) { box.innerHTML = '<p class="field__hint" role="status">Loading the timeline…</p>'; return; }
+    if (ed.events === null) { box.innerHTML = '<div class="notice"><p>' + esc(capital(friendly(ed.eventsError, "the timeline didn't load"))) + "</p></div>"; return; }
+    var list = ed.events.slice();
+    slipsOf(o).forEach(function (sl) { list.push({ kind: "slip", created_at: sl.uploaded_at }); });
+    if (!list.some(function (ev) { return ev.kind === "placed"; })) {
+      list.push({ kind: "placed", created_at: o.created_at, new_value: o.source, by_email: "" });
+    }
+    list.sort(function (a, b) { return new Date(b.created_at) - new Date(a.created_at); });
+    box.innerHTML = '<ol class="otimeline">' + list.map(function (ev) {
+      var l = eventLine(ev);
+      var who = l.who || (ev.by_email ? "by " + ev.by_email : "automatically");
+      return '<li class="otimeline__item' + (l.note ? " otimeline__item--note" : "") + (l.mark ? " otimeline__item--" + l.mark : "") + '">' +
+        '<p class="otimeline__text">' + (l.note ? '<span class="otimeline__label">Note</span>' : "") + esc(l.text) + "</p>" +
+        '<p class="otimeline__meta"><time datetime="' + esc(ev.created_at) + '">' + esc(when(ev.created_at, true)) + "</time> · " + esc(who) + "</p></li>";
+    }).join("") + "</ol>";
+  }
+  async function addNote(btn) {
+    var ed = orderEd, box = $("[data-newnote]", ordersPanel), text = box ? box.value.trim() : "";
+    if (!ed || !box) return;
+    if (!text) { toast("Type the note first.", "error"); box.focus(); return; }
+    var done = busyButton(btn, "Adding…"), r;
+    try { r = await withSignal(sb.from("order_events").insert({ order_id: ed.id, kind: "note", note: text }).select("*")); } catch (e) { r = { error: e }; }
+    done();
+    if (orderEd !== ed) return;
+    if (r.error || !r.data || !r.data.length) { toast(r.error && missingTools(r.error) ? "Run supabase/15_order_tools.sql first (see README → Orders)." : friendly(r.error, "the note wasn't added"), "error"); return; }
+    box.value = "";
+    ed.events = [r.data[0]].concat(ed.events || []);
+    renderTimeline();
+    btn.focus();
+    toast("Note added to the timeline.");
+  }
+
+  /* ---------- payment slips (15): private files, opened with links that work for an hour ---------- */
+  async function loadOrderSlips(ed) {
+    if (!Object.prototype.hasOwnProperty.call(ed.original, "tracking_number")) return;
+    var r;
+    try { r = await withSignal(sb.rpc("admin_payment_slips", { p_order: ed.id })); } catch (e) { r = { error: e }; }
+    if (orderEd !== ed) return;
+    if (r.error) { ed.slips = null; ed.slipsError = r.error; renderOrderSlips(); return; }
+    var list = r.data || [];
+    if (orders.slips) { orders.slips[ed.id] = list.slice(); }
+    if (list.length) {
+      var u;
+      try { u = await sb.storage.from("payment-slips").createSignedUrls(list.map(function (sl) { return sl.name; }), 3600); } catch (e) { u = { error: e }; }
+      if (orderEd !== ed) return;
+      var urls = {};
+      (u.data || []).forEach(function (x) { if (x && x.signedUrl) urls[x.path] = x.signedUrl; });
+      list.forEach(function (sl) { sl.url = urls[sl.name] || ""; });
+    }
+    ed.slips = list;
+    renderOrderSlips();
+    renderTimeline();
+  }
+  function renderOrderSlips() {
+    var ed = orderEd, box = ed && $("[data-oslips]", ordersPanel);
+    if (!box) return;
+    var o = ed.original;
+    if (!Object.prototype.hasOwnProperty.call(o, "tracking_number")) { box.innerHTML = ""; return; }
+    if (ed.slips === undefined) { box.innerHTML = '<p class="field__hint" role="status">Loading…</p>'; return; }
+    if (ed.slips === null) {
+      box.innerHTML = '<div class="notice"><p>' + (missingTools(ed.slipsError) ? "To receive payment slips, run <strong>supabase/15_order_tools.sql</strong> (see README → Orders)." : esc(capital(friendly(ed.slipsError, "the slips didn't load")))) + "</p></div>";
+      return;
+    }
+    var paid = o.payment_status === "paid";
+    box.innerHTML = (ed.slips.length
+      ? '<ul class="oslips">' + ed.slips.map(function (sl, i) {
+          var pdf = /pdf/i.test(sl.mime) || /\.pdf$/i.test(sl.name);
+          var label = "Payment slip " + (ed.slips.length > 1 ? (i + 1) + " " : "") + "uploaded " + when(sl.uploaded_at, true);
+          return '<li class="oslip">' +
+            (sl.url
+              ? '<a class="oslip__thumb" href="' + esc(sl.url) + '" target="_blank" rel="noopener noreferrer">' +
+                  (pdf ? '<span class="oslip__pdf" aria-hidden="true">PDF</span>' : '<img src="' + esc(sl.url) + '" alt="" loading="lazy">') +
+                  '<span class="visually-hidden">Open ' + esc(label) + " (" + (pdf ? "PDF" : "photo") + ", new tab)</span></a>"
+              : '<span class="oslip__thumb"><span class="oslip__pdf" aria-hidden="true">?</span></span>') +
+            '<div class="oslip__info"><p>' + esc(label) + "</p>" +
+              '<p class="field__hint">' + (pdf ? "PDF" : "Photo") + (sl.size ? " · " + esc(Math.max(1, Math.round(sl.size / 1024)) + " KB") : "") + "</p>" +
+              (sl.url ? '<p><a class="text-link" href="' + esc(sl.url) + '" target="_blank" rel="noopener noreferrer">Open full size</a></p>' : '<p class="field__hint">This file couldn’t be opened. Reload the page to try again.</p>') +
+            "</div></li>";
+        }).join("") + "</ul>"
+      : '<p class="field__hint">No slip yet. A customer paying by bank transfer can upload one (JPG, PNG or PDF) from their order page.</p>') +
+      (ed.slips.length && !paid && o.status !== "cancelled" && o.payment_status !== undefined
+        ? '<button class="btn btn--solid btn--sm" type="button" data-od="markpaid">Mark as paid</button>'
+        : paid ? '<p class="field__hint">Marked paid' + (o.paid_at ? " on " + esc(when(o.paid_at, true)) : "") + ".</p>" : "");
   }
 
   function collectOrder() {
@@ -4156,6 +4519,11 @@
     if (!f) return {};
     var out = { status: f.status.value, customer_message: f.customer_message.value.trim() };
     if (f.payment_status) out.payment_status = f.payment_status.value;
+    if (f.tracking_number) {
+      out.courier_name = f.courier_name.value.trim();
+      out.tracking_number = f.tracking_number.value.trim();
+      out.tracking_url = f.tracking_url.value.trim();
+    }
     if (ed.noteLoaded) out.note = f.admin_note.value.trim();
     return out;
   }
@@ -4177,7 +4545,15 @@
   ordersPanel.addEventListener("click", function (e) {
     var b = e.target.closest("[data-od]");
     if (!orderEd || !b) return;
-    if (b.getAttribute("data-od") === "back") closeOrder();
+    var act = b.getAttribute("data-od");
+    if (act === "back") closeOrder();
+    if (act === "print") printOrders([orderEd.original]);
+    if (act === "addnote") addNote(b);
+    if (act === "markpaid" && orderEd.form && orderEd.form.payment_status) {
+      orderEd.form.payment_status.value = "paid";
+      refreshOrderState();
+      saveOrder(b);
+    }
   });
   ordersPanel.addEventListener("submit", function (e) {
     if (!orderEd || e.target !== orderEd.form) return;
@@ -4194,7 +4570,7 @@
     renderOrderList('[data-oid="' + ed.id + '"] .orow__num');
   }
 
-  async function saveOrder() {
+  async function saveOrder(fromBtn) {
     var ed = orderEd;
     if (!ed || ed.saving) return;
     if (ed.seen) { await ed.seen; ed.seen = null; if (orderEd !== ed) return; }   // "opened" is saved first
@@ -4203,8 +4579,20 @@
     if (d.status !== o.status) changes.status = d.status;
     if (d.payment_status !== undefined && d.payment_status !== o.payment_status) changes.payment_status = d.payment_status;
     if (d.customer_message !== (o.customer_message || "")) changes.customer_message = d.customer_message;
+    if (d.tracking_number !== undefined) {
+      if (has(d.tracking_url) && !/^[a-z][a-z0-9+.-]*:/i.test(d.tracking_url) && /^[^\s/]+\.[^\s/]+/.test(d.tracking_url)) {
+        d.tracking_url = "https://" + d.tracking_url;          // "domex.lk/track?…" → "https://domex.lk/track?…"
+        ed.form.tracking_url.value = d.tracking_url;
+      }
+      if (has(d.tracking_url) && !/^https:\/\/[^\s<>"]+$/i.test(d.tracking_url)) {
+        toast("The tracking link must be a web address starting with https://", "error");
+        ed.form.tracking_url.focus();
+        return;
+      }
+      ["courier_name", "tracking_number", "tracking_url"].forEach(function (k) { if (d[k] !== (o[k] || "")) changes[k] = d[k]; });
+    }
     var noteChanged = ed.noteLoaded && d.note !== before.note;
-    if (!Object.keys(changes).length && !noteChanged) { toast("There are no changes to save."); return; }
+    if (!Object.keys(changes).length && !noteChanged) { refreshOrderState(); toast("There are no changes to save."); return; }
     if (changes.status === "cancelled") {
       var ok = await confirmBox({
         title: "Cancel order " + o.order_number + "?",
@@ -4250,7 +4638,11 @@
     renderOrder();
     if (keepFocus && document.getElementById(keepFocus)) document.getElementById(keepFocus).focus();
     else { var sv = $("[data-od=save]", ordersPanel); if (sv) sv.focus(); }
-    toast(changes.status ? "Saved. Order " + o.order_number + " is now " + ORDER_STATUS[changes.status].label.toLowerCase() + "." : "Saved.");
+    toast(changes.status ? "Saved. Order " + o.order_number + " is now " + ORDER_STATUS[changes.status].label.toLowerCase() + "."
+      : changes.payment_status === "paid" ? "Saved. Order " + o.order_number + " is marked paid."
+      : "Saved.");
+    if (Object.keys(changes).length) loadTimeline(ed);           // the database added the changes to the timeline
+    if (activeTab === "overview") renderOverview();
   }
 
   /* ---------- CSV (the orders in the list, as filtered) ---------- */
@@ -4661,7 +5053,12 @@
       list.slice(0, max).forEach(function (o) { items.push(one(o)); });
       if (list.length > max) items.push({ text: "+ " + (list.length - max) + " " + more, mark: mark, act: filter });
     }
-    var awaiting = orders.list.filter(function (o) { return orderStage(o) === "awaiting"; }).reverse();   // oldest first
+    var slipped = orders.list.filter(slipWaiting).reverse();
+    var awaiting = orders.list.filter(function (o) { return orderStage(o) === "awaiting" && !slipWaiting(o); }).reverse();   // oldest first
+    group(slipped, 3, function (o) {
+      var sl = slipsOf(o)[0];
+      return { text: "Slip uploaded for <strong>" + esc(o.order_number) + "</strong>: check it and mark paid", meta: esc(o.customer_name) + " · " + esc(lkr(o.total)) + " · " + esc(ago(sl.uploaded_at)), mark: "green", act: 'data-ov-act="order" data-id="' + esc(o.id) + '"', k: "todo-slip-" + o.id };
+    }, "more slips to check", "green", 'data-ov-act="stage" data-stage="slip"');
     var pack = orders.list.filter(function (o) { return orderStage(o) === "topack"; }).reverse();
     group(awaiting, 3, function (o) {
       return { text: "Check payment for <strong>" + esc(o.order_number) + "</strong>", meta: esc(o.customer_name) + " · " + esc(lkr(o.total)) + " · " + esc(ago(o.created_at)), mark: "amber", act: 'data-ov-act="order" data-id="' + esc(o.id) + '"', k: "todo-o-" + o.id };

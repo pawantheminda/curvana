@@ -272,6 +272,21 @@
 .order-status dd { margin-top: var(--space-1); }
 .order-message__label { font-size: var(--font-size-2xs); letter-spacing: var(--letter-spacing-wider); text-transform: uppercase; color: var(--text-accent); margin-bottom: var(--space-2); }
 
+/* the courier and tracking number (order page) */
+.order-track { margin-top: var(--space-5); padding: var(--space-4) var(--space-5); border: var(--border-width-hairline) solid var(--border-subtle); }
+.order-track p { font-size: var(--font-size-sm); }
+.order-track__btn { margin-top: var(--space-3); }
+
+/* "Upload payment slip" (order page) */
+.slip-box { margin-top: var(--space-5); padding: var(--space-5); background: var(--surface-alt); border-left: var(--border-width-strong) solid var(--color-ink); }
+.slip-box .order-sub { margin-top: 0; }
+.slip-box .order-sub:focus { outline: none; }
+.slip-box p { font-size: var(--font-size-sm); }
+.slip-box .btn { margin-top: var(--space-4); }
+.slip-box__msg { margin-top: var(--space-3); min-height: 1.4em; color: var(--text-secondary); }
+.slip-box__msg:empty { display: none; }
+.slip-box__msg.is-error { color: var(--text-error); }
+
 /* order progress (order page, My orders) */
 .status-chip {
   display: inline-block;
