@@ -38,6 +38,8 @@
   <!-- the sidebar's outline icons (1.5px lines, square ends) -->
   <symbol id="i-overview" viewBox="0 0 24 24"><path d="M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z" fill="none" stroke="currentColor" stroke-width="1.5"/></symbol>
   <symbol id="i-orders" viewBox="0 0 24 24"><path d="M5 8h14l-1 12H6L5 8zM9 8V6.5a3 3 0 0 1 6 0V8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square"/></symbol>
+  <symbol id="i-customers" viewBox="0 0 24 24"><circle cx="9" cy="8.5" r="3.25" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M3 19.5c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5M15.5 5.6a3.2 3.2 0 0 1 0 5.8M17.5 14.3c2 .7 3.5 2.6 3.5 5.2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square"/></symbol>
+  <symbol id="i-reports" viewBox="0 0 24 24"><path d="M4 4v16h16M8 16v-4M12 16V8M16 16v-6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square"/></symbol>
   <symbol id="i-products" viewBox="0 0 24 24"><path d="M12 5.5a1.75 1.75 0 1 0-1.75-1.75M12 5.5v1.8L3.5 13.5a1.2 1.2 0 0 0 .7 2.2h15.6a1.2 1.2 0 0 0 .7-2.2L12 7.3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square"/></symbol>
   <symbol id="i-categories" viewBox="0 0 24 24"><path d="M12 4l8 4-8 4-8-4 8-4zM4 12l8 4 8-4M4 16l8 4 8-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></symbol>
   <symbol id="i-discounts" viewBox="0 0 24 24"><path d="M18 6L6 18" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="7.5" cy="7.5" r="2.25" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="16.5" cy="16.5" r="2.25" fill="none" stroke="currentColor" stroke-width="1.5"/></symbol>
@@ -86,6 +88,8 @@
     <ul class="sidenav__list">
       <li><button class="sidenav__item" type="button" data-tab="overview" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#i-overview"/></svg><span>Overview</span></button></li>
       <li><button class="sidenav__item" type="button" data-tab="orders"><svg class="icon" aria-hidden="true"><use href="#i-orders"/></svg><span>Orders</span><span class="sidenav__count" data-new-orders hidden></span></button></li>
+      <li><button class="sidenav__item" type="button" data-tab="customers"><svg class="icon" aria-hidden="true"><use href="#i-customers"/></svg><span>Customers</span></button></li>
+      <li><button class="sidenav__item" type="button" data-tab="reports"><svg class="icon" aria-hidden="true"><use href="#i-reports"/></svg><span>Reports</span></button></li>
       <li><button class="sidenav__item" type="button" data-tab="products"><svg class="icon" aria-hidden="true"><use href="#i-products"/></svg><span>Products</span></button></li>
       <li><button class="sidenav__item" type="button" data-tab="categories"><svg class="icon" aria-hidden="true"><use href="#i-categories"/></svg><span>Categories</span></button></li>
       <li><button class="sidenav__item" type="button" data-tab="discounts"><svg class="icon" aria-hidden="true"><use href="#i-discounts"/></svg><span>Discounts</span></button></li>
@@ -206,6 +210,8 @@
       <!-- Overview: the first page after signing in (admin/admin.js → OVERVIEW) -->
       <div class="dash-panel" id="panel-overview" data-panel="overview"></div>
       <div class="dash-panel" id="panel-orders" data-panel="orders" hidden></div>
+      <div class="dash-panel" id="panel-customers" data-panel="customers" hidden></div>
+      <div class="dash-panel" id="panel-reports" data-panel="reports" hidden></div>
       <div class="dash-panel" id="panel-products" data-panel="products" hidden></div>
       <div class="dash-panel" id="panel-categories" data-panel="categories" hidden></div>
       <div class="dash-panel" id="panel-discounts" data-panel="discounts" hidden></div>

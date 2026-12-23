@@ -59,7 +59,7 @@ The first page after signing in: the shop today, at a glance. All days and times
 
 - **Greeting and date** ("Good morning", "Wednesday 23 December 2026").
 - **Quick buttons:** **Add product**, **View orders**, **View site**, and **Sound on / Sound off** for the new-order chime (see below).
-- **One search box** for everything: type an order number (CUR-0015), a customer's name, a phone number (typed any way: 0771234567, 077 123 4567, +94…) or a product name. Results come grouped into **Orders**, **Products** and **Customers**. Click one to open it (a customer opens Orders searched by their number). Esc clears the box.
+- **One search box** for everything: type an order number (CUR-0015), a customer's name, a phone number (typed any way: 0771234567, 077 123 4567, +94…) or a product name. Results come grouped into **Orders**, **Products** and **Customers**. Click one to open it (a customer opens their page in [Customers](#customers)). Esc clears the box.
 - **Four numbers:**
   - **New orders today**, and how many of them still await payment.
   - **Sales today** in LKR, with the change against yesterday (for example −15% vs yesterday) and the total for this month. Cancelled orders never count as sales. After `16_product_tools.sql`, also the **profit today and this month** (see [Cost price and profit](#cost-price-and-profit)). Orders with a piece that has no cost price are left out, and the line says how many.
@@ -75,9 +75,43 @@ The first page after signing in: the shop today, at a glance. All days and times
 - **Waiting for restock** (after 16): the sizes customers asked about with **Notify me**, most-wanted first, for example *"The Arden Dress · 3XL — 2 waiting"*. Click one to open the product; **Export CSV** downloads the whole list (see [Notify me when back in stock](#notify-me-when-back-in-stock)).
 - **Inventory alerts:** the 5 sizes with the fewest left, with a photo and a label: **Sold out** (soft red), **1 left** (soft amber), **2 left** (soft green). Click one to open the product.
 - **Best sellers:** the pieces sold most in the last 30 days (by number of pieces, cancelled orders left out).
-- **Top customers:** the customers with the most orders (by WhatsApp number, or email or name if there's no number).
+- **Top customers:** the customers with the most orders (by WhatsApp number, or email or name if there's no number). Click one to open their page in [Customers](#customers).
 
 **New orders while the dashboard is open.** Every minute the dashboard checks for new orders. When one arrives, a black bar appears at the top: **"New order CUR-0015 from Hiruni · LKR 7,290"**. Click **Open CUR-0015** to see it, or **✕** to close the bar. A soft two-note chime plays and the number on **Orders** goes up. **Sound off** (on the Overview) silences the chime. The choice is remembered on that computer or phone only. Browsers only allow sounds after you've clicked or pressed a key on the page once, so if you open the dashboard and don't touch it, the bar still shows but the chime may not play. Orders you add yourself in the dashboard don't trigger it.
+
+### Customers
+
+**Customers** (in the menu, under Orders) lists everyone who has ordered, and everyone with a customer account even before their first order. The list is made in the dashboard from the orders and the accounts, so there's nothing to set up and nothing to keep up to date. Only admins can see it: orders and accounts can only be read by admins (the same rules as before, nothing new is opened to anyone).
+
+- **One line per person.** Orders with the same mobile number (typed any way: 0771234567, 077 123 4567, +94…), the same email or the same account count as one customer. Each line shows the name, mobile, email, city, an **Account** label if they have one, the **number of orders**, the **total spent** and the **last order date**.
+- **Cancelled orders are never counted** in the orders or the total spent. The line says "+1 cancelled" so you know.
+- **Search** by name, phone (any way it's typed), email or city. **Sort by** last order (newest first), total spent, number of orders, or name A–Z.
+- **Open** shows the customer's page: the number of orders, total spent, average order and last order; their mobile (tap to call), email and address from their latest order; a **WhatsApp** button that opens a chat starting *"Hello Hiruni, this is Curvana & Co."*; and **all their orders**, newest first. Cancelled ones are shown faded and marked "Not counted". Click an order number to open it in Orders. **All customers** goes back to the list.
+- **Export CSV** downloads the list as it is shown (search and sort included): name, phone, email, city, orders, cancelled orders, total spent, average order, first and last order dates, and whether they have an account. It has customers' personal details: keep it private.
+- It uses the newest 1,000 orders (the same as the Orders page); the line above the list says so if you ever have more.
+
+### Reports
+
+**Reports** (in the menu, under Customers) shows how the shop did over a period. Choose the **Period**: **This month**, **Last month**, **Last 3 months** (this month and the two before it), or **Custom dates** (pick **From** and **To**, both days included, then **Show**). All dates are Sri Lanka dates. **Cancelled orders are never counted.**
+
+At the top:
+
+- **Sales:** what customers paid, the order totals (after sale prices and promo codes, including delivery). If some orders still have their total "to be confirmed", their pieces are counted for now and the line says how many.
+- **Orders**, and the **average order** (sales ÷ orders).
+- **Discounts given:** the promo code discounts, and how many orders used a code.
+- **Delivery charges** customers paid.
+- **Profit**, from the cost prices (after `16_product_tools.sql`, see [Cost price and profit](#cost-price-and-profit)), with the % of sales. Orders with a piece that has no cost price are left out, and the line says how many.
+- **Download the summary (CSV)** saves these numbers.
+
+Then the charts, each with **Show as table** (the exact numbers; **Show as chart** goes back) and **CSV** (downloads that part). Point at a bar to see its exact amount.
+
+- **Sales by day** (or **by week** for periods longer than about two months).
+- **Sales by day of the week:** which days customers order most.
+- **Sales by category:** pieces and sales for each category, and its share. These use the pieces' prices × how many (before promo codes, without delivery), so they add up to a little more than the sales at the top.
+- **Promo code usage:** each code, how many orders used it, the discount it gave (or "free delivery") and those orders' sales.
+- **Best sellers** and **Worst sellers:** the pieces sold most, and the pieces on the shop now that sold least (including any that sold none). Each list shows up to 10, and never more than half the shop, so a small shop's two lists don't show the same pieces.
+
+The CSV files are named with the part and the dates, for example `curvana-report-cat-2026-12-01-to-2026-12-23.csv`, and open in Excel or Google Sheets. They have no customer details.
 
 ### Finding a product
 
@@ -979,7 +1013,7 @@ In `index.html`, `product.html`, `wishlist.html`, `account.html`, `privacy.html`
 
 | File | What it is |
 |---|---|
-| `admin/index.html`, `admin/admin.js`, `admin/admin.css` | The admin dashboard at `/admin` (sign in, the Overview page with the new-order alert, orders with invoices, courier tracking, timeline and payment slips, products and stock counts, sale prices, photos, categories, promo codes, site photos & home page, site settings and checkout settings, orders, newsletter, visitors, backup) |
+| `admin/index.html`, `admin/admin.js`, `admin/admin.css` | The admin dashboard at `/admin` (sign in, the Overview page with the new-order alert, orders with invoices, courier tracking, timeline and payment slips, customers, reports, products and stock counts, sale prices, photos, categories, promo codes, site photos & home page, site settings and checkout settings, orders, newsletter, visitors, backup) |
 | `supabase/functions/analytics/index.ts` | The Supabase Edge Function behind the dashboard's **Visitors** tab: asks Cloudflare Web Analytics for the numbers, only for admins, kept 10 minutes. Its secrets: `CF_API_TOKEN`, `CF_ACCOUNT_ID`, `CF_SITE_TAG` (see "Visitors: setting it up") |
 | `bag.html` | The bag |
 | `checkout.html` | Checkout (no account needed) |

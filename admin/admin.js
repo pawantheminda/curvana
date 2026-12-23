@@ -568,6 +568,8 @@
     if (name === "newsletter") loadSubs(subs.loaded);
     if (name === "visitors") loadVisitors(false);
     if (name === "overview") { loadOrders(true); loadOverviewVisitors(false); }
+    if (name === "customers") { cust.open = null; if (cust.loaded) renderCustomers(); loadCustomers(); }
+    if (name === "reports" && !rep.loading) loadReport();
   }
   tabs.forEach(function (t) {
     t.addEventListener("click", function () { openTab(t.getAttribute("data-tab")); });
@@ -1170,9 +1172,9 @@
      cost. Each piece uses its cost when the order was placed (order_costs); a piece
      ordered before its cost price was typed uses today's cost price (an estimate).
      Delivery isn't counted: it pays the courier. → {profit, cost, estimate, missing} or null */
-  function orderProfit(o) {
+  function orderProfit(o, snaps) {
     if (!productToolsDb() || !data.costs || !o || !Array.isArray(o.items) || !o.items.length) return null;
-    var snap = orders.costs && orders.costs[o.id], lines = snap && Array.isArray(snap.items) ? snap.items : [];
+    var all = snaps || orders.costs, snap = all && all[o.id], lines = snap && Array.isArray(snap.items) ? snap.items : [];
     var sold = 0, cost = 0, estimate = !snap, missing = 0, unknownPrice = false;
     o.items.forEach(function (it) {
       var q = Number(it.qty) || 1;
@@ -1190,11 +1192,11 @@
     return { profit: sold - (Number(o.discount) || 0) - cost, cost: cost, estimate: estimate, missing: 0 };
   }
   /* profit on several orders (cancelled ones aren't counted): {total, counted, left, estimate} */
-  function profitOn(list) {
+  function profitOn(list, snaps) {
     var out = { total: 0, counted: 0, left: 0, estimate: false };
     list.forEach(function (o) {
       if (o.status === "cancelled") return;
-      var pr = orderProfit(o);
+      var pr = orderProfit(o, snaps);
       if (!pr || pr.profit == null) { out.left++; return; }
       out.total += pr.profit; out.counted++;
       if (pr.estimate) out.estimate = true;
@@ -5715,7 +5717,7 @@
     if (act === "orders") { goToOrders({}); return; }
     if (act === "products") { goToProducts(); return; }
     if (act === "stage") { goToOrders({ status: b.getAttribute("data-stage") }); return; }
-    if (act === "customer") { goToOrders({ q: b.getAttribute("data-q") }); return; }
+    if (act === "customer") { goToCustomer(b.getAttribute("data-q")); return; }
     if (act === "order") { var o = findOrder(b.getAttribute("data-id")); if (o) goToOrder(o); return; }
     if (act === "waits-csv") { downloadWaits(null); return; }
     if (act === "product") { var p = findProduct(b.getAttribute("data-id")); if (p) goToProduct(p); }
@@ -6218,6 +6220,609 @@
       var again = $('[data-nid="' + s.id + '"] [data-nunsub]', subsPanel);
       if (again) again.focus(); else $(".panel-title", subsPanel).focus();
       toast(off ? "Marked unsubscribed: " + s.email + ". They’re left out of the CSV." : "Subscribed again: " + s.email + ".");
+    });
+  }
+
+  /* ------------------------------------------------------------------
+     CUSTOMERS: one line per customer, made in this page from the orders
+     (and the customer accounts, if any). Orders with the same mobile
+     number, email address or account are the same person. Admins only:
+     orders and accounts (profiles) can only be read by admins (01), so
+     nothing new is opened to anyone. Cancelled orders aren't counted.
+     ------------------------------------------------------------------ */
+  var custPanel = $("[data-panel=customers]");
+  var cust = { profiles: null, admins: null, loaded: false, loading: false, error: null, q: "", sort: "last", open: null };
+  var CUST_SORTS = [["last", "Last order (newest first)"], ["spent", "Total spent (most first)"], ["orders", "Number of orders (most first)"], ["name", "Name (A–Z)"]];
+
+  async function loadCustomers() {
+    if (!sb || cust.loading) return;
+    cust.loading = true;
+    if (!cust.loaded) custPanel.innerHTML = '<p class="loading-block" role="status">Loading customers…</p>';
+    while (orders.loading) await new Promise(function (ok) { setTimeout(ok, 100); });   // (opened from the Overview while it loads)
+    if (!orders.loaded) await loadOrders(true);
+    var r;
+    try {
+      r = await Promise.all([
+        withSignal(sb.from("profiles").select("id, full_name, phone, address, created_at").limit(5000)),
+        withSignal(sb.from("admins").select("user_id"))
+      ]);
+    } catch (e) { r = [{ error: e }, { error: e }]; }
+    cust.loading = false;
+    if (!currentUser) return;
+    // without accounts the list is still made from the orders
+    cust.profiles = r[0].error ? null : (r[0].data || []);
+    cust.admins = r[1].error ? {} : (r[1].data || []).reduce(function (m, a) { m[a.user_id] = true; return m; }, {});
+    cust.error = orders.loaded ? null : (orders.error || { message: "the orders didn't load" });
+    cust.loaded = true;
+    if (activeTab !== "customers") return;
+    var a = document.activeElement;
+    renderCustomers(a && a.matches && a.matches("[data-cq], [data-csort]") ? (a.matches("[data-cq]") ? "[data-cq]" : "[data-csort]") : null);
+  }
+
+  /* everyone who ordered (or has an account): [{key, name, phone, email, …, list: their orders, newest first}] */
+  function customerDirectory() {
+    var parent = {};
+    function find(x) { while (parent[x] !== x) { parent[x] = parent[parent[x]]; x = parent[x]; } return x; }
+    function node(x) { if (!(x in parent)) parent[x] = x; return x; }
+    function join(a, b) { a = find(node(a)); b = find(node(b)); if (a !== b) parent[b] = a; }
+    function keysOf(phone, email, user, name) {
+      var k = [], ph = waNumberOf(phone);
+      if (ph.length >= 9) k.push("p:" + ph);
+      if (has(email)) k.push("e:" + String(email).trim().toLowerCase());
+      if (user) k.push("u:" + user);
+      if (!k.length && has(name)) k.push("n:" + String(name).trim().toLowerCase());
+      return k;
+    }
+    orders.list.forEach(function (o) {
+      var id = node("o:" + o.id);
+      keysOf(o.customer_phone, o.customer_email, o.user_id, o.customer_name).forEach(function (k) { join(id, k); });
+    });
+    var withOrders = {};
+    orders.list.forEach(function (o) { if (o.user_id) withOrders[o.user_id] = true; });
+    (cust.profiles || []).forEach(function (pr) {
+      if (cust.admins && cust.admins[pr.id] && !withOrders[pr.id]) return;    // the shop's own admins
+      var id = node("a:" + pr.id);
+      keysOf(pr.phone, null, pr.id, pr.full_name).forEach(function (k) { join(id, k); });
+    });
+    var groups = {};
+    orders.list.forEach(function (o) { var g = find("o:" + o.id); (groups[g] = groups[g] || { list: [], profile: null }).list.push(o); });
+    (cust.profiles || []).forEach(function (pr) {
+      if (!("a:" + pr.id in parent)) return;
+      var g = find("a:" + pr.id);
+      (groups[g] = groups[g] || { list: [], profile: null }).profile = pr;
+    });
+    return Object.keys(groups).map(function (g) {
+      var grp = groups[g], list = grp.list.slice().sort(function (a, b) { return String(b.created_at).localeCompare(String(a.created_at)); });
+      var counted = list.filter(function (o) { return o.status !== "cancelled"; });
+      var latest = list[0] || null, pr = grp.profile;
+      var pick = function (f) { for (var i = 0; i < list.length; i++) if (has(f(list[i]))) return String(f(list[i])).trim(); return ""; };
+      var c = {
+        name: pick(function (o) { return o.customer_name; }) || (pr && pr.full_name) || "(no name)",
+        phone: pick(function (o) { return o.customer_phone; }) || (pr && pr.phone) || "",
+        email: pick(function (o) { return o.customer_email; }),
+        city: latest ? [latest.city, latest.district !== latest.city ? latest.district : ""].filter(has).join(", ") : "",
+        address: latest ? [latest.customer_address, latest.city, latest.district !== latest.city ? latest.district : "", latest.postal_code].filter(has) : pr && has(pr.address) ? [pr.address] : [],
+        orders: counted.length, cancelled: list.length - counted.length,
+        spent: counted.reduce(function (n, o) { return n + orderValue(o); }, 0),
+        last: counted[0] ? counted[0].created_at : null,
+        first: counted.length ? counted[counted.length - 1].created_at : null,
+        account: pr ? pr.created_at || true : null,
+        list: list
+      };
+      var ph = waNumberOf(c.phone);
+      c.key = ph.length >= 9 ? "p" + ph : has(c.email) ? "e" + c.email.toLowerCase() : pr ? "a" + pr.id : "o" + (latest ? latest.id : g);
+      return c;
+    });
+  }
+  function custMatches(c, q) {
+    if (!q) return true;
+    var low = q.toLowerCase(), qd = q.replace(/\D/g, "");
+    if ([c.name, c.email, c.city].join(" ").toLowerCase().indexOf(low) >= 0) return true;
+    if (qd.length >= 3) {
+      var pd = String(c.phone || "").replace(/\D/g, "");
+      return pd.indexOf(qd) >= 0 || pd.indexOf(qd.replace(/^94/, "0")) >= 0 || ("94" + pd.slice(1)).indexOf(qd) >= 0;
+    }
+    return false;
+  }
+  function sortCustomers(list, by) {
+    var t = function (x) { return x ? Date.parse(x) || 0 : 0; };
+    return list.sort(function (a, b) {
+      if (by === "spent") return b.spent - a.spent || b.orders - a.orders;
+      if (by === "orders") return b.orders - a.orders || b.spent - a.spent;
+      if (by === "name") return a.name.localeCompare(b.name, "en", { sensitivity: "base" });
+      return t(b.last) - t(a.last) || b.spent - a.spent;
+    });
+  }
+  function custWa(c, text) {
+    var n = waNumberOf(c.phone);
+    if (n.length < 9) return "";
+    var first = String(c.name || "").trim().split(/\s+/)[0] || "there";
+    return "https://wa.me/" + n + "?text=" + encodeURIComponent(text || "Hello " + first + ", this is Curvana & Co. ");
+  }
+  function shortDate(iso) { return iso ? when(iso, false) : "—"; }
+  function daysAgo(iso) {
+    var d = daysBetween(lkDate(iso), lkToday());
+    return d <= 0 ? "Today" : d === 1 ? "Yesterday" : plural(d, "day") + " ago";
+  }
+
+  function renderCustomers(focusSel) {
+    if (cust.open) { renderCustomerPage(cust.open, focusSel); return; }
+    var p = custPanel;
+    p.innerHTML =
+      '<div class="panel-head">' +
+        '<div><p class="eyebrow">Shop</p><h1 class="panel-title" tabindex="-1" data-clist-title>Customers</h1></div>' +
+        '<div class="panel-actions">' +
+          '<button class="btn btn--outline" type="button" data-cact="refresh">' + icon("i-refresh") + "Refresh</button>" +
+          '<button class="btn btn--outline" type="button" data-cact="csv">' + icon("i-download") + "Export CSV</button>" +
+        "</div>" +
+      "</div>" +
+      (cust.error ? '<div class="notice"><p>' + esc(capital(friendly(cust.error, "the orders didn't load"))) + '</p><p><button class="text-btn" type="button" data-cact="refresh">Try again</button></p></div>' : "") +
+      (cust.profiles === null && cust.loaded ? '<div class="notice"><p>The customer accounts didn’t load, so this list is made from the orders only.</p></div>' : "") +
+      '<div class="list-tools">' +
+        '<div class="field"><label for="c-search">Search</label><input id="c-search" type="search" placeholder="Name, phone, email, city…" data-cq value="' + esc(cust.q) + '" autocomplete="off"></div>' +
+        '<div class="field"><label for="c-sort">Sort by</label><select id="c-sort" data-csort>' +
+          CUST_SORTS.map(function (s) { return '<option value="' + s[0] + '"' + (cust.sort === s[0] ? " selected" : "") + ">" + s[1] + "</option>"; }).join("") +
+        "</select></div>" +
+      "</div>" +
+      '<p class="list-count" data-ccount aria-live="polite"></p>' +
+      '<div class="ctable-box" data-crows></div>';
+    renderCustomerRows();
+    if (focusSel) { var el = $(focusSel, p); if (el) el.focus(); }
+  }
+  function renderCustomerRows() {
+    var box = $("[data-crows]", custPanel);
+    if (!box) return;
+    var all = customerDirectory(), list = sortCustomers(all.filter(function (c) { return custMatches(c, cust.q.trim()); }), cust.sort);
+    var accounts = all.filter(function (c) { return c.account; }).length;
+    $("[data-ccount]", custPanel).textContent = (cust.q.trim() ? plural(list.length, "customer") + " found." :
+      plural(all.length, "customer") + (accounts ? ", " + accounts + " with an account" : "") + ". Cancelled orders aren’t counted.") +
+      (orders.list.length >= 1000 ? " Made from the newest 1,000 orders." : "");
+    if (!list.length) {
+      box.innerHTML = '<p class="empty-list">' + (all.length ? "No customers match your search." : "No customers yet. They appear here after their first order.") + "</p>";
+      return;
+    }
+    box.innerHTML = '<table class="ctable"><caption class="visually-hidden">Customers, sorted by ' + esc(CUST_SORTS.filter(function (s) { return s[0] === cust.sort; })[0][1].toLowerCase()) + '</caption>' +
+      '<thead><tr><th scope="col">Customer</th><th scope="col">Orders</th><th scope="col">Total spent</th><th scope="col">Last order</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead><tbody>' +
+      list.map(function (c) {
+        var wa = custWa(c), name = esc(c.name);
+        return '<tr data-ckey="' + esc(c.key) + '">' +
+          '<td class="ctable__who"><button class="ctable__name" type="button" data-cact="open">' + name + "</button>" +
+            (c.account ? ' <span class="badge badge--hidden">Account</span>' : "") +
+            '<span class="ctable__meta">' + [c.phone, c.email].filter(has).map(esc).join(" · ") + (c.city ? '<span class="ctable__city"> · ' + esc(c.city) + "</span>" : "") + "</span></td>" +
+          '<td data-label="Orders">' + c.orders + (c.cancelled ? '<span class="ctable__sub">+' + c.cancelled + " cancelled</span>" : "") + "</td>" +
+          '<td data-label="Total spent">' + esc(lkr(c.spent)) + "</td>" +
+          '<td data-label="Last order">' + esc(shortDate(c.last)) + "</td>" +
+          '<td class="ctable__actions"><button class="mini-btn" type="button" data-cact="open" aria-label="Open ' + name + '">Open</button>' +
+            (wa ? '<a class="mini-btn" href="' + esc(wa) + '" target="_blank" rel="noopener" aria-label="WhatsApp ' + name + '">' + icon("i-wa") + "WhatsApp</a>" : "") + "</td>" +
+        "</tr>";
+      }).join("") + "</tbody></table>";
+  }
+
+  function findCustomer(key) { return customerDirectory().filter(function (c) { return c.key === key; })[0] || null; }
+  function renderCustomerPage(key, focusSel) {
+    var c = findCustomer(key);
+    if (!c) { cust.open = null; renderCustomers("[data-clist-title]"); return; }
+    var wa = custWa(c), tel = String(c.phone || "").replace(/[^\d+]/g, "");
+    var avg = c.orders ? Math.round(c.spent / c.orders) : 0;
+    custPanel.innerHTML =
+      '<div class="editor-head">' +
+        '<button class="back-btn" type="button" data-cact="back">' + icon("i-arrow-l") + "All customers</button>" +
+        '<div class="panel-actions">' +
+          (wa ? '<a class="btn btn--solid btn--sm" href="' + esc(wa) + '" target="_blank" rel="noopener">' + icon("i-wa") + "WhatsApp " + esc(c.name.split(/\s+/)[0]) + "</a>" : "") +
+          (tel ? '<a class="mini-btn" href="tel:' + esc(tel) + '">Call</a>' : "") +
+          (has(c.email) ? '<a class="mini-btn" href="mailto:' + esc(c.email) + '">Email</a>' : "") +
+        "</div>" +
+        '<h1 class="editor-title" tabindex="-1" data-ctitle>' + esc(c.name) + "</h1>" +
+        '<p class="order-sub">' + (c.first ? "Customer since " + esc(shortDate(c.first)) : "No orders yet") +
+          (c.account ? " · has an account" + (typeof c.account === "string" ? " (since " + esc(shortDate(c.account)) + ")" : "") : "") + "</p>" +
+      "</div>" +
+      '<section class="cstats" aria-label="Summary">' +
+        '<div class="card ov-stat"><h2 class="ov-stat__label">Orders</h2><p class="ov-stat__num">' + c.orders + "</p>" +
+          '<p class="ov-stat__sub">' + (c.cancelled ? plural(c.cancelled, "cancelled order") + " not counted" : "Cancelled orders aren’t counted") + "</p></div>" +
+        '<div class="card ov-stat"><h2 class="ov-stat__label">Total spent</h2><p class="ov-stat__num"><small>LKR</small>' + esc(c.spent.toLocaleString("en-LK")) + "</p></div>" +
+        '<div class="card ov-stat"><h2 class="ov-stat__label">Average order</h2><p class="ov-stat__num">' + (c.orders ? "<small>LKR</small>" + esc(avg.toLocaleString("en-LK")) : "—") + "</p></div>" +
+        '<div class="card ov-stat"><h2 class="ov-stat__label">Last order</h2><p class="ov-stat__num ov-stat__num--text">' + esc(shortDate(c.last)) + "</p>" +
+          '<p class="ov-stat__sub">' + (c.last ? esc(daysAgo(c.last)) : "") + "</p></div>" +
+      "</section>" +
+      section("c1", "Contact", "From their latest order" + (c.account ? " and their account" : "") + ".",
+        '<dl class="odetails">' +
+          "<div><dt>Mobile</dt><dd>" + (tel ? '<a class="text-link" href="tel:' + esc(tel) + '">' + esc(c.phone) + "</a>" : "—") + "</dd></div>" +
+          "<div><dt>Email</dt><dd>" + (has(c.email) ? '<a class="text-link" href="mailto:' + esc(c.email) + '">' + esc(c.email) + "</a>" : "—") + "</dd></div>" +
+          '<div><dt>Address</dt><dd class="odetails__addr">' + (c.address.length ? c.address.map(esc).join("<br>") : "—") + "</dd></div>" +
+        "</dl>") +
+      section("c2", "Their orders", c.list.length ? plural(c.list.length, "order") + ", newest first. Open one to see it in Orders." : "",
+        c.list.length ? '<ul class="olist cust-orders">' + c.list.map(function (o) {
+          return '<li class="orow' + (o.status === "cancelled" ? " is-cancelled" : "") + '" data-oid="' + esc(o.id) + '">' +
+            '<div class="orow__main"><p class="orow__head"><button class="orow__num" type="button" data-cact="order">' + esc(o.order_number) + "</button></p>" +
+              '<p class="orow__meta">' + esc(when(o.created_at, true)) + "</p>" +
+              '<p class="orow__items">' + esc(plural(orderPieces(o), "piece")) + ": " + esc((o.items || []).map(function (it) { return it.name + " (" + (has(it.colour) ? it.colour + ", " : "") + it.size + ")" + (it.qty > 1 ? " × " + it.qty : ""); }).join(", ")) + "</p></div>" +
+            '<div class="orow__side"><p class="orow__total">' + (o.total == null ? "Total to be confirmed" : esc(money(o.total))) + "</p>" +
+              '<p class="orow__chips">' + stateBadge(o) + (o.status === "cancelled" ? '<span class="ochip">Not counted</span>' : "") + "</p></div>" +
+          "</li>";
+        }).join("") + "</ul>"
+        : '<p class="card__empty">No orders yet: they have an account but haven’t ordered.</p>');
+    window.scrollTo(0, 0);
+    var el = $(focusSel || "[data-ctitle]", custPanel);
+    if (el) el.focus({ preventScroll: true });
+  }
+  function openCustomer(key) {
+    cust.open = key;
+    selectTab("customers", false);
+    renderCustomerPage(key);
+  }
+  /* from the Overview (top customers, search): the customer page */
+  async function goToCustomer(q) {
+    if (!cust.loaded) { selectTab("customers", false); await loadCustomers(); }
+    var d = customerDirectory(), qd = waNumberOf(q), low = String(q || "").toLowerCase();
+    var c = d.filter(function (x) { return qd.length >= 9 && waNumberOf(x.phone) === qd; })[0] ||
+      d.filter(function (x) { return has(x.email) && x.email.toLowerCase() === low; })[0] ||
+      d.filter(function (x) { return x.name.toLowerCase() === low; })[0];
+    if (c) openCustomer(c.key);
+    else { cust.open = null; cust.q = String(q || ""); selectTab("customers", false); renderCustomers("[data-clist-title]"); }
+  }
+  function downloadCustomers() {
+    var list = sortCustomers(customerDirectory().filter(function (c) { return custMatches(c, cust.q.trim()); }), cust.sort);
+    if (!list.length) { toast("There are no customers to export.", "error"); return; }
+    var rows = list.map(function (c) {
+      return { name: c.name, phone: c.phone, email: c.email, city: c.city, orders: c.orders, cancelled_orders: c.cancelled, total_spent: c.spent,
+        average_order: c.orders ? Math.round(c.spent / c.orders) : "", first_order: c.first ? lkDate(c.first) : "", last_order: c.last ? lkDate(c.last) : "",
+        account: c.account ? "yes" : "no" };
+    });
+    var name = "curvana-customers-" + today() + ".csv";
+    download(name, toCsv(rows), "text/csv;charset=utf-8");
+    toast("Downloaded " + name + " (" + plural(rows.length, "customer") + "). It has customers’ personal details: keep it private.");
+  }
+  if (custPanel) {
+    custPanel.addEventListener("input", function (e) {
+      if (e.target.matches("[data-cq]")) { cust.q = e.target.value; renderCustomerRows(); }
+    });
+    custPanel.addEventListener("change", function (e) {
+      if (e.target.matches("[data-csort]")) { cust.sort = e.target.value; renderCustomerRows(); }
+    });
+    custPanel.addEventListener("click", function (e) {
+      var b = e.target.closest("[data-cact]");
+      if (!b) return;
+      var act = b.getAttribute("data-cact");
+      if (act === "refresh") { loadOrders(true).then(loadCustomers); return; }
+      if (act === "csv") { downloadCustomers(); return; }
+      if (act === "back") { var was = cust.open; cust.open = null; renderCustomers(); var row = $('[data-ckey="' + was + '"] .ctable__name', custPanel); (row || $("[data-clist-title]", custPanel)).focus(); return; }
+      if (act === "open") { var tr = b.closest("[data-ckey]"); if (tr) openCustomer(tr.getAttribute("data-ckey")); return; }
+      if (act === "order") { var li = b.closest("[data-oid]"), o = li && findOrder(li.getAttribute("data-oid")); if (o) goToOrder(o); }
+    });
+  }
+
+  /* ------------------------------------------------------------------
+     REPORTS: a period's sales, worked out in this page from its orders
+     (read like the Orders page: admins only). Sri Lanka dates.
+     Cancelled orders are never counted.
+       Sales            what customers pay: the order totals (pieces after
+                        sale prices and promo codes, plus delivery)
+       Average order    sales ÷ orders
+       Profit           from the cost prices (16_product_tools.sql)
+     Category, best/worst sellers: the pieces' prices × how many (before
+     promo codes, without delivery).
+     ------------------------------------------------------------------ */
+  var repPanel = $("[data-panel=reports]");
+  var rep = { period: "this", from: "", to: "", res: null, loading: false, error: null, show: {}, seq: 0 };
+  var REP_PERIODS = [["this", "This month"], ["last", "Last month"], ["3m", "Last 3 months"], ["custom", "Custom dates"]];
+  var WEEK = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+
+  /* the period's first and last day (Sri Lanka), both included */
+  function repRange() {
+    var t = lkToday(), y = Number(t.slice(0, 4)), m = Number(t.slice(5, 7));
+    var first = function (yy, mm) { var d = new Date(Date.UTC(yy, mm - 1, 1)); return d.toISOString().slice(0, 10); };
+    if (rep.period === "last") {
+      var start = first(y, m - 1);
+      return { from: start, to: shiftDay(first(y, m), -1) };
+    }
+    if (rep.period === "3m") return { from: first(y, m - 2), to: t };
+    if (rep.period === "custom") return { from: rep.from || first(y, m), to: rep.to || t };
+    return { from: first(y, m), to: t };
+  }
+  function daysBetween(a, b) { return Math.round((Date.parse(b + "T00:00:00Z") - Date.parse(a + "T00:00:00Z")) / 86400000); }
+  function rangeText(r) { return dayText(r.from) + (r.to !== r.from ? " – " + dayText(r.to) : ""); }
+
+  async function loadReport() {
+    if (!sb) return;
+    var r = repRange();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(r.from) || !/^\d{4}-\d{2}-\d{2}$/.test(r.to)) return;
+    var seq = ++rep.seq;
+    rep.loading = true;
+    renderReport();
+    var fromIso = new Date(Date.parse(r.from + "T00:00:00+05:30")).toISOString();
+    var toIso = new Date(Date.parse(shiftDay(r.to, 1) + "T00:00:00+05:30")).toISOString();
+    var list = [], err = null;
+    try {
+      // in pages of 1,000, so a long period is never cut short
+      for (var start = 0; start < 50000; start += 1000) {
+        var q = await withSignal(sb.from("orders").select("*").gte("created_at", fromIso).lt("created_at", toIso)
+          .neq("status", "cancelled").order("created_at", { ascending: true }).range(start, start + 999));
+        if (q.error) { err = q.error; break; }
+        list = list.concat(q.data || []);
+        if (!q.data || q.data.length < 1000) break;
+      }
+    } catch (e) { err = e; }
+    var snaps = null;
+    if (!err && productToolsDb() && data.costs) {
+      snaps = {};
+      var ids = list.map(function (o) { return o.id; });
+      try {
+        for (var i = 0; i < ids.length; i += 80) {
+          var c = await withSignal(sb.from("order_costs").select("order_id, items, total_cost").in("order_id", ids.slice(i, i + 80)));
+          if (c.error) { snaps = null; break; }
+          (c.data || []).forEach(function (x) { snaps[x.order_id] = x; });
+        }
+      } catch (e) { snaps = null; }
+    }
+    if (seq !== rep.seq || !currentUser) return;
+    rep.loading = false;
+    rep.error = err;
+    rep.res = err ? null : { range: r, orders: list.filter(function (o) { return o.status !== "cancelled"; }), snaps: snaps };
+    if (activeTab === "reports") renderReport();
+  }
+
+  /* everything the page shows, from the period's orders */
+  function reportNumbers(res) {
+    var os = res.orders, n = {
+      sales: 0, orders: os.length, pieces: 0, discounts: 0, delivery: 0, toConfirm: 0,
+      byDay: {}, byWeekday: WEEK.map(function (w) { return { label: w, sales: 0, orders: 0 }; }),
+      byCat: {}, byProduct: {}, promos: {}
+    };
+    os.forEach(function (o) {
+      var v = orderValue(o), day = lkDate(o.created_at);
+      if (o.total == null) n.toConfirm++;
+      n.sales += v;
+      n.discounts += Number(o.discount) || 0;
+      if (typeof o.delivery_fee === "number") n.delivery += o.delivery_fee;
+      var dd = n.byDay[day] || (n.byDay[day] = { sales: 0, orders: 0 });
+      dd.sales += v; dd.orders++;
+      var wd = (new Date(day + "T00:00:00Z").getUTCDay() + 6) % 7;       // Monday first
+      n.byWeekday[wd].sales += v; n.byWeekday[wd].orders++;
+      (o.items || []).forEach(function (it) {
+        var q = Number(it.qty) || 1, amt = typeof it.price === "number" ? it.price * q : 0;
+        n.pieces += q;
+        var p = it.product_id ? findProduct(it.product_id) : null, cat = (p && p.category) || "Other (deleted products)";
+        var c = n.byCat[cat] || (n.byCat[cat] = { label: cat, sales: 0, pieces: 0 });
+        c.sales += amt; c.pieces += q;
+        var key = it.product_id || it.slug || it.name;
+        var e = n.byProduct[key] || (n.byProduct[key] = { label: p ? p.name : it.name, product: p, sales: 0, pieces: 0 });
+        e.sales += amt; e.pieces += q;
+      });
+      if (has(o.promo_code)) {
+        var code = String(o.promo_code).toUpperCase(), pc = n.promos[code] || (n.promos[code] = { label: code, orders: 0, discount: 0, sales: 0, free: 0 });
+        pc.orders++; pc.discount += Number(o.discount) || 0; pc.sales += v;
+        if (o.promo_kind === "free_delivery") pc.free++;
+      }
+    });
+    n.avg = n.orders ? Math.round(n.sales / n.orders) : 0;
+    n.profit = productToolsDb() && data.costs ? profitOn(os, res.snaps || {}) : null;
+    // worst sellers: pieces on the shop now that sold least (nothing sold counts too)
+    data.products.forEach(function (p) {
+      if (!p.published || n.byProduct[p.id]) return;
+      n.byProduct[p.id] = { label: p.name, product: p, sales: 0, pieces: 0 };
+    });
+    return n;
+  }
+
+  /* ---------- charts: one colour, plain HTML (no library), "Show as table" for exact numbers ---------- */
+  /* horizontal bars: [{label, value, text, tip}] */
+  function hbarsHTML(rows, summary) {
+    var max = Math.max.apply(null, rows.map(function (r) { return r.value; }).concat([0])) || 1;
+    return '<div class="rbars" role="img" aria-label="' + esc(summary) + '">' + rows.map(function (r) {
+      var w = r.value > 0 ? Math.max(1.5, r.value / max * 100) : 0;
+      return '<div class="rbars__row" title="' + esc(r.tip || r.label + ": " + r.text) + '">' +
+        '<span class="rbars__label">' + esc(r.label) + "</span>" +
+        '<span class="rbars__track"><span class="rbars__bar" style="width:' + w.toFixed(1) + '%"></span></span>' +
+        '<span class="rbars__val">' + esc(r.text) + "</span></div>";
+    }).join("") + "</div>";
+  }
+  /* columns: [{label, short, value, text, tip}]; labels thinned out when there are many */
+  function columnsHTML(rows, summary) {
+    var max = Math.max.apply(null, rows.map(function (r) { return r.value; }).concat([0])) || 1;
+    var every = rows.length > 8 ? Math.ceil(rows.length / 6) : 1;          // about six labels, so they fit on a phone
+    var top = rows.reduce(function (b, r, i) { return r.value > (rows[b] ? rows[b].value : -1) ? i : b; }, 0);
+    return '<div class="rcols" role="img" aria-label="' + esc(summary) + '" style="--n:' + rows.length + '">' + rows.map(function (r, i) {
+      var h = r.value > 0 ? Math.max(1.5, r.value / max * 100) : 0;
+      var show = rows.length <= 12 || i === top;
+      return '<div class="rcols__col" title="' + esc(r.tip || r.label + ": " + r.text) + '">' +
+        '<span class="rcols__area"><span class="rcols__bar" style="height:' + h.toFixed(1) + '%">' +
+          (show && r.value > 0 ? '<span class="rcols__val">' + esc(compact(r.value)) + "</span>" : "") + "</span></span>" +
+        '<span class="rcols__tick">' + (i % every === 0 ? esc(r.short || r.label) : "") + "</span></div>";
+    }).join("") + "</div>";
+  }
+  /* a card: title, note, chart or table, "Show as table" and "CSV" */
+  function repCard(key, title, note, chart, cols, rows, empty) {
+    var asTable = !!rep.show[key];
+    var body = !rows.length ? '<p class="card__empty">' + esc(empty || "Nothing in this period.") + "</p>"
+      : asTable ? '<div class="rtable-box"><table class="ov-table" id="rt-' + key + '"><thead><tr>' + cols.map(function (c) { return '<th scope="col">' + esc(c.label) + "</th>"; }).join("") + "</tr></thead><tbody>" +
+          rows.map(function (r) { return "<tr>" + cols.map(function (c, i) { var v = c.show ? c.show(r) : r[c.key]; return i ? "<td>" + esc(v) + "</td>" : '<th scope="row">' + esc(v) + "</th>"; }).join("") + "</tr>"; }).join("") +
+        "</tbody></table></div>"
+      : chart;
+    return '<section class="card rcard" aria-labelledby="rc-' + key + '" data-rcard="' + key + '">' +
+      '<div class="card__head"><h2 class="card__title" id="rc-' + key + '">' + esc(title) + "</h2>" +
+        (rows.length ? '<span class="rcard__tools"><button class="ov-table-toggle" type="button" data-ract="table" data-key="' + key + '" aria-expanded="' + asTable + '"' + (asTable ? ' aria-controls="rt-' + key + '"' : "") + ">" + (asTable ? "Show as chart" : "Show as table") + "</button>" +
+          '<button class="ov-table-toggle" type="button" data-ract="csv" data-key="' + key + '">CSV<span class="visually-hidden"> of ' + esc(title.toLowerCase()) + "</span></button></span>" : "") + "</div>" +
+      '<div class="card__body">' + body + (note && rows.length ? '<p class="ov-chart__note">' + esc(note) + "</p>" : "") + "</div></section>";
+  }
+
+  /* the rows of each part (also what its CSV holds) */
+  function reportParts(res) {
+    var n = reportNumbers(res), r = res.range, span = daysBetween(r.from, r.to) + 1, byWeek = span > 62, parts = {};
+    var pct = function (v, of) { return of ? Math.round(v * 1000 / of) / 10 + "%" : "0%"; };
+    var lk = function (v) { return lkr(v); };
+    // summary
+    var pr = n.profit;
+    parts.summary = {
+      title: "Summary", cols: [{ key: "label", label: "Measure" }, { key: "value", label: "Value" }],
+      rows: [
+        { label: "Sales", value: lk(n.sales), raw: n.sales },
+        { label: "Orders", value: String(n.orders), raw: n.orders },
+        { label: "Average order value", value: lk(n.avg), raw: n.avg },
+        { label: "Pieces sold", value: String(n.pieces), raw: n.pieces },
+        { label: "Discounts given (promo codes)", value: lk(n.discounts), raw: n.discounts },
+        { label: "Delivery charges", value: lk(n.delivery), raw: n.delivery },
+        { label: "Profit", value: !pr ? "—" : pr.counted ? (pr.estimate ? "≈ " : "") + signedLkr(pr.total) : "—", raw: pr && pr.counted ? pr.total : "" }
+      ], n: n
+    };
+    // over time
+    var timeRows = [];
+    if (byWeek) {
+      var d0 = r.from, wd0 = (new Date(d0 + "T00:00:00Z").getUTCDay() + 6) % 7, ws = shiftDay(d0, -wd0);
+      for (; ws <= r.to; ws = shiftDay(ws, 7)) {
+        var s = 0, c = 0;
+        for (var k = 0; k < 7; k++) { var dd = n.byDay[shiftDay(ws, k)]; if (dd) { s += dd.sales; c += dd.orders; } }
+        var from = ws < r.from ? r.from : ws, to = shiftDay(ws, 6) > r.to ? r.to : shiftDay(ws, 6);
+        timeRows.push({ label: "Week of " + dayText(from), short: Number(from.slice(8)) + " " + MONTHS[Number(from.slice(5, 7)) - 1], value: s, sales: lk(s), orders: c, from: from, to: to });
+      }
+    } else {
+      for (var d = r.from; d <= r.to; d = shiftDay(d, 1)) {
+        var x = n.byDay[d] || { sales: 0, orders: 0 };
+        timeRows.push({ label: dayLabel(d) + " " + MONTHS[Number(d.slice(5, 7)) - 1], short: String(Number(d.slice(8))), value: x.sales, sales: lk(x.sales), orders: x.orders, from: d, to: d });
+      }
+    }
+    parts.time = { title: byWeek ? "Sales by week" : "Sales by day", rows: timeRows, timeRows: true,
+      cols: [{ key: "label", label: byWeek ? "Week" : "Day" }, { key: "orders", label: "Orders" }, { key: "sales", label: "Sales" }],
+      csv: function (x) { return { from: x.from, to: x.to, orders: x.orders, sales: x.value }; } };
+    // categories
+    var catTotal = Object.keys(n.byCat).reduce(function (a, k) { return a + n.byCat[k].sales; }, 0);
+    parts.cat = { title: "Sales by category", rows: Object.keys(n.byCat).map(function (k) { var c = n.byCat[k]; return { label: c.label, value: c.sales, sales: lk(c.sales), pieces: c.pieces, share: pct(c.sales, catTotal) }; })
+      .sort(function (a, b) { return b.value - a.value; }),
+      cols: [{ key: "label", label: "Category" }, { key: "pieces", label: "Pieces" }, { key: "sales", label: "Sales" }, { key: "share", label: "Share" }],
+      csv: function (x) { return { category: x.label, pieces: x.pieces, sales: x.value, share: x.share }; } };
+    // best and worst sellers
+    var prods = Object.keys(n.byProduct).map(function (k) { var e = n.byProduct[k]; return { label: e.label, value: e.pieces, pieces: e.pieces, salesNum: e.sales, sales: lk(e.sales), product: e.product }; });
+    var sellerCols = [{ key: "label", label: "Piece" }, { key: "pieces", label: "Pieces sold" }, { key: "sales", label: "Sales" }];
+    var sellerCsv = function (x) { return { product: x.label, product_code: x.product ? x.product.product_code || "" : "", pieces_sold: x.pieces, sales: x.salesNum }; };
+    // up to 10 each, and at most half the shop, so a small shop's two lists don't show the same pieces
+    var onShop = data.products.filter(function (p) { return p.published; }).length, top = Math.min(10, Math.max(3, Math.ceil(onShop / 2)));
+    parts.best = { title: "Best sellers", top: top, rows: prods.filter(function (x) { return x.pieces > 0; }).sort(function (a, b) { return b.pieces - a.pieces || b.salesNum - a.salesNum; }).slice(0, top), cols: sellerCols, csv: sellerCsv };
+    parts.worst = { title: "Worst sellers", top: top, rows: prods.filter(function (x) { return x.product && x.product.published; }).sort(function (a, b) { return a.pieces - b.pieces || a.salesNum - b.salesNum || a.label.localeCompare(b.label); }).slice(0, top), cols: sellerCols, csv: sellerCsv };
+    // day of week
+    parts.week = { title: "Sales by day of the week", rows: n.orders ? n.byWeekday.map(function (w) { return { label: w.label, short: w.label.slice(0, 3), value: w.sales, sales: lk(w.sales), orders: w.orders, avg: w.orders ? lk(Math.round(w.sales / w.orders)) : "—" }; }) : [],
+      cols: [{ key: "label", label: "Day" }, { key: "orders", label: "Orders" }, { key: "sales", label: "Sales" }, { key: "avg", label: "Average order" }],
+      csv: function (x) { return { day: x.label, orders: x.orders, sales: x.value }; } };
+    // promo codes
+    parts.promo = { title: "Promo code usage", rows: Object.keys(n.promos).map(function (k) { var c = n.promos[k]; return { label: c.label, value: c.orders, orders: c.orders, discount: c.discount || !c.free ? lk(c.discount) : "Free delivery", discountNum: c.discount, sales: lk(c.sales), salesNum: c.sales, free: c.free }; })
+      .sort(function (a, b) { return b.orders - a.orders || b.discountNum - a.discountNum; }),
+      cols: [{ key: "label", label: "Code" }, { key: "orders", label: "Orders" }, { key: "discount", label: "Discount given" }, { key: "sales", label: "Sales" }],
+      csv: function (x) { return { code: x.label, orders: x.orders, discount_given: x.discountNum, free_delivery_orders: x.free, sales: x.salesNum }; } };
+    return parts;
+  }
+
+  function renderReport() {
+    if (!repPanel) return;
+    var r = repRange(), head = $("[data-rep-head]", repPanel);
+    if (!head) {
+      repPanel.innerHTML =
+        '<div class="panel-head" data-rep-head>' +
+          '<div><p class="eyebrow">Shop</p><h1 class="panel-title" tabindex="-1">Reports</h1></div>' +
+        "</div>" +
+        '<form class="rep-period" data-rep-form novalidate>' +
+          '<div class="field"><label for="r-period">Period</label><select id="r-period" data-rep-period>' +
+            REP_PERIODS.map(function (x) { return '<option value="' + x[0] + '"' + (rep.period === x[0] ? " selected" : "") + ">" + x[1] + "</option>"; }).join("") + "</select></div>" +
+          '<div class="field rep-period__custom" data-rep-custom' + (rep.period === "custom" ? "" : " hidden") + '><label for="r-from">From</label><input id="r-from" type="date" data-rep-from value="' + esc(r.from) + '" max="' + esc(lkToday()) + '" aria-describedby="r-dates-err"></div>' +
+          '<div class="field rep-period__custom" data-rep-custom' + (rep.period === "custom" ? "" : " hidden") + '><label for="r-to">To</label><input id="r-to" type="date" data-rep-to value="' + esc(r.to) + '" max="' + esc(lkToday()) + '" aria-describedby="r-dates-err"></div>' +
+          '<div class="rep-period__go" data-rep-custom' + (rep.period === "custom" ? "" : " hidden") + '><button class="btn btn--solid" type="submit">Show</button></div>' +
+          '<p class="field__error rep-period__err" id="r-dates-err" data-rep-err></p>' +
+        "</form>" +
+        '<p class="list-count" data-rep-range aria-live="polite"></p>' +
+        '<div data-rep-body></div>';
+    }
+    var body = $("[data-rep-body]", repPanel), rangeEl = $("[data-rep-range]", repPanel);
+    if (rep.loading && !rep.res) { body.innerHTML = '<p class="loading-block" role="status">Loading the report…</p>'; rangeEl.textContent = ""; return; }
+    if (rep.error) {
+      body.innerHTML = '<div class="notice"><p>' + esc(capital(friendly(rep.error, "the report didn't load"))) + '</p><p><button class="text-btn" type="button" data-ract="retry">Try again</button></p></div>';
+      return;
+    }
+    if (!rep.res) { body.innerHTML = ""; return; }
+    var res = rep.res, parts = reportParts(res), n = parts.summary.n, pr = n.profit;
+    rangeEl.textContent = (rep.loading ? "Updating… " : "") + rangeText(res.range) + " (Sri Lanka dates). " + plural(n.orders, "order") + ". Cancelled orders aren’t counted.";
+    var active = document.activeElement, keep = active && repPanel.contains(active) && active.getAttribute("data-ract") ? '[data-ract="' + active.getAttribute("data-ract") + '"][data-key="' + active.getAttribute("data-key") + '"]' : null;
+    var tile = function (label, num, sub) { return '<div class="card ov-stat"><h2 class="ov-stat__label">' + label + '</h2><p class="ov-stat__num">' + num + "</p>" + (sub ? '<p class="ov-stat__sub">' + sub + "</p>" : "") + "</div>"; };
+    var money2 = function (v) { return "<small>LKR</small>" + esc(Number(v).toLocaleString("en-LK")); };
+    var profitTile = !productToolsDb() ? tile("Profit", "—", "Run supabase/16_product_tools.sql to see profit (README → Product tools).")
+      : !pr || (!pr.counted && !pr.left) ? tile("Profit", "—", "No orders in this period.")
+      : !pr.counted ? tile("Profit", "—", "Add cost prices to the products (Products → Edit → Cost price) to see profit.")
+      : tile("Profit", (pr.estimate ? "≈ " : "") + (pr.total < 0 ? "−" : "") + money2(Math.abs(pr.total)),
+          (n.sales ? Math.round(pr.total * 1000 / n.sales) / 10 + "% of sales" : "") + (pr.left ? " · " + plural(pr.left, "order") + " without cost prices left out" : "") + (pr.estimate ? " · ≈ some cost prices are today’s" : ""));
+    var html =
+      '<section class="rep-tiles" aria-label="Summary">' +
+        tile("Sales", money2(n.sales), plural(n.orders, "order") + " · " + plural(n.pieces, "piece") + (n.toConfirm ? " · " + plural(n.toConfirm, "total") + " still to confirm" : "")) +
+        tile("Orders", String(n.orders), "") +
+        tile("Average order", n.orders ? money2(n.avg) : "—", "Sales ÷ orders") +
+        tile("Discounts given", money2(n.discounts), "Promo codes, on " + plural(Object.keys(n.promos).reduce(function (a, k) { return a + n.promos[k].orders; }, 0), "order")) +
+        tile("Delivery charges", money2(n.delivery), "Paid by customers") +
+        profitTile +
+      "</section>" +
+      '<div class="rep-summary-tools"><button class="ov-table-toggle" type="button" data-ract="csv" data-key="summary">Download the summary (CSV)</button></div>' +
+      '<div class="rep-grid">' +
+        repCard("time", parts.time.title, "Order totals, including delivery. Hover a bar for the exact amount, or use “Show as table”.",
+          columnsHTML(parts.time.rows.map(function (x) { return { label: x.label, short: x.short, value: x.value, text: x.sales, tip: x.label + ": " + x.sales + ", " + plural(x.orders, "order") }; }), parts.time.title + ": " + parts.time.rows.filter(function (x) { return x.value; }).length + " with sales, highest " + lkr(Math.max.apply(null, parts.time.rows.map(function (x) { return x.value; }).concat([0]))) + "."),
+          parts.time.cols, n.orders ? parts.time.rows : []) +
+        repCard("week", parts.week.title, "Which days customers order most. Order totals, including delivery.",
+          columnsHTML(parts.week.rows.map(function (x) { return { label: x.label, short: x.short, value: x.value, text: x.sales, tip: x.label + ": " + x.sales + ", " + plural(x.orders, "order") }; }), "Sales by day of the week: " + parts.week.rows.map(function (x) { return x.label + " " + x.sales; }).join(", ") + "."),
+          parts.week.cols, parts.week.rows) +
+        repCard("cat", parts.cat.title, "The pieces’ prices × how many, before promo codes and without delivery.",
+          hbarsHTML(parts.cat.rows.map(function (x) { return { label: x.label, value: x.value, text: x.sales + " · " + x.share }; }), "Sales by category: " + parts.cat.rows.map(function (x) { return x.label + " " + x.sales; }).join(", ") + "."),
+          parts.cat.cols, parts.cat.rows) +
+        repCard("promo", parts.promo.title, "Orders that used each code, the discount it gave and those orders’ sales.",
+          hbarsHTML(parts.promo.rows.map(function (x) { return { label: x.label, value: x.value, text: plural(x.orders, "order") + " · " + (x.discountNum ? "−" + x.discount : x.free ? "free delivery" : "no discount") }; }), "Promo code usage: " + parts.promo.rows.map(function (x) { return x.label + " " + plural(x.orders, "order"); }).join(", ") + "."),
+          parts.promo.cols, parts.promo.rows, "No promo codes were used in this period.") +
+        repCard("best", parts.best.title, "The " + parts.best.top + " pieces sold most (by number of pieces).",
+          hbarsHTML(parts.best.rows.map(function (x) { return { label: x.label, value: x.value, text: plural(x.pieces, "piece") + " · " + x.sales }; }), "Best sellers: " + parts.best.rows.map(function (x) { return x.label + " " + x.pieces; }).join(", ") + "."),
+          parts.best.cols, parts.best.rows, "Nothing was sold in this period.") +
+        repCard("worst", parts.worst.title, "The " + parts.worst.top + " pieces on the shop now that sold least in this period, including any that sold none.",
+          hbarsHTML(parts.worst.rows.map(function (x) { return { label: x.label, value: x.value, text: x.pieces ? plural(x.pieces, "piece") + " · " + x.sales : "None sold" }; }), "Worst sellers: " + parts.worst.rows.map(function (x) { return x.label + " " + x.pieces; }).join(", ") + "."),
+          parts.worst.cols, parts.worst.rows, "There are no products on the shop.") +
+      "</div>";
+    body.innerHTML = html;
+    if (keep) { var back = $(keep, repPanel); if (back) back.focus({ preventScroll: true }); }
+  }
+  function downloadReportPart(key) {
+    if (!rep.res) return;
+    var parts = reportParts(rep.res), part = parts[key];
+    if (!part) return;
+    var rows = key === "summary" ? part.rows.map(function (x) { return { measure: x.label, value: x.raw }; }) : part.rows.map(part.csv);
+    if (!rows.length) { toast("There’s nothing to download in this period.", "error"); return; }
+    var r = rep.res.range, name = "curvana-report-" + key + "-" + r.from + "-to-" + r.to + ".csv";
+    download(name, toCsv(rows), "text/csv;charset=utf-8");
+    toast("Downloaded " + name + ".");
+  }
+  if (repPanel) {
+    repPanel.addEventListener("change", function (e) {
+      if (!e.target.matches("[data-rep-period]")) return;
+      rep.period = e.target.value;
+      var custom = rep.period === "custom";
+      $$("[data-rep-custom]", repPanel).forEach(function (x) { x.hidden = !custom; });
+      if (custom) {
+        var r = repRange();
+        rep.from = rep.from || r.from; rep.to = rep.to || r.to;
+        $("[data-rep-from]", repPanel).value = rep.from; $("[data-rep-to]", repPanel).value = rep.to;
+        $("[data-rep-from]", repPanel).focus();
+        return;                                            // "Show" loads it
+      }
+      loadReport();
+    });
+    repPanel.addEventListener("submit", function (e) {
+      if (!e.target.matches("[data-rep-form]")) return;
+      e.preventDefault();
+      var f = $("[data-rep-from]", repPanel), t = $("[data-rep-to]", repPanel), err = $("[data-rep-err]", repPanel), msg = "";
+      [f, t].forEach(function (x) { x.removeAttribute("aria-invalid"); });
+      if (!f.value || !t.value) msg = "Choose both days.";
+      else if (t.value < f.value) msg = "“To” can’t be before “From”.";
+      else if (daysBetween(f.value, t.value) > 731) msg = "Choose at most two years.";
+      err.textContent = msg;
+      if (msg) { (f.value ? t : f).setAttribute("aria-invalid", "true"); (f.value ? t : f).focus(); return; }
+      rep.from = f.value; rep.to = t.value;
+      loadReport();
+    });
+    repPanel.addEventListener("click", function (e) {
+      var b = e.target.closest("[data-ract]");
+      if (!b) return;
+      var act = b.getAttribute("data-ract"), key = b.getAttribute("data-key");
+      if (act === "retry") { loadReport(); return; }
+      if (act === "csv") { downloadReportPart(key); return; }
+      if (act === "table") { rep.show[key] = !rep.show[key]; renderReport(); var again = $('[data-ract="table"][data-key="' + key + '"]', repPanel); if (again) again.focus({ preventScroll: true }); }
     });
   }
 
