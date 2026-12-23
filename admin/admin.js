@@ -74,7 +74,7 @@
     return Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8) + "." + (ext || "jpg");
   }
   function formatPrice(p) {
-    return p == null ? "Price on request" : "Rs. " + Number(p).toLocaleString("en-LK");
+    return p == null ? "Price on request" : "LKR " + Number(p).toLocaleString("en-LK");
   }
   function plural(n, one, many) { return n + " " + (n === 1 ? one : (many || one + "s")); }
   /* today in Sri Lanka, "2026-12-24": sales and promo codes go by Sri Lanka dates (07) */
@@ -240,8 +240,13 @@
      ------------------------------------------------------------------ */
   function showView(name) {
     $$("[data-view]").forEach(function (v) { v.hidden = v.getAttribute("data-view") !== name; });
-    var signedIn = name === "dash" || name === "denied" || name === "offline";
-    $("[data-user]").hidden = !(signedIn && currentUser);
+    // the dashboard has the black sidebar (and the menu button on phones); the other screens just the top bar
+    var dash = name === "dash";
+    document.body.classList.toggle("is-dash", dash);
+    if (!dash) closeNav(false);
+    $("[data-sidebar]").hidden = !dash;
+    $("[data-nav-open]").hidden = !dash;
+    $("[data-user]").hidden = !((name === "denied" || name === "offline") && currentUser);
     // the screen's title (never a dashboard tab button: those have tabindex -1 too, for arrow-key moving)
     var title = $('[data-view="' + name + '"] [tabindex="-1"]:not([role="tab"])');
     if (title && name !== "loading") title.focus({ preventScroll: true });
@@ -387,6 +392,10 @@
     if (r.data !== true) { showView("denied"); return; }
     showView("dash");
     selectTab(activeTab, false);
+    if (activeTab === "overview") {
+      renderOverviewLoading();
+      var h = $("[data-panel=overview] h1"); if (h) h.focus({ preventScroll: true });
+    }
     loadDashboard();
   }
 
@@ -412,7 +421,9 @@
     discardEditors();
     data.products = []; data.settings = null; data.categories = null; data.promos = null; data.promoUsage = null; data.loaded = false;
     visReset();
-    orders.list = []; orders.loaded = false; orders.error = null;
+    orders.list = []; orders.loaded = false; orders.error = null; orders.known = null;
+    hideOrderAlert();
+    ov.search = ""; ov.showTable = false;
     subs.list = []; subs.loaded = false; subs.error = null; subs.missing = false; subFilter.q = ""; subFilter.show = "active";
     updateNewCount();
     $("[data-panel=products]").innerHTML = "";
@@ -422,6 +433,7 @@
     $("[data-panel=discounts]").innerHTML = "";
     $("[data-panel=orders]").innerHTML = "";
     $("[data-panel=newsletter]").innerHTML = "";
+    $("[data-panel=overview]").innerHTML = "";
     $$("[data-form]").forEach(function (f) { f.reset(); formMsg(f, ""); });
     clearToasts();
     showView("signin");
@@ -493,7 +505,8 @@
   });
 
   /* ------------------------------------------------------------------
-     Dashboard tabs
+     The sidebar: Overview, Orders, Products … (on phones and tablets it
+     slides in from the menu button; Escape or the backdrop closes it)
      ------------------------------------------------------------------ */
   /* /admin/?order=CUR-0007: after signing in, the dashboard opens that order
      (a shortcut for you; customers never see this link) */
@@ -501,34 +514,91 @@
     var m = /^CUR-\d{4,9}$/.exec(String(new URLSearchParams(location.search).get("order") || "").trim().toUpperCase());
     return m ? m[0] : null;
   })();
-  var activeTab = linkedOrder ? "orders" : "products";
+  var activeTab = linkedOrder ? "orders" : "overview";
   var tabs = $$("[data-tab]");
-  function selectTab(name, focus) {
+  var sidebar = $("[data-sidebar]"), navOpenBtn = $("[data-nav-open]"), navBackdrop = $(".sidebar-backdrop");
+  var wideScreen = window.matchMedia ? window.matchMedia("(min-width: 64em)") : { matches: true };
+
+  /* show one section. focusHeading: move the keyboard to its heading (after a click in the menu) */
+  function selectTab(name, focusHeading) {
     activeTab = name;
     tabs.forEach(function (t) {
-      var on = t.getAttribute("data-tab") === name;
-      t.setAttribute("aria-selected", on ? "true" : "false");
-      t.tabIndex = on ? 0 : -1;
-      if (on && focus) t.focus();
+      if (t.getAttribute("data-tab") === name) t.setAttribute("aria-current", "page");
+      else t.removeAttribute("aria-current");
     });
     $$("[data-panel]").forEach(function (p) { p.hidden = p.getAttribute("data-panel") !== name; });
+    if (name === "overview" && data.loaded) renderOverview();
+    closeNav(false);
+    if (focusHeading) {
+      window.scrollTo(0, 0);
+      focusTitle($('[data-panel="' + name + '"]'));
+      watchTitle($('[data-panel="' + name + '"]'));
+    }
   }
-  tabs.forEach(function (t, i) {
-    t.addEventListener("click", function () {
-      selectTab(t.getAttribute("data-tab"), false);
-      if (t.getAttribute("data-tab") === "orders" && data.loaded && !orderEd) loadOrders(orders.loaded);
-      if (t.getAttribute("data-tab") === "discounts" && data.loaded && !promoEd) loadPromoUsage(true);    // the counts change as orders come in
-      if (t.getAttribute("data-tab") === "newsletter" && data.loaded) loadSubs(subs.loaded);
-      if (t.getAttribute("data-tab") === "visitors" && data.loaded) loadVisitors(false);
+  function focusTitle(panel) {
+    var h = panel && ($$("h1", panel).filter(function (x) { return x.getClientRects().length; })[0] || $("h1", panel));
+    if (h) { if (!h.hasAttribute("tabindex")) h.setAttribute("tabindex", "-1"); h.focus({ preventScroll: true }); }
+  }
+  /* a section that redraws itself when its data arrives (Discounts, Visitors …) would drop the
+     keyboard on the page: for a few seconds after opening one, its new heading takes it back */
+  var titleWatch = null;
+  function stopTitleWatch() { if (titleWatch) { titleWatch.disconnect(); titleWatch = null; } }
+  function watchTitle(panel) {
+    stopTitleWatch();
+    if (!panel || !window.MutationObserver) return;
+    var until = Date.now() + 5000;
+    titleWatch = new MutationObserver(function () {
+      if (Date.now() > until) { stopTitleWatch(); return; }
+      // (no key or tap since the section opened, so the keyboard belongs in it: on phones it can
+      // still be on the menu that just closed)
+      var a = document.activeElement;
+      if (a && panel.contains(a)) return;
+      focusTitle(panel);
     });
-    t.addEventListener("keydown", function (e) {
-      var d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
-      if (e.key === "Home") d = -i; else if (e.key === "End") d = tabs.length - 1 - i;
-      if (!d) return;
-      e.preventDefault();
-      selectTab(tabs[(i + d + tabs.length) % tabs.length].getAttribute("data-tab"), true);
-    });
+    titleWatch.observe(panel, { childList: true, subtree: true });
+  }
+  document.addEventListener("pointerdown", stopTitleWatch, true);
+  document.addEventListener("keydown", function (e) { if (e.key !== "Shift") stopTitleWatch(); }, true);
+  /* what each section loads when it's opened */
+  function openTab(name) {
+    selectTab(name, true);
+    if (!data.loaded) return;
+    if (name === "orders" && !orderEd) loadOrders(orders.loaded);
+    if (name === "discounts" && !promoEd) loadPromoUsage(true);    // the counts change as orders come in
+    if (name === "newsletter") loadSubs(subs.loaded);
+    if (name === "visitors") loadVisitors(false);
+    if (name === "overview") { loadOrders(true); loadOverviewVisitors(false); }
+  }
+  tabs.forEach(function (t) {
+    t.addEventListener("click", function () { openTab(t.getAttribute("data-tab")); });
   });
+
+  function navIsOpen() { return !!sidebar && sidebar.classList.contains("is-open"); }
+  function openNav() {
+    if (wideScreen.matches) return;
+    sidebar.classList.add("is-open");
+    navBackdrop.hidden = false;
+    navOpenBtn.setAttribute("aria-expanded", "true");
+    // everything behind the menu is out of reach until it closes
+    $(".admin-main").inert = true; $(".admin-top").inert = true;
+    var cur = $('[aria-current="page"]', sidebar) || $(".sidenav__item", sidebar);
+    if (cur) cur.focus();
+  }
+  function closeNav(returnFocus) {
+    if (!navIsOpen()) return;
+    sidebar.classList.remove("is-open");
+    navBackdrop.hidden = true;
+    navOpenBtn.setAttribute("aria-expanded", "false");
+    $(".admin-main").inert = false; $(".admin-top").inert = false;
+    if (returnFocus) navOpenBtn.focus();
+  }
+  navOpenBtn.addEventListener("click", openNav);
+  $$("[data-nav-close]").forEach(function (b) { b.addEventListener("click", function () { closeNav(true); }); });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && navIsOpen()) { e.preventDefault(); closeNav(true); }
+  });
+  // turning a tablet or widening the window: the menu is always there, so nothing stays locked
+  if (wideScreen.addEventListener) wideScreen.addEventListener("change", function () { closeNav(false); });
 
   /* ------------------------------------------------------------------
      Data
@@ -576,6 +646,7 @@
       var retry = '<div class="notice"><p>' + esc(t) + '</p><p><button class="text-btn" type="button" data-reload>Try again</button></p></div>';
       pp.innerHTML = retry; sp.innerHTML = retry;
       extra.forEach(function (p) { p.innerHTML = retry; });
+      $("[data-panel=overview]").innerHTML = '<div class="panel-head"><div><h1 class="panel-title" tabindex="-1">Overview</h1></div></div>' + retry;
       $$("[data-reload]").forEach(function (b) { b.addEventListener("click", loadDashboard); });
       return;
     }
@@ -604,6 +675,8 @@
     loadPromoUsage(true);
     loadOrders(orders.loaded);
     loadSubs(subs.loaded);
+    loadOverviewVisitors(false);
+    if (activeTab === "overview") renderOverview();
   }
 
   /* ------------------------------------------------------------------
@@ -1382,12 +1455,12 @@
               '<div class="field"><label for="pe-category">Category <span class="field__req" aria-hidden="true">*</span></label><select id="pe-category" name="category">' +
                 categoryOptions(src.category) +
               "</select></div>" +
-              input("pe-price", "price", "Price (Rs.)", src.price == null ? "" : String(src.price), { inputmode: "numeric", max: 9, placeholder: "e.g. 4950", hint: "Numbers only. Leave empty to show “Price on request”." }) +
+              input("pe-price", "price", "Price (LKR)", src.price == null ? "" : String(src.price), { inputmode: "numeric", max: 9, placeholder: "e.g. 4950", hint: "Numbers only. Leave empty to show “Price on request”." }) +
             "</div>" +
             (discountsDb()
               ? '<div class="field sale-fields"><span class="field__label">Sale (optional)</span>' +
                   '<div class="grid-3">' +
-                    input("pe-sale", "sale_price", "Sale price (Rs.)", src.sale_price == null ? "" : String(src.sale_price), { inputmode: "numeric", max: 9, placeholder: "e.g. 3950", hint: "Lower than the price. Leave empty for no sale." }) +
+                    input("pe-sale", "sale_price", "Sale price (LKR)", src.sale_price == null ? "" : String(src.sale_price), { inputmode: "numeric", max: 9, placeholder: "e.g. 3950", hint: "Lower than the price. Leave empty for no sale." }) +
                     input("pe-sale-starts", "sale_starts", "First day", src.sale_starts || "", { type: "date", hint: "Empty: starts straight away." }) +
                     input("pe-sale-ends", "sale_ends", "Last day", src.sale_ends || "", { type: "date", hint: "Empty: until you remove it." }) +
                   "</div>" +
@@ -1641,7 +1714,7 @@
         var label = has(m.name) ? m.name : "Row " + (i + 1);
         return '<tr data-mrow="' + i + '"><td><input class="mtable__name" type="text" maxlength="40" data-mname value="' + esc(m.name) + '" placeholder="e.g. Bust" aria-label="Measurement name, row ' + (i + 1) + '"></td>' +
           SIZES.map(function (s) {
-            return '<td><input type="text" inputmode="decimal" maxlength="12" data-msize="' + s + '" value="' + esc(m[s] == null ? "" : m[s]) + '" aria-label="' + esc(label) + ", size " + s + ', inches"></td>';
+            return '<td data-label="' + s + '"><input type="text" inputmode="decimal" maxlength="12" data-msize="' + s + '" value="' + esc(m[s] == null ? "" : m[s]) + '" aria-label="' + esc(label) + ", size " + s + ', inches"></td>';
           }).join("") +
           '<td><button class="mini-btn mini-btn--icon mini-btn--danger" type="button" data-ed="mremove" data-i="' + i + '" aria-label="Remove ' + esc(label) + '">' + icon("i-close") + "</button></td></tr>";
       }).join("") + "</tbody></table></div>";
@@ -1651,7 +1724,7 @@
   function collectProduct() {
     var ed = productEd, f = ed.form;
     readMeasurements();
-    var price = f.price.value.replace(/[\s,]/g, "").replace(/^rs\.?/i, "");
+    var price = f.price.value.replace(/[\s,]/g, "").replace(/^(rs\.?|lkr)/i, "");
     var cols = collectColours();
     var d = {
       name: f.name.value.trim(),
@@ -1675,7 +1748,7 @@
     };
     if (f.occasion) d.occasion = f.occasion.value.trim();     // after 12_product_details.sql
     if (discountsDb() && f.sale_price) {
-      var sale = f.sale_price.value.replace(/[\s,]/g, "").replace(/^rs\.?/i, "");
+      var sale = f.sale_price.value.replace(/[\s,]/g, "").replace(/^(rs\.?|lkr)/i, "");
       d.sale_price = sale === "" ? null : (/^\d+$/.test(sale) ? Number(sale) : f.sale_price.value.trim());
       d.sale_starts = f.sale_starts.value || null;
       d.sale_ends = f.sale_ends.value || null;
@@ -1741,7 +1814,7 @@
   function refreshSaleNote() {
     var ed = productEd, el = ed && ed.form && $("[data-sale-note]", ed.form);
     if (!el) return;
-    var f = ed.form, num = function (v) { v = v.replace(/[\s,]/g, "").replace(/^rs\.?/i, ""); return /^\d+$/.test(v) ? Number(v) : v === "" ? null : NaN; };
+    var f = ed.form, num = function (v) { v = v.replace(/[\s,]/g, "").replace(/^(rs\.?|lkr)/i, ""); return /^\d+$/.test(v) ? Number(v) : v === "" ? null : NaN; };
     var p = { price: num(f.price.value), sale_price: num(f.sale_price.value), sale_starts: f.sale_starts.value || null, sale_ends: f.sale_ends.value || null };
     var s = saleState(p), text = "";
     if (s) {
@@ -1973,7 +2046,7 @@
       }
       else if (typeof sp !== "number") bad.push([f.sale_price, "Numbers only, e.g. 3950. Leave it empty for no sale."]);
       else if (typeof d.price !== "number") bad.push([f.sale_price, "A sale needs the normal price too. Type the price above first."]);
-      else if (sp < 1) bad.push([f.sale_price, "At least Rs. 1. Leave it empty for no sale."]);
+      else if (sp < 1) bad.push([f.sale_price, "At least LKR 1. Leave it empty for no sale."]);
       else if (sp >= d.price) bad.push([f.sale_price, "The sale price must be lower than the price (" + formatPrice(d.price) + ")."]);
       if (d.sale_starts && d.sale_ends && d.sale_ends < d.sale_starts) bad.push([f.sale_ends, "The last day can’t be before the first day."]);
     }
@@ -2103,7 +2176,7 @@
         section("s2", "Delivery &amp; exchanges", "Shown under “Delivery &amp; exchanges” on the size guide page and on every product page. While the delivery time is empty, the size guide says “We confirm it on WhatsApp”; while the charge is empty, it uses the delivery options below.",
           '<div class="grid-2">' +
             input("st-dtime", "delivery_time", "Delivery time", s.delivery_time || "", { max: 120, placeholder: "e.g. 2–4 working days" }) +
-            input("st-dcharge", "delivery_charge", "Delivery charge", s.delivery_charge || "", { max: 120, placeholder: "e.g. Rs. 400" }) +
+            input("st-dcharge", "delivery_charge", "Delivery charge", s.delivery_charge || "", { max: 120, placeholder: "e.g. LKR 400" }) +
           "</div>" +
           textarea("st-exchange", "exchange_policy", "Exchange policy", s.exchange_policy || "", "e.g. Size exchanges within 7 days if unworn, with tags.", 4)) +
         section("s2b", "Checkout", "How customers get their order and how they can pay, on the website’s checkout page.",
@@ -2139,13 +2212,20 @@
               }).join("")
             : '<div class="notice"><p>To change these, first run <strong>supabase/12_product_details.sql</strong> in Supabase → SQL Editor (see README → Product page details), then reload this page. Until then every product shows: “' +
               TICK_LINES_DEFAULT.map(esc).join("” and “") + "”.</p></div>")) +
+        section("s7", "WhatsApp messages", "The ready-made messages behind the WhatsApp buttons on the Overview and on each order, one for each stage. {name} becomes the customer’s first name, {order} the order number and {total} the total. Everyone can read these settings, so never put private details in them.",
+          (templatesDb()
+            ? WA_TEMPLATES.map(function (t) {
+                var saved = s.whatsapp_templates && has(s.whatsapp_templates[t[0]]) ? String(s.whatsapp_templates[t[0]]) : t[2];
+                return textarea("st-wa-" + t[0], "wa_" + t[0], t[1], saved, "", 3).replace('maxlength="4000"', 'maxlength="600"');
+              }).join("") + '<p class="field__hint">Empty a box to go back to the standard wording.</p>'
+            : '<div class="notice"><p>To change these, first run <strong>supabase/14_whatsapp_templates.sql</strong> in Supabase → SQL Editor (see README → Overview), then reload this page. Until then the buttons use the standard wording, e.g. “' + esc(WA_TEMPLATES[3][2]) + '”</p></div>')) +
         section("s6", "Size guide", "The size guide page’s table. UK size: just the number, e.g. 14 (the website adds “UK”). Bust, waist and hip: body measurements in inches, a number or a range, e.g. 42–44; visitors can switch the table to cm (worked out for them, rounded to a whole cm). Empty boxes show “—”. Every product page’s “Size guide” link goes here.",
           '<div class="mtable-box"><table class="mtable"><thead><tr><th scope="col">Size</th><th scope="col">UK size</th><th scope="col">Bust (in)</th><th scope="col">Waist (in)</th><th scope="col">Hip (in)</th></tr></thead><tbody>' +
             guide.map(function (g) {
               return '<tr data-guide="' + g.size + '"><td class="mtable__size">' + g.size + "</td>" +
-                '<td><input type="text" maxlength="10" data-g="uk" value="' + esc(g.uk) + '" aria-label="Size ' + g.size + ', UK size" placeholder="e.g. ' + (UK_DEFAULTS[g.size] || "14") + '"></td>' +
+                '<td data-label="UK size"><input type="text" maxlength="10" data-g="uk" value="' + esc(g.uk) + '" aria-label="Size ' + g.size + ', UK size" placeholder="e.g. ' + (UK_DEFAULTS[g.size] || "14") + '"></td>' +
                 ["bust", "waist", "hip"].map(function (k) {
-                  return '<td><input type="text" maxlength="20" data-g="' + k + '" value="' + esc(g[k]) + '" aria-label="Size ' + g.size + ", " + k + ' (inches)" placeholder="e.g. 42–44"></td>';
+                  return '<td data-label="' + capital(k) + ' (in)"><input type="text" maxlength="20" data-g="' + k + '" value="' + esc(g[k]) + '" aria-label="Size ' + g.size + ", " + k + ' (inches)" placeholder="e.g. 42–44"></td>';
                 }).join("") + "</tr>";
             }).join("") +
           "</tbody></table></div>" +
@@ -2219,8 +2299,8 @@
           field("note", "Short note (optional)", { max: 200, placeholder: "e.g. 1–2 working days" }) +
         "</div>" +
         '<div class="grid-2">' +
-          field("fee", "Charge", { max: 6, numeric: true, prefix: "Rs.", placeholder: "Empty: agree on WhatsApp" }) +
-          field("free_over", "Free over (optional)", { max: 7, numeric: true, prefix: "Rs.", placeholder: "e.g. 15000" }) +
+          field("fee", "Charge", { max: 6, numeric: true, prefix: "LKR", placeholder: "Empty: agree on WhatsApp" }) +
+          field("free_over", "Free over (optional)", { max: 7, numeric: true, prefix: "LKR", placeholder: "e.g. 15000" }) +
         "</div>" +
         '<details class="dlv__districts"><summary>Where: <span data-dv-sum>' + esc(districtSummary(it.districts)) + "</span></summary>" +
           '<fieldset class="dlv__grid"><legend class="visually-hidden">Districts for ' + esc(title) + "</legend>" +
@@ -2246,7 +2326,7 @@
       }
       if (used[id]) { var n = 2; while (used[id + "-" + n]) n++; id = id + "-" + n; }
       used[id] = true;
-      function num(v) { v = String(v).replace(/[\s,]/g, "").replace(/^rs\.?/i, ""); return v === "" ? null : /^\d+$/.test(v) ? Number(v) : v; }
+      function num(v) { v = String(v).replace(/[\s,]/g, "").replace(/^(rs\.?|lkr)/i, ""); return v === "" ? null : /^\d+$/.test(v) ? Number(v) : v; }
       return { id: id, label: it.label.trim(), fee: num(it.fee), free_over: num(it.free_over), note: it.note.trim(), districts: it.districts.slice() };
     });
   }
@@ -2312,6 +2392,10 @@
     if (f.koko_enabled) out.koko_enabled = f.koko_enabled.checked;
     if (f.colour_note) out.colour_note = f.colour_note.value.trim();
     if (f.tick_0) out.tick_lines = [0, 1, 2].map(function (i) { return f["tick_" + i].value.trim(); }).filter(Boolean);
+    if (f.wa_shipped) {
+      out.whatsapp_templates = {};
+      WA_TEMPLATES.forEach(function (t) { var v = f["wa_" + t[0]].value.trim(); if (v) out.whatsapp_templates[t[0]] = v; });
+    }
     if (ed.delivery) {
       out.delivery_options = deliveryValue();
       out.payment_methods = ["whatsapp", "cod", "bank"].filter(function (k) { return f["pay_" + k] && f["pay_" + k].checked; });
@@ -2981,7 +3065,7 @@
   var promoPanel = $("[data-panel=discounts]");
   var promoEd = null;        // the open code editor, if any
   var promoBusy = false;     // saving a switch or deleting
-  var PROMO_KIND = { percent: "Percent off", amount: "Amount off (Rs.)", free_delivery: "Free delivery" };
+  var PROMO_KIND = { percent: "Percent off", amount: "Amount off (LKR)", free_delivery: "Free delivery" };
 
   /* true once 07 has been run (there's a promo_codes table) */
   function discountsDb() { return Array.isArray(data.promos); }
@@ -3159,7 +3243,7 @@
               '<div data-promo-value>' + input("pr-value", "value", "Percent off", num(src.value), { inputmode: "numeric", max: 7, placeholder: "e.g. 10" }) + "</div>" +
             "</div>") +
           section("p2", "Rules", "All optional. Dates go by Sri Lanka time, and both days count.",
-            input("pr-min", "min_total", "Minimum order (Rs.)", num(src.min_total), { inputmode: "numeric", max: 9, placeholder: "e.g. 10000", hint: "The pieces’ total before delivery. Empty: any order." }) +
+            input("pr-min", "min_total", "Minimum order (LKR)", num(src.min_total), { inputmode: "numeric", max: 9, placeholder: "e.g. 10000", hint: "The pieces’ total before delivery. Empty: any order." }) +
             '<div class="grid-2">' +
               input("pr-starts", "starts_on", "First day", src.starts_on || "", { type: "date", hint: "Empty: works straight away." }) +
               input("pr-ends", "ends_on", "Last day", src.ends_on || "", { type: "date", hint: "Empty: no end date." }) +
@@ -3191,18 +3275,18 @@
     $("[data-promo-ed=back]", promoPanel).addEventListener("click", function () { closePromo(false); });
     $("[data-promo-ed=cancel]", promoPanel).addEventListener("click", function () { closePromo(false); });
   }
-  /* the value box follows the kind: "Percent off", "Amount off (Rs.)", or none for free delivery */
+  /* the value box follows the kind: "Percent off", "Amount off (LKR)", or none for free delivery */
   function promoKindChanged() {
     var f = promoEd && promoEd.form;
     if (!f) return;
     var k = f.kind.value, box = $("[data-promo-value]", f), lab = $('label[for="pr-value"]', f);
     box.hidden = k === "free_delivery";
-    lab.textContent = k === "amount" ? "Amount off (Rs.)" : "Percent off";
+    lab.textContent = k === "amount" ? "Amount off (LKR)" : "Percent off";
     f.value.placeholder = k === "amount" ? "e.g. 1000" : "e.g. 10";
     clearFieldError(f.value);
   }
   function promoNum(v) {
-    v = String(v || "").replace(/[\s,]/g, "").replace(/^rs\.?/i, "").replace(/%$/, "");
+    v = String(v || "").replace(/[\s,]/g, "").replace(/^(rs\.?|lkr)/i, "").replace(/%$/, "");
     return v === "" ? null : /^\d+$/.test(v) ? Number(v) : NaN;
   }
   function collectPromo() {
@@ -3676,12 +3760,12 @@
   var PAY_METHOD = { whatsapp: "Agree on WhatsApp", cod: "Cash on delivery", bank: "Bank transfer", card: "Card" };
   var ORDERS_REFRESH_MS = 60000;
 
-  var orders = { list: [], loaded: false, loading: false, error: null };
+  var orders = { list: [], loaded: false, loading: false, error: null, known: null };   // known: the order ids seen so far, to spot new ones
   var orderFilter = { q: "", status: "", pay: "" };
   var orderEd = null;          // the open order, if any
   var ordersPanel = $("[data-panel=orders]");
 
-  function money(n) { return n == null ? "to be confirmed" : "Rs. " + Number(n).toLocaleString("en-LK"); }
+  function money(n) { return n == null ? "to be confirmed" : "LKR " + Number(n).toLocaleString("en-LK"); }
   function when(iso, withTime) {
     var d = new Date(iso);
     if (isNaN(d)) return "";
@@ -3716,12 +3800,75 @@
       ((o.items || []).length ? " (" + itemsText(o, "; ") + ")" : "") + ". ";
     return "https://wa.me/" + waNumberOf(o.customer_phone) + "?text=" + encodeURIComponent(text);
   }
+  /* Where an order is, in four steps (Overview → Order pipeline, and the Orders filter):
+       awaiting  Awaiting payment: requested or confirmed, not paid yet (bank transfer, or agree on WhatsApp)
+       topack    To pack: requested or confirmed, and paid (or cash on delivery: paid when it arrives)
+       shipped   Shipped
+       delivered Done
+     Cancelled orders are in none of them. */
+  var STAGES = {
+    awaiting: { label: "Awaiting payment", chip: "awaiting" },
+    topack: { label: "To pack", chip: "paid" },
+    shipped: { label: "Shipped", chip: "shipped" },
+    delivered: { label: "Done", chip: "delivered" }
+  };
+  function orderStage(o) {
+    if (o.status === "cancelled") return "cancelled";
+    if (o.status === "shipped" || o.status === "delivered") return o.status;
+    return o.payment_status === "paid" || o.payment_method === "cod" ? "topack" : "awaiting";
+  }
+  function needsAction(o) { var st = orderStage(o); return st === "awaiting" || st === "topack"; }
+  /* the one coloured badge that says where an order is */
+  function orderState(o) {
+    if (o.status === "cancelled") return { key: "cancelled", label: "Cancelled" };
+    if (o.status === "delivered") return { key: "delivered", label: "Delivered" };
+    if (o.status === "shipped") return { key: "shipped", label: "Shipped" };
+    if (o.payment_status === "paid") return { key: "paid", label: "Paid" };
+    if (o.payment_method === "cod") return { key: "awaiting", label: "Pay on delivery", cod: true };
+    return { key: "awaiting", label: "Awaiting payment" };
+  }
+  function stateBadge(o) {
+    var st = orderState(o);
+    return '<span class="ochip ochip--' + st.key + '">' + esc(st.label) + "</span>";
+  }
+  /* beside it in the Orders list: the progress while it's still being sorted out, and Refunded */
+  /* ---------- ready-made WhatsApp messages, one for each stage (Settings → WhatsApp messages, 14) ----------
+     {name} = the customer's first name, {order} = the order number, {total} = the total */
+  var WA_TEMPLATES = [
+    ["awaiting_payment", "Awaiting payment", "Hi {name}, thank you for your Curvana & Co order {order} ({total}). We're waiting for your payment: message us if you need our bank details."],
+    ["cash_on_delivery", "Pay on delivery (cash on delivery)", "Hi {name}, thank you for your Curvana & Co order {order}. We're getting it ready; please keep {total} ready to pay in cash when it arrives."],
+    ["paid", "Paid", "Hi {name}, we've received your payment for Curvana & Co order {order}. Thank you! We're packing it now."],
+    ["shipped", "Shipped", "Hi {name}, your Curvana & Co order {order} has been shipped!"],
+    ["delivered", "Delivered", "Hi {name}, your Curvana & Co order {order} has been delivered. We hope you love it!"],
+    ["cancelled", "Cancelled", "Hi {name}, your Curvana & Co order {order} has been cancelled. Message us if you have any questions."]
+  ];
+  function templatesDb() { return !!data.settings && Object.prototype.hasOwnProperty.call(data.settings, "whatsapp_templates"); }
+  function waTemplate(key) {
+    var saved = data.settings && data.settings.whatsapp_templates;
+    if (saved && typeof saved === "object" && has(saved[key])) return String(saved[key]);
+    for (var i = 0; i < WA_TEMPLATES.length; i++) if (WA_TEMPLATES[i][0] === key) return WA_TEMPLATES[i][2];
+    return "";
+  }
+  function stageTemplateKey(o) {
+    var st = orderState(o);
+    return st.key === "awaiting" ? (st.cod ? "cash_on_delivery" : "awaiting_payment") : st.key;
+  }
+  function waStageText(o) {
+    var first = String(o.customer_name || "").trim().split(/\s+/)[0] || "there";
+    return waTemplate(stageTemplateKey(o))
+      .replace(/\{name\}/g, first)
+      .replace(/\{order\}/g, o.order_number || "")
+      .replace(/\{total\}/g, o.total == null ? "the total we agree" : "LKR " + Number(o.total).toLocaleString("en-LK"));
+  }
+  function waStageLink(o) { return "https://wa.me/" + waNumberOf(o.customer_phone) + "?text=" + encodeURIComponent(waStageText(o)); }
+
   function statusChip(st) {
-    return '<span class="ochip ochip--' + esc(st) + '">' + esc((ORDER_STATUS[st] || {}).label || st) + "</span>";
+    if (st !== "requested" && st !== "confirmed") return "";
+    return '<span class="ochip ochip--' + esc(st) + '">' + esc(ORDER_STATUS[st].label) + "</span>";
   }
   function payChip(ps) {
-    if (!ps) return "";
-    return '<span class="ochip ochip--pay-' + esc(ps) + '">' + esc(PAY_STATUS[ps] || ps) + "</span>";
+    if (ps !== "refunded") return "";
+    return '<span class="ochip ochip--pay-refunded">' + esc(PAY_STATUS[ps]) + "</span>";
   }
   function findOrder(id) {
     for (var i = 0; i < orders.list.length; i++) if (orders.list[i].id === id) return orders.list[i];
@@ -3738,7 +3885,6 @@
   async function loadOrders(quiet) {
     if (orders.loading || !sb) return;
     orders.loading = true;
-    var before = orders.loaded ? orders.list.filter(isNewOrder).length : -1;
     if (!orders.loaded && !orderEd) ordersPanel.innerHTML = '<p class="loading-block" role="status">Loading orders…</p>';
     var r;
     try { r = await fetchOrders(); } catch (e) { r = { error: e }; }
@@ -3752,9 +3898,12 @@
     orders.error = null;
     orders.list = r.data || [];
     orders.loaded = true;
-    var now = orders.list.filter(isNewOrder).length;
+    // orders that weren't there last time (and weren't added from this dashboard): "New order …"
+    var arrived = orders.known ? orders.list.filter(function (o) { return !orders.known.has(o.id) && o.source !== "admin"; }) : [];
+    orders.known = new Set(orders.list.map(function (o) { return o.id; }));
+    if (arrived.length) newOrderAlert(arrived);
     updateNewCount();
-    if (quiet && before >= 0 && now > before) toast(plural(now - before, "new order") + " just came in. See the Orders tab.");
+    if (activeTab === "overview") renderOverview();
     if (!orderEd) {
       if (quiet && $("[data-orows]", ordersPanel)) renderOrderRows();
       else renderOrderList();
@@ -3776,18 +3925,26 @@
     renderOrderList();
     toast("Order " + num + " wasn't found. It may be older than the newest 1,000 orders, or the link may be wrong.", "error");
   }
+  /* the number beside Orders in the sidebar: orders that need you (awaiting payment, or to pack) */
   function updateNewCount() {
-    var n = orders.list.filter(isNewOrder).length, el = $("[data-new-orders]");
+    var n = orders.list.filter(needsAction).length, el = $("[data-new-orders]");
     if (!el) return;
     el.hidden = !n;
-    el.innerHTML = n ? n + '<span class="visually-hidden"> new</span>' : "";
+    el.innerHTML = n ? n + '<span class="visually-hidden"> ' + (n === 1 ? "needs" : "need") + " action</span>" : "";
+    // phones and tablets: the same number on the ☰ button, so it shows while the menu is closed
+    var m = $("[data-menu-count]");
+    if (m) {
+      m.hidden = !n;
+      m.innerHTML = n ? '<span class="visually-hidden">, </span>' + n + '<span class="visually-hidden"> ' + (n === 1 ? "order needs" : "orders need") + " action</span>" : "";
+    }
   }
 
   function ordFiltersOn() { return has(orderFilter.q) || has(orderFilter.status) || has(orderFilter.pay); }
   function visibleOrders() {
     var q = orderFilter.q.trim().toLowerCase(), qd = q.replace(/\D/g, "");
     return orders.list.filter(function (o) {
-      if (orderFilter.status === "new" ? !isNewOrder(o) : orderFilter.status && o.status !== orderFilter.status) return false;
+      var f = orderFilter.status;
+      if (f === "new" ? !isNewOrder(o) : f === "awaiting" || f === "topack" ? orderStage(o) !== f : f && o.status !== f) return false;
       if (orderFilter.pay && o.payment_status !== orderFilter.pay) return false;
       if (!q) return true;
       var hay = [o.order_number, o.customer_name, o.customer_email, o.city, o.district, o.customer_phone, o.promo_code, itemsText(o)].join(" ").toLowerCase();
@@ -3818,6 +3975,8 @@
         '<div class="field"><label for="o-status">Progress</label><select id="o-status" data-ostatus>' +
           '<option value="">All orders</option>' +
           '<option value="new"' + (orderFilter.status === "new" ? " selected" : "") + ">New (not opened yet)</option>" +
+          '<option value="awaiting"' + (orderFilter.status === "awaiting" ? " selected" : "") + ">Awaiting payment</option>" +
+          '<option value="topack"' + (orderFilter.status === "topack" ? " selected" : "") + ">To pack (paid, or cash on delivery)</option>" +
           ORDER_STATUS_KEYS.map(function (k) { return '<option value="' + k + '"' + (orderFilter.status === k ? " selected" : "") + ">" + ORDER_STATUS[k].label + "</option>"; }).join("") +
         "</select></div>" +
         '<div class="field"><label for="o-pay">Payment</label><select id="o-pay" data-opay>' +
@@ -3846,7 +4005,7 @@
         '<p class="orow__total">' + (o.total == null ? "Total to be confirmed" : esc(money(o.total))) + "</p>" +
         (has(o.promo_code) ? '<p class="orow__pay">Code ' + esc(o.promo_code) + (o.discount ? " (−" + esc(money(o.discount)) + ")" : "") + "</p>" : "") +
         '<p class="orow__pay">' + esc(PAY_METHOD[o.payment_method] || "") + "</p>" +
-        '<p class="orow__chips">' + statusChip(o.status) + payChip(o.payment_status) + "</p>" +
+        '<p class="orow__chips">' + stateBadge(o) + statusChip(o.status) + payChip(o.payment_status) + "</p>" +
       "</div>" +
       '<div class="orow__actions">' +
         '<button class="mini-btn" type="button" data-oact="open" aria-label="Open order ' + num + '">Open</button>' +
@@ -3923,6 +4082,7 @@
           '<button class="back-btn" type="button" data-od="back">' + icon("i-arrow-l") + "All orders</button>" +
           '<div class="panel-actions">' +
             (waNumberOf(phone) ? '<a class="btn btn--solid btn--sm" href="' + esc(waToCustomer(o)) + '" target="_blank" rel="noopener">' + icon("i-wa") + "Message on WhatsApp</a>" : "") +
+            (waNumberOf(phone) ? '<a class="btn btn--outline btn--sm" href="' + esc(waStageLink(o)) + '" target="_blank" rel="noopener">' + icon("i-wa") + "Send “" + esc(orderState(o).label) + "” message</a>" : "") +
             (o.public_token ? '<a class="mini-btn" href="/order.html?t=' + encodeURIComponent(o.public_token) + '" target="_blank" rel="noopener noreferrer">Customer’s page</a>' : "") +
           "</div>" +
           '<h1 class="editor-title" tabindex="-1" data-otitle>Order ' + esc(o.order_number) + "</h1>" +
@@ -3938,10 +4098,10 @@
                   var name = esc(it.name) + (sub ? '<span class="otable__sub">' + esc(sub) + "</span>" : "");
                   var href = it.slug ? "/product/" + encodeURIComponent(it.slug) + (has(it.colour_id) ? "?colour=" + encodeURIComponent(it.colour_id) : "") : "";   // an old address is sent on (worker.js)
                   return "<tr><td>" + (href ? '<a class="text-link" href="' + href + '" target="_blank" rel="noopener">' + name + "</a>" : name) + "</td>" +
-                    "<td>" + esc(it.size) + "</td><td>" + esc(it.qty) + "</td>" +
-                    "<td>" + (it.price == null ? "On request" : esc(money(it.price)) +
+                    '<td data-label="Size">' + esc(it.size) + '</td><td data-label="Qty">' + esc(it.qty) + "</td>" +
+                    '<td data-label="Price">' + (it.price == null ? "On request" : esc(money(it.price)) +
                       (typeof it.was_price === "number" && it.was_price > it.price ? '<span class="otable__sub">Sale, was <s>' + esc(money(it.was_price)) + "</s></span>" : "")) + "</td>" +
-                    "<td>" + (it.price == null ? "—" : esc(money(it.price * (it.qty || 1)))) + "</td></tr>";
+                    '<td data-label="Total">' + (it.price == null ? "—" : esc(money(it.price * (it.qty || 1)))) + "</td></tr>";
                 }).join("") +
               "</tbody></table></div>" +
               '<dl class="ototals">' +
@@ -4139,10 +4299,539 @@
     toast("Downloaded " + name + " (" + plural(list.length, "order") + ")." + (notes.error ? " The private notes couldn't be added." : " It has customers’ personal details: keep it private."));
   }
 
-  // check for new orders every minute while the dashboard is open
+  // check for new orders every minute while the dashboard is open (also in a background browser tab,
+  // so the sound can tell you; browsers may check less often there)
   setInterval(function () {
-    if (currentUser && entered && data.loaded && !orderEd && document.visibilityState === "visible") loadOrders(true);
+    if (currentUser && entered && data.loaded) loadOrders(true);
   }, ORDERS_REFRESH_MS);
+
+  /* ---------- "New order CUR-0015 from Hiruni · LKR 7,290" ---------- */
+  var alertBar = $("[data-order-alert]");
+  function lkr(n) { return n == null ? "total to confirm" : "LKR " + Number(n).toLocaleString("en-LK"); }
+  function firstName(o) { return String(o.customer_name || "").trim().split(/\s+/)[0] || "a customer"; }
+  function newOrderAlert(list) {
+    var o = list[0];
+    alertBar.innerHTML =
+      '<p class="order-alert__text">New order <strong>' + esc(o.order_number) + "</strong> from " + esc(firstName(o)) + " · " + esc(lkr(o.total)) +
+        (list.length > 1 ? " (and " + esc(plural(list.length - 1, "more order")) + ")" : "") + "</p>" +
+      '<button class="order-alert__open" type="button" data-alert-open="' + esc(o.id) + '">Open ' + esc(o.order_number) + "</button>" +
+      '<button class="order-alert__close" type="button" data-alert-close aria-label="Close this message">' + icon("i-close") + "</button>";
+    alertBar.hidden = false;
+    chime();
+  }
+  function hideOrderAlert() { if (alertBar) { alertBar.hidden = true; alertBar.innerHTML = ""; } }
+  alertBar.addEventListener("click", function (e) {
+    var open = e.target.closest("[data-alert-open]");
+    if (open) { var o = findOrder(open.getAttribute("data-alert-open")); hideOrderAlert(); if (o) goToOrder(o); return; }
+    if (e.target.closest("[data-alert-close]")) { hideOrderAlert(); var m = $("#main"); if (m) m.focus({ preventScroll: true }); }
+  });
+
+  /* open one order from anywhere (Overview, the alert); asks first if another one has unsaved changes */
+  async function goToOrder(o) {
+    if (orderEd && orderEd.id !== o.id) {
+      if (orderDirty() && !(await confirmDiscard())) return;
+      orderEd.closed = true; orderEd = null;
+    }
+    selectTab("orders", false);
+    if (!orderEd) openOrder(o);
+    else { window.scrollTo(0, 0); $("[data-otitle]", ordersPanel).focus({ preventScroll: true }); }
+  }
+  /* the Orders list with one filter on (Overview → pipeline, to do, top customers) */
+  async function goToOrders(filter) {
+    if (orderEd) {
+      if (orderDirty() && !(await confirmDiscard())) return;
+      orderEd.closed = true; orderEd = null;
+    }
+    orderFilter.q = filter.q || ""; orderFilter.status = filter.status || ""; orderFilter.pay = "";
+    selectTab("orders", false);
+    renderOrderList("[data-olist-title]");
+    window.scrollTo(0, 0);
+  }
+
+  /* a soft two-note chime (made in the browser: no sound file). Off with the bell button on the Overview;
+     remembered on this device. Browsers only allow sound after you've clicked or typed on the page once. */
+  var SOUND_KEY = "curvana-admin-sound";
+  var audio = null;
+  function soundOn() { try { return localStorage.getItem(SOUND_KEY) !== "off"; } catch (e) { return true; } }
+  function setSound(on) { try { localStorage.setItem(SOUND_KEY, on ? "on" : "off"); } catch (e) { /* private mode: for this visit only */ } }
+  function unlockAudio() {
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    if (!audio) { try { audio = new AC(); } catch (e) { return; } }
+    if (audio.state === "suspended") audio.resume().catch(function () {});
+  }
+  document.addEventListener("pointerdown", unlockAudio, { passive: true });
+  document.addEventListener("keydown", unlockAudio);
+  function chime() {
+    if (!soundOn() || !audio || audio.state !== "running") return;
+    var t = audio.currentTime;
+    [[659.25, 0], [987.77, 0.16]].forEach(function (n) {
+      var osc = audio.createOscillator(), gain = audio.createGain();
+      osc.type = "sine";
+      osc.frequency.value = n[0];
+      gain.gain.setValueAtTime(0.0001, t + n[1]);
+      gain.gain.exponentialRampToValueAtTime(0.12, t + n[1] + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + n[1] + 0.9);
+      osc.connect(gain); gain.connect(audio.destination);
+      osc.start(t + n[1]); osc.stop(t + n[1] + 1);
+    });
+  }
+
+  /* ------------------------------------------------------------------
+     OVERVIEW: the first page after signing in. Everything here is worked
+     out in this page from what the dashboard has already loaded (orders,
+     products) plus today's visits from the Visitors function, so it
+     reads nothing new from the database and changes nothing in it.
+     Sri Lanka dates and times throughout. Cancelled orders never count
+     as sales.
+     ------------------------------------------------------------------ */
+  var ovPanel = $("[data-panel=overview]");
+  var ov = { search: "", showTable: false, visits: undefined, visitsAt: 0, visitsLoading: false };
+  var LOW_STOCK = 2;            // a colour + size with this many or fewer left is "low"
+  var lkDayFmt = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Colombo", year: "numeric", month: "2-digit", day: "2-digit" });
+  function lkDate(iso) { var d = new Date(iso); return isNaN(d) ? "" : lkDayFmt.format(d); }
+  /* "2026-12-23" ± days */
+  function shiftDay(ymd, n) {
+    var p = ymd.split("-").map(Number), d = new Date(Date.UTC(p[0], p[1] - 1, p[2] + n));
+    return d.toISOString().slice(0, 10);
+  }
+  function dayLabel(ymd, long) {
+    var p = ymd.split("-").map(Number), d = new Date(Date.UTC(p[0], p[1] - 1, p[2]));
+    return d.toLocaleDateString("en-GB", long ? { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" } : { weekday: "short", day: "numeric", timeZone: "UTC" });
+  }
+  function compact(n) {
+    n = Number(n) || 0;
+    if (n >= 1000000) return (Math.round(n / 100000) / 10) + "M";
+    if (n >= 10000) return (Math.round(n / 100) / 10) + "k";
+    return n.toLocaleString("en-LK");
+  }
+  function orderValue(o) { return typeof o.total === "number" ? o.total : typeof o.subtotal === "number" ? o.subtotal : 0; }
+  function liveOrders() { return orders.list.filter(function (o) { return o.status !== "cancelled"; }); }
+  function salesOn(day) {
+    var n = 0, c = 0;
+    liveOrders().forEach(function (o) { if (lkDate(o.created_at) === day) { n += orderValue(o); c++; } });
+    return { total: n, count: c };
+  }
+  function ago(iso) {
+    var m = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+    if (!isFinite(m)) return "";
+    if (m < 1) return "just now";
+    if (m < 60) return m + " min ago";
+    if (m < 24 * 60) return plural(Math.round(m / 60), "hour") + " ago";
+    return when(iso, false);
+  }
+  function thumbHTML(ph) {
+    var src = ph ? photoUrl(ph.small || ph.src) : "";
+    return '<span class="ov-thumb">' + (src ? '<img src="' + esc(src) + '" alt="" loading="lazy" decoding="async">' : "") + "</span>";
+  }
+
+  /* colour + size options on the shop with 2 or fewer left (stock counts only: a size with no count
+     isn't counted), fewest first. Each: {p, c, size, n, label} */
+  function stockAlerts() {
+    var out = [];
+    data.products.forEach(function (p) {
+      if (!p.published) return;
+      var cols = Array.isArray(p.colours) && p.colours.length ? p.colours : [{ name: p.colour || "", sizes: p.sizes || [], stock: p.stock || {}, photos: p.photos || [] }];
+      cols.forEach(function (c) {
+        var stock = c.stock || {}, on = c.sizes || [];
+        SIZES.forEach(function (size) {
+          var n = stock[size];
+          if (typeof n !== "number" || n > LOW_STOCK) return;
+          if (on.indexOf(size) < 0) n = 0;
+          out.push({ p: p, c: c, size: size, n: n,
+            label: p.name + (cols.length > 1 && has(c.name) ? " · " + c.name : "") + " · " + size,
+            photo: (c.photos || [])[0] || productPhotos(p)[0] });
+        });
+      });
+    });
+    return out.sort(function (a, b) { return a.n - b.n || String(a.label).localeCompare(String(b.label)); });
+  }
+  function stockBadge(n) {
+    return n <= 0 ? '<span class="ochip ochip--red">Sold out</span>'
+      : '<span class="ochip ochip--' + (n === 1 ? "amber" : "green") + '">' + n + " left</span>";
+  }
+  function bestSellers() {
+    var since = Date.now() - 30 * 24 * 3600 * 1000, map = {};
+    liveOrders().forEach(function (o) {
+      if (new Date(o.created_at).getTime() < since) return;
+      (o.items || []).forEach(function (it) {
+        var key = it.product_id || it.slug || it.name;
+        if (!key) return;
+        var e = map[key] || (map[key] = { key: key, id: it.product_id, name: it.name, units: 0, sales: 0 });
+        var q = Number(it.qty) || 1;
+        e.units += q;
+        if (typeof it.price === "number") e.sales += it.price * q;
+      });
+    });
+    return Object.keys(map).map(function (k) {
+      var e = map[k], p = e.id ? findProduct(e.id) : null;
+      e.product = p; if (p) e.name = p.name;
+      return e;
+    }).sort(function (a, b) { return b.units - a.units || b.sales - a.sales; });
+  }
+  /* customers, from the orders: one per phone number (or email, or name) */
+  function customers(includeCancelled) {
+    var map = {};
+    orders.list.forEach(function (o) {
+      if (!includeCancelled && o.status === "cancelled") return;
+      var key = waNumberOf(o.customer_phone) || String(o.customer_email || "").toLowerCase() || String(o.customer_name || "").toLowerCase();
+      if (!key) return;
+      var c = map[key] || (map[key] = { key: key, name: o.customer_name, phone: o.customer_phone, email: o.customer_email, orders: 0, spent: 0, last: o.created_at });
+      c.orders++;
+      c.spent += orderValue(o);
+      if (o.created_at > c.last) { c.last = o.created_at; c.name = o.customer_name; }
+    });
+    return Object.keys(map).map(function (k) { return map[k]; });
+  }
+
+  /* ---------- the page ---------- */
+  function renderOverviewLoading() {
+    if (ovPanel.querySelector("[data-ov-root]")) return;
+    ovPanel.innerHTML = '<div class="panel-head"><div><h1 class="panel-title" tabindex="-1">Overview</h1></div></div><p class="loading-block" role="status">Loading the overview…</p>';
+  }
+  function greeting() {
+    var h = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Colombo", hour: "numeric", hourCycle: "h23" }).format(new Date()));
+    return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
+  }
+  function renderOverview() {
+    if (!data.loaded) { renderOverviewLoading(); return; }
+    var root = ovPanel.querySelector("[data-ov-root]");
+    if (!root) {
+      var hadFocus = ovPanel.contains(document.activeElement);
+      ovPanel.innerHTML =
+        '<div data-ov-root>' +
+          '<div class="ov-hello">' +
+            '<div><p class="ov-hello__date" data-ov-date></p><h1 class="ov-hello__title" tabindex="-1" data-ov-greet></h1></div>' +
+            '<div class="ov-quick">' +
+              '<button class="btn btn--solid" type="button" data-ov-act="new-product">' + icon("i-plus") + "Add product</button>" +
+              '<button class="btn btn--outline" type="button" data-ov-act="orders">View orders</button>' +
+              '<a class="btn btn--outline" href="/" target="_blank" rel="noopener">View site<span class="visually-hidden"> (opens in a new tab)</span></a>' +
+              '<button class="btn btn--outline ov-sound" type="button" data-ov-act="sound" aria-pressed="true" data-k="sound"></button>' +
+            "</div>" +
+          "</div>" +
+          '<div class="ov-search" role="search">' +
+            '<label class="visually-hidden" for="ov-q">Search orders, products and customers</label>' +
+            '<div class="ov-search__box">' + icon("i-search") +
+              '<input id="ov-q" type="search" placeholder="Search orders, products and customers: number, name, phone…" autocomplete="off" data-ov-q aria-describedby="ov-q-count" aria-controls="ov-results">' +
+            "</div>" +
+            '<p class="visually-hidden" id="ov-q-count" aria-live="polite" data-ov-count></p>' +
+            '<div class="ov-results card" id="ov-results" data-ov-results hidden></div>' +
+          "</div>" +
+          '<section class="ov-stats" aria-label="Today" data-ov="stats"></section>' +
+          '<div class="ov-grid">' +
+            '<div class="ov-col">' +
+              '<section class="card" aria-labelledby="ov-sales-t" data-ov="sales"></section>' +
+              '<section class="card" aria-labelledby="ov-pipe-t" data-ov="pipe"></section>' +
+              '<section class="card" aria-labelledby="ov-recent-t" data-ov="recent"></section>' +
+              '<section class="card" aria-labelledby="ov-best-t" data-ov="best"></section>' +
+            "</div>" +
+            '<div class="ov-col">' +
+              '<section class="card" aria-labelledby="ov-todo-t" data-ov="todo"></section>' +
+              '<section class="card" aria-labelledby="ov-stock-t" data-ov="stock"></section>' +
+              '<section class="card" aria-labelledby="ov-cust-t" data-ov="customers"></section>' +
+            "</div>" +
+          "</div>" +
+        "</div>";
+      $("[data-ov-q]", ovPanel).value = ov.search;
+      if (hadFocus) $("[data-ov-greet]", ovPanel).focus({ preventScroll: true });
+    }
+    // keep the keyboard where it was when the numbers are redrawn (every minute)
+    var active = document.activeElement, key = active && ovPanel.contains(active) && active.getAttribute("data-k");
+    $("[data-ov-date]", ovPanel).textContent = dayLabel(lkToday(), true) + " " + lkToday().slice(0, 4);
+    $("[data-ov-greet]", ovPanel).textContent = greeting();
+    var snd = $("[data-ov-act=sound]", ovPanel), on = soundOn();
+    snd.setAttribute("aria-pressed", on ? "true" : "false");
+    snd.innerHTML = icon(on ? "i-bell" : "i-bell-off") + (on ? "Sound on" : "Sound off") + '<span class="visually-hidden"> for new orders</span>';
+    ovStats(); ovSales(); ovPipe(); ovRecent(); ovBest(); ovTodo(); ovStock(); ovCustomers();
+    ovResults();
+    if (key) { var back = $('[data-k="' + key + '"]', ovPanel); if (back) back.focus({ preventScroll: true }); }
+  }
+
+  function ordersProblem() { return !orders.loaded && orders.error; }
+  function ovStats() {
+    var box = $("[data-ov=stats]", ovPanel), t = lkToday(), y = shiftDay(t, -1), month = t.slice(0, 7);
+    var ok = orders.loaded, dash = '<span aria-label="not available">—</span>';
+    var todays = ok ? liveOrders().filter(function (o) { return lkDate(o.created_at) === t; }) : [];
+    var awaitingToday = todays.filter(function (o) { return orderStage(o) === "awaiting"; }).length;
+    var st = salesOn(t), sy = salesOn(y);
+    var monthTotal = 0;
+    if (ok) liveOrders().forEach(function (o) { if (lkDate(o.created_at).slice(0, 7) === month) monthTotal += orderValue(o); });
+    var change = "";
+    if (ok) {
+      if (!sy.total) change = st.total ? '<span class="ov-change ov-change--up">New</span> vs nothing yesterday' : "Nothing yesterday either";
+      else {
+        var pct = Math.round((st.total - sy.total) * 100 / sy.total);
+        change = '<span class="ov-change ov-change--' + (pct > 0 ? "up" : pct < 0 ? "down" : "same") + '">' + (pct > 0 ? "+" : pct < 0 ? "−" : "") + Math.abs(pct) + "%</span> vs yesterday (" + esc(lkr(sy.total)) + ")";
+      }
+    }
+    var v = ov.visits, alerts = data.loaded ? stockAlerts() : null;
+    var soldOut = alerts ? alerts.filter(function (a) { return a.n <= 0; }).length : 0;
+    box.innerHTML =
+      '<div class="card ov-stat"><h2 class="ov-stat__label">New orders today</h2>' +
+        '<p class="ov-stat__num">' + (ok ? todays.length : dash) + "</p>" +
+        '<p class="ov-stat__sub">' + (ok ? (todays.length ? "<strong>" + awaitingToday + "</strong> " + (awaitingToday === 1 ? "awaits" : "await") + " payment" : "None yet today") : "Orders didn’t load") + "</p></div>" +
+      '<div class="card ov-stat"><h2 class="ov-stat__label">Sales today</h2>' +
+        '<p class="ov-stat__num">' + (ok ? "<small>LKR</small>" + esc(st.total.toLocaleString("en-LK")) : dash) + "</p>" +
+        '<p class="ov-stat__sub">' + (ok ? change + "<br>This month: <strong>" + esc(lkr(monthTotal)) + "</strong>" : "Orders didn’t load") + "</p></div>" +
+      '<div class="card ov-stat"><h2 class="ov-stat__label">Visitors today</h2>' +
+        '<p class="ov-stat__num">' + (typeof v === "number" ? esc(v.toLocaleString("en-GB")) : v === undefined ? "…" : dash) + "</p>" +
+        '<p class="ov-stat__sub">' + (typeof v === "number"
+          ? (v && ok ? "<strong>" + (Math.round(todays.length * 1000 / v) / 10) + "%</strong> became orders (" + plural(todays.length, "order") + " ÷ " + plural(v, "visit") + ")" : "Conversion shows once there are visits")
+          : v === undefined ? "Loading…" : "Visitors didn’t load. See the Visitors page.") + "</p></div>" +
+      '<div class="card ov-stat"><h2 class="ov-stat__label">Low stock</h2>' +
+        '<p class="ov-stat__num">' + (alerts ? alerts.length : dash) + "</p>" +
+        '<p class="ov-stat__sub">' + (alerts ? (alerts.length ? "Colour + size options with " + LOW_STOCK + " or fewer left" + (soldOut ? ", <strong>" + soldOut + "</strong> sold out" : "") : "Nothing is running low") : "Products didn’t load") + "</p></div>";
+  }
+
+  /* sales, last 7 days: one bar a day (today in black), "Show as table" for the numbers */
+  function ovSales() {
+    var box = $("[data-ov=sales]", ovPanel), t = lkToday();
+    var days = [];
+    for (var i = 6; i >= 0; i--) { var d = shiftDay(t, -i), s = salesOn(d); days.push({ day: d, total: s.total, count: s.count, today: i === 0 }); }
+    var week = days.reduce(function (n, d) { return n + d.total; }, 0);
+    box.innerHTML =
+      '<div class="card__head"><h2 class="card__title" id="ov-sales-t">Sales, last 7 days</h2>' +
+        (orders.loaded ? '<button class="ov-table-toggle" type="button" data-ov-act="table" aria-expanded="' + ov.showTable + '" aria-controls="ov-sales-table" data-k="table">' + (ov.showTable ? "Show as chart" : "Show as table") + "</button>" : "") + "</div>" +
+      '<div class="card__body">' +
+        (!orders.loaded ? '<p class="card__empty">' + (ordersProblem() ? "— The orders didn’t load." : "Loading…") + "</p>"
+          : ov.showTable
+            ? '<table class="ov-table" id="ov-sales-table"><thead><tr><th scope="col">Day</th><th scope="col">Orders</th><th scope="col">Sales</th></tr></thead><tbody>' +
+                days.map(function (d) { return '<tr' + (d.today ? ' class="is-today"' : "") + '><th scope="row">' + esc(dayLabel(d.day) + (d.today ? " (today)" : "")) + "</th><td>" + d.count + "</td><td>" + esc(lkr(d.total)) + "</td></tr>"; }).join("") +
+                '<tr><th scope="row">7 days</th><td>' + days.reduce(function (n, d) { return n + d.count; }, 0) + "</td><td>" + esc(lkr(week)) + "</td></tr>" +
+              "</tbody></table>"
+            : '<div class="ov-chart" data-ov-chart></div><p class="ov-chart__note">' + esc(lkr(week)) + " in 7 days. Cancelled orders aren’t counted.</p>") +
+      "</div>";
+    if (orders.loaded && !ov.showTable) drawSalesChart(days);
+  }
+  function drawSalesChart(days) {
+    var box = $("[data-ov-chart]", ovPanel);
+    if (!box) return;
+    var W = Math.max(240, Math.round(box.clientWidth || 520)), H = W < 420 ? 170 : 200;
+    var T = 22, B = 26, L = 0, R = 0, ih = H - T - B, n = days.length, slot = (W - L - R) / n, bw = Math.min(44, slot * 0.6);
+    var max = Math.max.apply(null, days.map(function (d) { return d.total; })) || 1;
+    var bars = days.map(function (d, i) {
+      var h = d.total ? Math.max(2, Math.round(d.total / max * ih)) : 0, x = L + slot * i + (slot - bw) / 2, y = T + ih - h;
+      var tip = dayLabel(d.day) + (d.today ? " (today)" : "") + ": " + lkr(d.total) + ", " + plural(d.count, "order");
+      return '<g><title>' + esc(tip) + "</title>" +
+        '<rect class="ov-chart__hit" x="' + (L + slot * i) + '" y="0" width="' + slot + '" height="' + H + '"/>' +
+        '<rect class="ov-chart__bar' + (d.today ? " ov-chart__bar--today" : "") + '" x="' + x.toFixed(1) + '" y="' + y + '" width="' + bw.toFixed(1) + '" height="' + h + '"/>' +
+        (d.total ? '<text class="ov-chart__val" x="' + (x + bw / 2).toFixed(1) + '" y="' + (y - 6) + '" text-anchor="middle">' + esc(compact(d.total)) + "</text>" : "") +
+        '<text class="ov-chart__tick' + (d.today ? " ov-chart__tick--today" : "") + '" x="' + (x + bw / 2).toFixed(1) + '" y="' + (H - 6) + '" text-anchor="middle">' + esc(d.today ? "Today" : dayLabel(d.day)) + "</text></g>";
+    }).join("");
+    var summary = "Sales, last 7 days: " + days.map(function (d) { return dayLabel(d.day) + " " + lkr(d.total); }).join(", ") + ".";
+    box.innerHTML = '<svg class="ov-chart__svg" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="' + esc(summary) + '">' +
+      '<line class="ov-chart__grid" x1="0" x2="' + W + '" y1="' + (T + ih + 0.5) + '" y2="' + (T + ih + 0.5) + '"/>' + bars + "</svg>";
+  }
+
+  function ovPipe() {
+    var box = $("[data-ov=pipe]", ovPanel), counts = { awaiting: 0, topack: 0, shipped: 0, delivered: 0 };
+    orders.list.forEach(function (o) { var st = orderStage(o); if (counts[st] !== undefined) counts[st]++; });
+    box.innerHTML = '<div class="card__head"><h2 class="card__title" id="ov-pipe-t">Order pipeline</h2><button class="card__link" type="button" data-ov-act="orders" data-k="pipe-all">All orders</button></div>' +
+      '<div class="ov-pipe" style="margin-top: var(--space-3); border-top: 1px solid var(--admin-line)">' +
+        Object.keys(STAGES).map(function (k) {
+          return '<button class="ov-pipe__step" type="button" data-ov-act="stage" data-stage="' + k + '" data-k="stage-' + k + '">' +
+            '<span class="ov-pipe__num">' + (orders.loaded ? counts[k] : "—") + "</span>" +
+            '<span class="ov-pipe__label">' + esc(STAGES[k].label) + '<span class="visually-hidden">: show these orders</span></span></button>';
+        }).join("") +
+      "</div>";
+  }
+
+  function ovRecent() {
+    var box = $("[data-ov=recent]", ovPanel), list = orders.list.slice(0, 5);
+    box.innerHTML = '<div class="card__head"><h2 class="card__title" id="ov-recent-t">Recent orders</h2><button class="card__link" type="button" data-ov-act="orders" data-k="recent-all">View all</button></div>' +
+      (!orders.loaded ? '<div class="card__body"><p class="card__empty">' + (ordersProblem() ? "— The orders didn’t load." : "Loading…") + "</p></div>"
+        : !list.length ? '<div class="card__body"><p class="card__empty">No orders yet. Orders placed on the website appear here.</p></div>'
+        : '<ul class="ov-list" style="margin-top: var(--space-2)">' + list.map(function (o) {
+            var wa = waNumberOf(o.customer_phone);
+            return "<li><div class=\"ov-recent\">" +
+              '<button class="ov-recent__open" type="button" data-ov-act="order" data-id="' + esc(o.id) + '" data-k="recent-' + esc(o.id) + '">' +
+                '<p class="ov-row__title">' + esc(o.order_number) + " <span>· " + esc(o.customer_name) + "</span></p>" +
+                '<p class="ov-row__meta">' + esc(ago(o.created_at)) + " · " + esc(plural(orderPieces(o), "piece")) + "</p></button>" +
+              '<div class="ov-recent__side"><span>' + esc(lkr(o.total)) + "</span>" + stateBadge(o) + "</div>" +
+              (wa ? '<a class="mini-btn ov-wa" href="' + esc(waStageLink(o)) + '" target="_blank" rel="noopener" data-k="wa-' + esc(o.id) + '" aria-label="WhatsApp ' + esc(o.customer_name) + " about " + esc(o.order_number) + " (" + esc(orderState(o).label) + ' message)">' + icon("i-wa") + "WhatsApp</a>" : "<span></span>") +
+            "</div></li>";
+          }).join("") + "</ul>");
+  }
+
+  function ovTodo() {
+    var box = $("[data-ov=todo]", ovPanel), items = [];
+    var head = '<div class="card__head"><h2 class="card__title" id="ov-todo-t">To do</h2></div>';
+    if (!orders.loaded && !data.loaded) { box.innerHTML = head + '<div class="card__body"><p class="card__empty">Loading…</p></div>'; return; }
+    function group(list, max, one, more, mark, filter) {
+      list.slice(0, max).forEach(function (o) { items.push(one(o)); });
+      if (list.length > max) items.push({ text: "+ " + (list.length - max) + " " + more, mark: mark, act: filter });
+    }
+    var awaiting = orders.list.filter(function (o) { return orderStage(o) === "awaiting"; }).reverse();   // oldest first
+    var pack = orders.list.filter(function (o) { return orderStage(o) === "topack"; }).reverse();
+    group(awaiting, 3, function (o) {
+      return { text: "Check payment for <strong>" + esc(o.order_number) + "</strong>", meta: esc(o.customer_name) + " · " + esc(lkr(o.total)) + " · " + esc(ago(o.created_at)), mark: "amber", act: 'data-ov-act="order" data-id="' + esc(o.id) + '"', k: "todo-o-" + o.id };
+    }, "more payments to check", "amber", 'data-ov-act="stage" data-stage="awaiting"');
+    group(pack, 3, function (o) {
+      return { text: "Pack <strong>" + esc(o.order_number) + "</strong>", meta: esc(o.customer_name) + " · " + esc(plural(orderPieces(o), "piece")) + (o.payment_method === "cod" && o.payment_status !== "paid" ? " · cash on delivery" : " · paid"), mark: "", act: 'data-ov-act="order" data-id="' + esc(o.id) + '"', k: "todo-p-" + o.id };
+    }, "more orders to pack", "", 'data-ov-act="stage" data-stage="topack"');
+    if (data.loaded) {
+      var low = stockAlerts();
+      low.slice(0, 3).forEach(function (a, i) {
+        items.push({ text: "Restock <strong>" + esc(a.label) + "</strong>", meta: a.n <= 0 ? "Sold out" : a.n + " left", mark: a.n <= 0 ? "red" : "amber", act: 'data-ov-act="product" data-id="' + esc(a.p.id) + '"', k: "todo-s-" + i });
+      });
+      if (low.length > 3) items.push({ text: "+ " + (low.length - 3) + " more sizes running low", mark: "amber", act: 'data-ov-act="products"', k: "todo-s-more" });
+    }
+    items.forEach(function (it, i) { if (!it.k) it.k = "todo-more-" + i; });
+    box.innerHTML = head + (items.length
+      ? '<ul class="ov-list" style="margin-top: var(--space-2)">' + items.map(function (it) {
+          return '<li><button class="ov-row" type="button" ' + it.act + ' data-k="' + esc(it.k) + '">' +
+            '<span class="ov-todo__mark' + (it.mark ? " ov-todo__mark--" + it.mark : "") + '" aria-hidden="true"></span>' +
+            '<span class="ov-row__main"><span class="ov-row__title" style="display:block;font-weight:400">' + it.text + "</span>" +
+              (it.meta ? '<span class="ov-row__meta" style="display:block">' + it.meta + "</span>" : "") + "</span>" +
+            '<svg class="icon ov-todo__go" aria-hidden="true"><use href="#i-right"/></svg></button></li>';
+        }).join("") + "</ul>"
+      : '<p class="ov-done">' + (ordersProblem() ? "— The orders didn’t load, so this list may be missing things." : "All done. Nothing needs you right now.") + "</p>");
+  }
+
+  function ovStock() {
+    var box = $("[data-ov=stock]", ovPanel), list = data.loaded ? stockAlerts() : [];
+    box.innerHTML = '<div class="card__head"><h2 class="card__title" id="ov-stock-t">Inventory alerts</h2><button class="card__link" type="button" data-ov-act="products" data-k="stock-all">All products</button></div>' +
+      (!list.length ? '<div class="card__body"><p class="card__empty">Nothing is running low. Sizes with a stock count of ' + LOW_STOCK + " or fewer show here.</p></div>"
+        : '<ul class="ov-list" style="margin-top: var(--space-2)">' + list.slice(0, 5).map(function (a, i) {
+            return '<li><button class="ov-row" type="button" data-ov-act="product" data-id="' + esc(a.p.id) + '" data-k="stock-' + i + '">' + thumbHTML(a.photo) +
+              '<span class="ov-row__main"><span class="ov-row__title" style="display:block">' + esc(a.label) + "</span></span>" +
+              '<span class="ov-row__side">' + stockBadge(a.n) + "</span></button></li>";
+          }).join("") + "</ul>");
+  }
+
+  function ovBest() {
+    var box = $("[data-ov=best]", ovPanel), list = orders.loaded ? bestSellers().slice(0, 5) : [];
+    box.innerHTML = '<div class="card__head"><h2 class="card__title" id="ov-best-t">Best sellers, last 30 days</h2></div>' +
+      (!orders.loaded ? '<div class="card__body"><p class="card__empty">' + (ordersProblem() ? "— The orders didn’t load." : "Loading…") + "</p></div>"
+        : !list.length ? '<div class="card__body"><p class="card__empty">No sales in the last 30 days yet.</p></div>'
+        : '<ul class="ov-list" style="margin-top: var(--space-2)">' + list.map(function (e, i) {
+            var inner = '<span class="ov-row__rank">' + (i + 1) + "</span>" + thumbHTML(e.product ? productPhotos(e.product)[0] : null) +
+              '<span class="ov-row__main"><span class="ov-row__title" style="display:block">' + esc(e.name) + "</span>" +
+              '<span class="ov-row__meta" style="display:block">' + esc(lkr(e.sales)) + "</span></span>" +
+              '<span class="ov-row__side"><span><strong>' + e.units + "</strong> sold</span></span>";
+            return "<li>" + (e.product ? '<button class="ov-row" type="button" data-ov-act="product" data-id="' + esc(e.product.id) + '" data-k="best-' + i + '">' + inner + "</button>" : '<div class="ov-row">' + inner + "</div>") + "</li>";
+          }).join("") + "</ul>");
+  }
+
+  function ovCustomers() {
+    var box = $("[data-ov=customers]", ovPanel);
+    var list = orders.loaded ? customers(false).sort(function (a, b) { return b.orders - a.orders || b.spent - a.spent; }).slice(0, 5) : [];
+    box.innerHTML = '<div class="card__head"><h2 class="card__title" id="ov-cust-t">Top customers</h2></div>' +
+      (!orders.loaded ? '<div class="card__body"><p class="card__empty">' + (ordersProblem() ? "— The orders didn’t load." : "Loading…") + "</p></div>"
+        : !list.length ? '<div class="card__body"><p class="card__empty">Customers show here after their first order.</p></div>'
+        : '<ul class="ov-list" style="margin-top: var(--space-2)">' + list.map(function (c, i) {
+            return '<li><button class="ov-row" type="button" data-ov-act="customer" data-q="' + esc(c.phone || c.email || c.name) + '" data-k="cust-' + i + '">' +
+              '<span class="ov-row__rank">' + (i + 1) + "</span>" +
+              '<span class="ov-row__main"><span class="ov-row__title" style="display:block">' + esc(c.name) + "</span>" +
+                '<span class="ov-row__meta" style="display:block">' + esc(c.phone || c.email || "") + "</span></span>" +
+              '<span class="ov-row__side"><span><strong>' + c.orders + "</strong> " + (c.orders === 1 ? "order" : "orders") + "</span>" +
+                '<span class="ov-row__meta">' + esc(lkr(c.spent)) + "</span></span></button></li>";
+          }).join("") + "</ul>");
+  }
+
+  /* ---------- one search box: orders, products, customers ---------- */
+  function ovResults() {
+    var box = $("[data-ov-results]", ovPanel), count = $("[data-ov-count]", ovPanel);
+    var q = ov.search.trim().toLowerCase(), qd = q.replace(/\D/g, "");
+    if (!q) { box.hidden = true; box.innerHTML = ""; count.textContent = ""; return; }
+    function phoneHit(phone) {
+      if (qd.length < 3) return false;
+      var pd = String(phone || "").replace(/\D/g, "");
+      return pd.indexOf(qd) >= 0 || pd.indexOf(qd.replace(/^94/, "0")) >= 0 || ("94" + pd.slice(1)).indexOf(qd) >= 0;
+    }
+    var o = orders.list.filter(function (x) {
+      return String(x.order_number || "").toLowerCase().indexOf(q) >= 0 || String(x.customer_name || "").toLowerCase().indexOf(q) >= 0 || phoneHit(x.customer_phone);
+    });
+    var p = data.products.filter(function (x) {
+      return [x.name, x.product_code || "", x.category, x.slug].join(" ").toLowerCase().indexOf(q) >= 0;
+    });
+    var c = customers(true).filter(function (x) {
+      return String(x.name || "").toLowerCase().indexOf(q) >= 0 || String(x.email || "").toLowerCase().indexOf(q) >= 0 || phoneHit(x.phone);
+    });
+    function grp(title, list, row) {
+      if (!list.length) return "";
+      return '<div class="ov-results__group"><h2 class="ov-results__title">' + title + " (" + list.length + ")</h2><ul>" + list.slice(0, 5).map(row).join("") + "</ul></div>";
+    }
+    var html =
+      grp("Orders", o, function (x) {
+        return '<li><button class="ov-result" type="button" data-ov-act="order" data-id="' + esc(x.id) + '" data-k="r-o-' + esc(x.id) + '">' +
+          '<span class="ov-result__main"><strong>' + esc(x.order_number) + "</strong> · " + esc(x.customer_name) + " · " + esc(x.customer_phone || "") + "</span>" +
+          '<span class="ov-result__side">' + esc(lkr(x.total)) + "</span>" + stateBadge(x) + "</button></li>";
+      }) +
+      grp("Products", p, function (x) {
+        return '<li><button class="ov-result" type="button" data-ov-act="product" data-id="' + esc(x.id) + '" data-k="r-p-' + esc(x.id) + '">' + thumbHTML(productPhotos(x)[0]) +
+          '<span class="ov-result__main"><strong>' + esc(x.name) + "</strong>" + (has(x.product_code) ? " · " + esc(x.product_code) : "") + "</span>" +
+          '<span class="ov-result__side">' + esc(x.published ? x.category : "Hidden") + "</span></button></li>";
+      }) +
+      grp("Customers", c, function (x) {
+        return '<li><button class="ov-result" type="button" data-ov-act="customer" data-q="' + esc(x.phone || x.email || x.name) + '" data-k="r-c-' + esc(x.key) + '">' +
+          '<span class="ov-result__main"><strong>' + esc(x.name) + "</strong> · " + esc(x.phone || x.email || "") + "</span>" +
+          '<span class="ov-result__side">' + esc(plural(x.orders, "order")) + "</span></button></li>";
+      });
+    box.hidden = false;
+    box.innerHTML = html || '<p class="card__body card__empty">Nothing found for “' + esc(ov.search.trim()) + "”. Try an order number (CUR-0015), a name or a phone number.</p>";
+    var n = o.length + p.length + c.length;
+    count.textContent = n ? plural(o.length, "order") + ", " + plural(p.length, "product") + ", " + plural(c.length, "customer") + " found." : "Nothing found.";
+  }
+
+  /* today's visits (the Visitors function; kept 10 minutes like the Visitors page) */
+  async function loadOverviewVisitors(force) {
+    if (!sb || ov.visitsLoading) return;
+    if (!force && ov.visits !== undefined && Date.now() - ov.visitsAt < VIS_KEEP_MS) return;
+    var have = vis.got.today;
+    if (!force && have && Date.now() - have.at < VIS_KEEP_MS) { ov.visits = have.d.totals.visits; ov.visitsAt = have.at; if (activeTab === "overview") renderOverview(); return; }
+    ov.visitsLoading = true;
+    var got = await visFetch("today");
+    ov.visitsLoading = false;
+    if (!currentUser) return;
+    if (got.res) { vis.got.today = { at: Date.now(), d: got.res }; ov.visits = Number(got.res.totals.visits) || 0; }
+    else ov.visits = null;
+    ov.visitsAt = Date.now();
+    if (activeTab === "overview") renderOverview();
+  }
+
+  /* open a product from the Overview (asks first if another product has unsaved changes) */
+  async function goToProduct(p) {
+    selectTab("products", false);
+    if (productEd) {
+      if (p && productEd.id === p.id) { window.scrollTo(0, 0); var t = $("[data-ed-title]"); if (t) t.focus({ preventScroll: true }); return; }
+      await closeProduct();
+      if (productEd) return;          // they chose to keep editing
+    }
+    openProduct(p);
+  }
+  async function goToProducts() {
+    selectTab("products", true);
+  }
+
+  ovPanel.addEventListener("input", function (e) {
+    if (!e.target.matches("[data-ov-q]")) return;
+    ov.search = e.target.value;
+    ovResults();
+  });
+  ovPanel.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && e.target.matches("[data-ov-q]") && ov.search) { e.preventDefault(); e.target.value = ""; ov.search = ""; ovResults(); }
+  });
+  ovPanel.addEventListener("click", function (e) {
+    var b = e.target.closest("[data-ov-act]");
+    if (!b) return;
+    var act = b.getAttribute("data-ov-act");
+    if (act === "sound") { setSound(!soundOn()); unlockAudio(); renderOverview(); if (soundOn()) chime(); return; }
+    if (act === "table") { ov.showTable = !ov.showTable; ovSales(); var tb = $("[data-ov-act=table]", ovPanel); if (tb) tb.focus(); return; }
+    if (act === "new-product") { goToProduct(null); return; }
+    if (act === "orders") { goToOrders({}); return; }
+    if (act === "products") { goToProducts(); return; }
+    if (act === "stage") { goToOrders({ status: b.getAttribute("data-stage") }); return; }
+    if (act === "customer") { goToOrders({ q: b.getAttribute("data-q") }); return; }
+    if (act === "order") { var o = findOrder(b.getAttribute("data-id")); if (o) goToOrder(o); return; }
+    if (act === "product") { var p = findProduct(b.getAttribute("data-id")); if (p) goToProduct(p); }
+  });
+  // the chart follows the card's width
+  var ovResize = 0;
+  window.addEventListener("resize", function () {
+    clearTimeout(ovResize);
+    ovResize = setTimeout(function () { if (activeTab === "overview" && data.loaded && !ov.showTable) ovSales(); }, 150);
+  });
 
   /* ------------------------------------------------------------------
      VISITORS: Cloudflare Web Analytics (bots left out, /admin left out),
@@ -4170,7 +4859,18 @@
     vis.problem = null;
     if (!have) renderVisitors();
     else { var b = $("[data-vact=refresh]", visPanel); if (b) { b.setAttribute("aria-disabled", "true"); b.lastChild.textContent = "Refreshing…"; } }
-    var period = vis.period, res = null, problem = null;
+    var period = vis.period;
+    var got = await visFetch(period), res = got.res, problem = got.problem;
+    vis.loading = false;
+    if (!currentUser) return;
+    if (res) vis.got[period] = { at: Date.now(), d: res };
+    else vis.problem = problem;
+    if (period === vis.period) renderVisitors();
+  }
+
+  /* one period from the "analytics" function: { res } or { problem } (also used by the Overview) */
+  async function visFetch(period) {
+    var res = null, problem = null;
     try {
       var s = await sb.auth.getSession();
       var token = s && s.data && s.data.session && s.data.session.access_token;
@@ -4193,11 +4893,7 @@
     } catch (e) {
       problem = { kind: "offline" };
     }
-    vis.loading = false;
-    if (!currentUser) return;
-    if (res) vis.got[period] = { at: Date.now(), d: res };
-    else vis.problem = problem;
-    if (period === vis.period) renderVisitors();
+    return { res: res, problem: problem };
   }
 
   /* ---------- names ---------- */
@@ -4277,7 +4973,8 @@
     var box = $("[data-vchart]", visPanel);
     if (!box) return;
     var pts = d.series || [], m = vis.metric, word = m === "visits" ? "visits" : "page views";
-    var W = Math.max(260, Math.round(box.clientWidth || 600)), H = W < 500 ? 180 : 230;
+    var cs = getComputedStyle(box), inner = box.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
+    var W = Math.max(240, Math.round(inner || 600)), H = W < 500 ? 180 : 230;
     var L = 44, R = 12, T = 12, B = 28, iw = W - L - R, ih = H - T - B;
     var max = 0;
     pts.forEach(function (p) { if (p[m] > max) max = p[m]; });
@@ -4402,6 +5099,7 @@
     if (el.hasAttribute("data-vmore")) return '[data-vmore="' + el.getAttribute("data-vmore") + '"]';
     if (el.hasAttribute("data-vchart")) return "[data-vchart]";
     if (el.hasAttribute("data-vact")) return '[data-vact="' + el.getAttribute("data-vact") + '"]';
+    if (el.classList.contains("panel-title")) return ".panel-title";
     return null;
   }
 

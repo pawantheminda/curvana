@@ -28,13 +28,19 @@ Customers can save pieces to a **wishlist** with the heart on each piece. **Cust
 
 1. Open **https://curvanaco.lk/admin**.
 2. Type your email and password and click **Sign in**.
-3. You'll see four tabs: **Products**, **Site settings**, **Orders** (coming soon) and **Backup**.
+3. The **Overview** page opens first (see [Overview](#overview)).
+
+**Moving around.** On a computer, a black menu on the left lists every page: **Overview**, **Orders** (with a small number: the orders that need you, see below), **Products**, **Categories**, **Discounts**, **Visitors**, **Newsletter**, **Site photos & home page**, **Settings** and **Backup**. At the bottom are **View site** (opens the shop in a new tab), your email and **Sign out**. On a phone or tablet, tap **☰** at the top left to slide the menu in. The ☰ shows the same number. Tap a page, **✕**, the dim area beside the menu, or press **Esc**, to close it. Tables (orders, sizes, measurements) turn into stacked cards on phones, so nothing needs scrolling sideways.
+
+**Keyboard:** Tab moves through everything and shows a clear outline on what's selected. Opening a page with Enter puts you on its heading. While the phone menu is open, the keyboard stays inside it, and Esc closes it and takes you back to ☰.
+
+**Money** shows as **LKR** everywhere in the dashboard (for example LKR 7,290). Price boxes also accept "Rs." or "LKR" typed in front of the number.
 
 The dashboard and the shop share one sign-in. Once you're signed in to either, the other knows you too: on the shop, the menu under your name has an **Admin dashboard** link (while customer accounts are switched on). Signing out of one signs you out of both. (After this update, admins need to sign in once more.)
 
 There's no "sign up" on this page. Pawan creates admin accounts (see [Make someone an admin](#2-make-someone-an-admin)). If you sign in with an account that isn't an admin, you'll see **"You don't have access"**.
 
-To sign out, click **Sign out** at the top right. On a shared computer, always sign out when you've finished.
+To sign out, click **Sign out** at the bottom of the menu. On a shared computer, always sign out when you've finished.
 
 ### Forgot your password?
 
@@ -46,6 +52,31 @@ To sign out, click **Sign out** at the top right. On a shared computer, always s
 If the page says the link has expired, ask for a new one. Only a few reset emails can be sent per hour, so wait a little before trying again.
 
 Pawan can also set a new password for you: Supabase → **Authentication → Users** → click the person → **Send password recovery**.
+
+### Overview
+
+The first page after signing in: the shop today, at a glance. All days and times are **Sri Lanka time**. Anything that can't load shows **—** instead of a number.
+
+- **Greeting and date** ("Good morning", "Wednesday 23 December 2026").
+- **Quick buttons:** **Add product**, **View orders**, **View site**, and **Sound on / Sound off** for the new-order chime (see below).
+- **One search box** for everything: type an order number (CUR-0015), a customer's name, a phone number (typed any way: 0771234567, 077 123 4567, +94…) or a product name. Results come grouped into **Orders**, **Products** and **Customers**. Click one to open it (a customer opens Orders searched by their number). Esc clears the box.
+- **Four numbers:**
+  - **New orders today**, and how many of them still await payment.
+  - **Sales today** in LKR, with the change against yesterday (for example −15% vs yesterday) and the total for this month. Cancelled orders never count as sales.
+  - **Visitors today** (from the [Visitors](#visitors) page), and how many visits became orders (today's orders ÷ today's visits). It shows — until Visitors is set up.
+  - **Low stock:** how many colour + size options have **2 or fewer** left (and how many are sold out). Only sizes whose stock you count are included (see [Stock counts](#stock-counts)), plus sizes switched off as sold out.
+- **Sales, last 7 days:** one bar per day, today in black, with the amount on top. **Show as table** lists the days with the number of orders and the sales.
+- **Order pipeline:** how many orders are at each step. Click one to open Orders showing just those.
+  - **Awaiting payment:** not paid yet (bank transfer or "agree on WhatsApp"), not shipped, not cancelled.
+  - **To pack:** paid, or **cash on delivery** (they pay the courier, so you can pack it straight away), and not shipped yet.
+  - **Shipped**, and **Done** (delivered).
+- **Recent orders:** the last 5, with a coloured label (Awaiting payment = soft amber, Pay on delivery = soft amber, Paid = soft green, Shipped = stone, Delivered = dark, Cancelled = soft red) and a **WhatsApp** button. It opens a chat with the customer with a message ready for that step, for example *"Hi Hiruni, your Curvana & Co order CUR-0015 is on its way!"*. You can still change the message before sending. Change the wording in **Settings → WhatsApp messages**.
+- **To do:** made by itself from the orders and stock: payments to check, orders to pack, and sizes to restock (sold out first). Each line opens the right order or product.
+- **Inventory alerts:** the 5 sizes with the fewest left, with a photo and a label: **Sold out** (soft red), **1 left** (soft amber), **2 left** (soft green). Click one to open the product.
+- **Best sellers:** the pieces sold most in the last 30 days (by number of pieces, cancelled orders left out).
+- **Top customers:** the customers with the most orders (by WhatsApp number, or email or name if there's no number).
+
+**New orders while the dashboard is open.** Every minute the dashboard checks for new orders. When one arrives, a black bar appears at the top: **"New order CUR-0015 from Hiruni · LKR 7,290"**. Click **Open CUR-0015** to see it, or **✕** to close the bar. A soft two-note chime plays and the number on **Orders** goes up. **Sound off** (on the Overview) silences the chime. The choice is remembered on that computer or phone only. Browsers only allow sounds after you've clicked or pressed a key on the page once, so if you open the dashboard and don't touch it, the bar still shows but the chime may not play. Orders you add yourself in the dashboard don't trigger it.
 
 ### Finding a product
 
@@ -59,7 +90,7 @@ The **Products** tab lists every product, including hidden ones, in the order cu
 1. Click **Add product**.
 2. **1 · Basic info**
    - **Product name**, for example *The Wrap Midi*. Required.
-   - **Category** and **Price (Rs.)**. Type numbers only, for example *4950*. Leave the price empty to show "Price on request". All colours of a product have the same price.
+   - **Category** and **Price (LKR)**. Type numbers only, for example *4950*. Leave the price empty to show "Price on request". All colours of a product have the same price.
    - **Description**: 1–3 sentences. If it's empty, the product page leaves it out.
    - **On the shop**: leave this **off** while you're still adding photos and details. Customers can't see the product until you switch it on.
    - **Show a "NEW" label**: for new arrivals.
@@ -83,7 +114,7 @@ New products go to the end of the shop.
 - **A size has sold out:** open the product and, in the colour's box under **2 · Colours, photos & sizes**, switch that size off, then save.
 - **A new colour of an existing style:** open the product, click **Add another colour**, fill in its name, photos and sizes, and save. Customers then pick the colour on the same product page.
 - **Renaming a colour** is fine: bags, wishlists and links that point to it keep working.
-- **Put a piece on sale:** under **1 · Basic info → Sale**, type the **Sale price** (lower than the price). Optionally choose a **First day** and **Last day** (Sri Lanka dates, both days included); leave them empty to start now and run until you remove it. The line under the boxes says what customers will see, for example "On sale now: Rs. 5,890 instead of Rs. 6,890 (−15%)". To end a sale, clear the sale price and save. The product list shows **Sale −15%**, **Sale from 10 Jan 2027** or **Sale ended**. (Appears after 07 is run, see [Sales and promo codes](#sales-and-promo-codes).)
+- **Put a piece on sale:** under **1 · Basic info → Sale**, type the **Sale price** (lower than the price). Optionally choose a **First day** and **Last day** (Sri Lanka dates, both days included); leave them empty to start now and run until you remove it. The line under the boxes says what customers will see, for example "On sale now: LKR 5,890 instead of LKR 6,890 (−15%)". To end a sale, clear the sale price and save. The product list shows **Sale −15%**, **Sale from 10 Jan 2027** or **Sale ended**. (Appears after 07 is run, see [Sales and promo codes](#sales-and-promo-codes).)
 - **Hide or show a product:** use the **On the shop** switch in the list. It saves straight away.
 - **Change the shop order:** use the **▲ ▼** arrows in the list. Each click saves straight away. (The arrows are hidden while you're searching or filtering; clear the search box and the category to see them.)
 - **Duplicate:** makes a hidden copy, called "… (copy)", with the same details, sale price, colours and copies of all their photos. The copy starts with an empty product code and no stock counts. Handy for a similar style. (For the same style in another colour, use **Add another colour** instead.)
@@ -110,6 +141,7 @@ The **Site settings** tab has:
 - **Colour note:** the small note under every product's details, starting with "Please note: colours may look slightly different from the photos because of lighting and screen settings." The same on every product; empty it to hide it. (Appears after 11 is run; until then every product shows that sentence.)
 - **Product page ticks:** up to three short lines with a thin ✓, under the colour note on every product page. They start as "Islandwide delivery across Sri Lanka" and "Easy ordering and quick replies on WhatsApp". Empty a box to leave that line out; all empty hides them. (Appears after 12 is run; until then every product shows those two lines.)
 - **Koko instalments:** off at first. When it's on, every product card shows "or 3 × LKR … with Koko" under the price (the price divided by 3). Only switch it on once Koko is set up for the shop. (Appears after 06 is run.)
+- **WhatsApp messages:** the ready-made messages behind the **WhatsApp** buttons on the Overview's recent orders, and the **Send "…" message** button on each order. There's one for each step: **Awaiting payment**, **Pay on delivery (cash on delivery)**, **Paid**, **Shipped**, **Delivered** and **Cancelled**. In the text, `{name}` becomes the customer's first name, `{order}` the order number (CUR-0015) and `{total}` the total (LKR 7,290). Empty a box to go back to the standard wording. At most 600 characters each. These words are stored with the other site settings, which the website can read, so never put private details in them. (Appears after `14_whatsapp_templates.sql` is run: see [WhatsApp messages: run 14_whatsapp_templates.sql](#whatsapp-messages-run-14_whatsapp_templatessql). Until then the standard wording is used.)
 - **Size guide:** the table on the size guide page. For each size (L to 4XL):
   - **UK size:** just the number, for example *14*; the website adds "UK". It starts as L = 12, XL = 14, 2XL = 16, 3XL = 18, 4XL = 20 (these show on the website until you save something else). The UK size also shows on the size buttons of every product page and quick view: "XL (UK 14)" where all five buttons fit on one line, or "XL" with a small "UK 14" under it where they don't (phones, and the narrow column next to the photos). Empty it and save to show just "XL" (and "—" in the table).
   - **Bust, waist and hip:** body measurements **in inches**, a number or a range, for example *42–44* (typing *42-44* or *42 to 44* is fine; it's saved as 42–44). Empty boxes show "—".
@@ -137,8 +169,8 @@ The **Discounts** tab lists your promo codes, newest first. (Before 07 is run it
 
 - **Add promo code:**
   - **Code:** what customers type, 3–30 letters or numbers (a dash or _ is fine, no spaces), for example WELCOME10. Customers can type it in small or capital letters; it's saved in capitals.
-  - **Discount:** **Percent off** (1–100), **Amount off (Rs.)**, or **Free delivery**. Percent and amount come off the pieces' total (after sale prices, before delivery), never more than that total.
-  - **Minimum order (Rs.):** optional. The pieces' total before delivery must be at least this.
+  - **Discount:** **Percent off** (1–100), **Amount off (LKR)**, or **Free delivery**. Percent and amount come off the pieces' total (after sale prices, before delivery), never more than that total.
+  - **Minimum order (LKR):** optional. The pieces' total before delivery must be at least this.
   - **First day / Last day:** optional, Sri Lanka dates, both days included.
   - **Usage limit:** optional, how many orders can use it in total.
   - **Once per mobile number:** each mobile number can use it once.
@@ -217,10 +249,10 @@ To put a backup back, Pawan can import the CSV in Supabase → **Table Editor** 
 
 ### Orders
 
-The **Orders** tab lists every order placed on the website, newest first. Orders you haven't opened yet are **New**: they have a dark line and a "New" label, and the tab shows how many there are (for example **Orders ②**). The dashboard checks for new orders every minute while it's open, and you can press **Refresh** any time.
+The **Orders** page lists every order placed on the website, newest first. Orders you haven't opened yet are **New**: they have a dark line and a "New" label. The number beside **Orders** in the menu counts the orders that **need you**: awaiting payment or to pack (the first two steps of the [Overview](#overview) pipeline). The dashboard checks for new orders every minute while it's open, and you can press **Refresh** any time. Each order has a coloured label for where it is (Awaiting payment, Pay on delivery, Paid, Shipped, Delivered, Cancelled), plus small outlined labels for Requested / Confirmed and Refunded.
 
 - **Search** by order number, name, phone number (typed any way), city, district, email, piece or promo code. **Progress** and **Payment** narrow the list down, for example "New (not opened yet)" or "Unpaid".
-- **Open** an order to see the pieces (with "Sale, was Rs. …" for pieces bought on sale), totals (with the promo code and its discount), delivery option, how they want to pay, and the customer's name, mobile, email, address and note. The list shows the code under the total.
+- **Open** an order to see the pieces (with "Sale, was LKR …" for pieces bought on sale), totals (with the promo code and its discount), delivery option, how they want to pay, and the customer's name, mobile, email, address and note. The list shows the code under the total.
 - **Message on WhatsApp** opens a chat with the customer, starting "Hello Nimali, this is Curvana & Co about your order CUR-0007 …". **Customer's page** opens the page the customer sees.
 - **Progress:** Requested → Confirmed → Shipped → Delivered, or Cancelled. Customers see it (as "Received", "Confirmed", "On its way", "Delivered", "Cancelled") on their order page and in My orders. Cancelling asks you first.
 - **Payment:** Unpaid, Paid or Refunded. The date it was marked paid is kept.
@@ -354,6 +386,10 @@ Every product has its own clean address: **curvanaco.lk/product/verona-golden-br
 - gives **every product a clean address from its name, once** (for example `burnt-terracotta-co-ordset-copy` → `verona-golden-brown-co-ord-set`, `statement-dress` → `arden-dress-cud001`), and remembers the old ones. Running the file again never changes addresses after that.
 
 Until it's run, products keep their current addresses (`/product/statement-dress`), which work; only addresses changed in the dashboard before then don't send people on. Nothing to deploy for it: the website reads the database directly.
+
+### WhatsApp messages: run 14_whatsapp_templates.sql
+
+*For Pawan, once, after 01 (any time after 13 is fine).* Supabase → **SQL Editor** → **New query** → paste all of `supabase/14_whatsapp_templates.sql` → **Run**. The check at the bottom should show **one row, every column `true`**: `templates_column_added`, `same_read_rule_as_other_settings`, `visitors_cant_change_it`, `row_security_on`, `size_limit_on`. It adds one column to the site settings, `whatsapp_templates` (empty at first, at most 6,000 characters). Like the other settings, anyone can read it and only admins can change it. It's safe to run again: it never changes messages you've saved. Then reload the dashboard: **Settings** gets **WhatsApp messages**. Until it's run, the WhatsApp buttons use the standard wording and Settings says to run this file.
 
 ---
 
@@ -749,6 +785,7 @@ How it works:
 12. Then `supabase/11_colour_note.sql` (the colour note under every product's details, editable in the dashboard). Its check at the bottom should be all `true`.
 13. Then `supabase/12_product_details.sql` (each product's Occasion, and the product page's ✓ lines, editable in the dashboard). Its check at the bottom should be all `true`.
 14. Then `supabase/13_clean_product_urls.sql` (clean product addresses, and old ones that keep working). Its check at the bottom should be all `true`.
+15. Then `supabase/14_whatsapp_templates.sql` (the WhatsApp message wording, editable in Settings). Its check at the bottom should be all `true`.
 
 All these files are safe to run again. They don't delete anything, and the seed never overwrites rows that already exist.
 
@@ -847,7 +884,7 @@ In `index.html`, `product.html`, `wishlist.html`, `account.html`, `privacy.html`
 
 | File | What it is |
 |---|---|
-| `admin/index.html`, `admin/admin.js`, `admin/admin.css` | The admin dashboard at `/admin` (sign in, products and stock counts, sale prices, photos, categories, promo codes, site photos & home page, site settings and checkout settings, orders, newsletter, visitors, backup) |
+| `admin/index.html`, `admin/admin.js`, `admin/admin.css` | The admin dashboard at `/admin` (sign in, the Overview page with the new-order alert, products and stock counts, sale prices, photos, categories, promo codes, site photos & home page, site settings and checkout settings, orders, newsletter, visitors, backup) |
 | `supabase/functions/analytics/index.ts` | The Supabase Edge Function behind the dashboard's **Visitors** tab: asks Cloudflare Web Analytics for the numbers, only for admins, kept 10 minutes. Its secrets: `CF_API_TOKEN`, `CF_ACCOUNT_ID`, `CF_SITE_TAG` (see "Visitors: setting it up") |
 | `bag.html` | The bag |
 | `checkout.html` | Checkout (no account needed) |
@@ -858,7 +895,7 @@ In `index.html`, `product.html`, `wishlist.html`, `account.html`, `privacy.html`
 | `privacy.html` | Privacy policy, with the **[To confirm: …]** gaps to fill in |
 | `js/account.js` | The wishlist (browser or account), Sign in and the name menu in the header, and everything on `account.html` |
 | `js/supabase-config.js` | Supabase project address and **publishable** key, used by the shop and the dashboard |
-| `supabase/01_schema.sql`, `supabase/02_seed.sql`, `supabase/03_customer_accounts.sql`, `supabase/04_cart_checkout_orders.sql`, `supabase/05_colour_variants.sql`, `supabase/06_homepage.sql`, `supabase/07_discounts.sql`, `supabase/08_new_arrival_tile.sql`, `supabase/09_newsletter.sql`, `supabase/10_our_story_text.sql`, `supabase/11_colour_note.sql`, `supabase/12_product_details.sql`, `supabase/13_clean_product_urls.sql` | The database tables, security rules and starting data, then the customer accounts switch and "delete my account", the cart, checkout and orders, the colours, the categories and home page, sale prices and promo codes, the New arrival tile photo, the newsletter list, the Our story sentence, the colour note, the product Occasion and ✓ lines, and the clean product addresses with their old ones (see "Supabase setup") |
+| `supabase/01_schema.sql`, `supabase/02_seed.sql`, `supabase/03_customer_accounts.sql`, `supabase/04_cart_checkout_orders.sql`, `supabase/05_colour_variants.sql`, `supabase/06_homepage.sql`, `supabase/07_discounts.sql`, `supabase/08_new_arrival_tile.sql`, `supabase/09_newsletter.sql`, `supabase/10_our_story_text.sql`, `supabase/11_colour_note.sql`, `supabase/12_product_details.sql`, `supabase/13_clean_product_urls.sql`, `supabase/14_whatsapp_templates.sql` | The database tables, security rules and starting data, then the customer accounts switch and "delete my account", the cart, checkout and orders, the colours, the categories and home page, sale prices and promo codes, the New arrival tile photo, the newsletter list, the Our story sentence, the colour note, the product Occasion and ✓ lines, the clean product addresses with their old ones, and the dashboard's WhatsApp message wording (see "Supabase setup") |
 | `index.html` | Home page: hero slider, Just landed, shop by category, our story, the WhatsApp and email section |
 | `shop.html` | Every piece, with category filters and search. Also the category pages `/shop/dresses` and `/shop/new` (through `worker.js`); `shop.html?sale=1` and `shop.html?q=…` for Sale and search |
 | `worker.js` | Cloudflare code for the category pages (`/shop/dresses`) and product pages (`/product/<address>`): their title, description and details for Google; sending old links (`?category=`, `product.html?id=`, old addresses) on to them; and making `/sitemap.xml` from the categories and products. Not published as a file (see `.assetsignore`) |
