@@ -153,8 +153,11 @@
 
 .order-btn,
 .add-btn { width: 100%; margin-top: var(--space-5); }
-.stock-note { min-height: 0; margin-top: var(--space-3); font-size: var(--font-size-sm); color: var(--text-accent); }
-.stock-note:empty { display: none; }
+/* "Only 2 left in stock. Order soon." with a small clock (1–5 left of the chosen colour and size) */
+.low-stock { display: flex; gap: var(--space-2); align-items: flex-start; font-size: var(--font-size-xs); line-height: 1.5; color: var(--text-accent); }
+.low-stock[hidden] { display: none; }
+.low-stock__icon { flex: none; width: 0.875rem; height: 0.875rem; margin-top: 0.15em; }
+.qv .low-stock { margin-top: var(--space-3); }
 .hint { min-height: 1.6em; margin-top: var(--space-2); font-size: var(--font-size-sm); color: var(--text-accent); }
 .hint--ok { color: var(--text-primary); }
 .hint a { color: var(--text-accent); border-bottom: var(--border-width-hairline) solid currentColor; }
@@ -325,6 +328,24 @@ html.qv-open body { overflow: hidden; }           /* the page behind doesn't scr
 .qv .buy-row .add-btn { border-color: var(--border-strong); }
 .qv__buy { width: 100%; margin-top: var(--space-3); }
 .qv .wa-link { margin-block: var(--space-2) var(--space-4); }
+/* "Model is 5'5" and wears XL (UK 14) · Size guide" (product page: under the
+   details list; quick view: under the buttons) */
+.model-line { font-size: var(--font-size-sm); color: var(--text-secondary); }
+.model-line__link { white-space: nowrap; }
+.model-line a { color: var(--text-primary); border-bottom: var(--border-width-hairline) solid currentColor; }
+.model-line a:hover { color: var(--text-accent); }
+.qv .model-line { margin-top: var(--space-2); }
+
+/* "Please note: colours may look slightly different …" (Site settings →
+   Colour note): small muted Manrope with an "i" in a circle in front */
+.colour-note {
+  display: flex; gap: var(--space-2); align-items: flex-start;
+  font-family: var(--font-body); font-weight: var(--font-weight-regular);
+  font-size: var(--font-size-xs); line-height: 1.5;
+  color: var(--color-ink-muted);
+}
+.colour-note__icon { flex: none; width: 0.875rem; height: 0.875rem; margin-top: 0.15em; }
+.qv .colour-note { margin-top: var(--space-3); }
 .qv__more {
   display: block;
   width: fit-content;

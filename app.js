@@ -64,6 +64,49 @@
     var row = (SIZE_GUIDE.length ? SIZE_GUIDE : sizeGuideFrom(null)).filter(function (r) { return r.size === size; })[0];
     return row ? row.uk : "";
   }
+  /* the note under every product's details, until one is saved in the
+     dashboard (Site settings → Colour note, supabase/11_colour_note.sql) */
+  var COLOUR_NOTE_DEFAULT = "Please note: colours may look slightly different from the photos because of lighting and screen settings.";
+  /* that note, with a small "i" in a circle in front; "" when it's switched off */
+  function colourNoteHTML() {
+    if (!has(SITE.colourNote)) return "";
+    return '<p class="colour-note">' +
+      '<svg class="colour-note__icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="6.75" fill="none" stroke="currentColor" stroke-width="1.1"/><path d="M8 7v4.25" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/><circle cx="8" cy="4.9" r="0.8" fill="currentColor"/></svg>' +
+      "<span>" + esc(SITE.colourNote) + "</span></p>";
+  }
+  /* the ✓ lines on the product page, until they're saved in the dashboard
+     (Site settings → Product page ticks, supabase/12_product_details.sql) */
+  var TICK_LINES_DEFAULT = ["Islandwide delivery across Sri Lanka", "Easy ordering and quick replies on WhatsApp"];
+  function tickLinesHTML() {
+    var lines = SITE.tickLines || [];
+    if (!lines.length) return "";
+    var tick = '<svg class="ticks__icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3 8.4l3.1 3.1L13 4.6" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    return '<ul class="ticks">' + lines.map(function (t) { return "<li>" + tick + "<span>" + esc(t) + "</span></li>"; }).join("") + "</ul>";
+  }
+  /* Occasion, Fabric, Fit and Care as a list (only the ones filled in) */
+  function detailsListHTML(p) {
+    var rows = [["Occasion", p.occasion], ["Fabric", p.fabric], ["Fit", p.fit], ["Care", p.care]].filter(function (r) { return has(r[1]); });
+    if (!rows.length) return "";
+    return '<ul class="pdp-details">' + rows.map(function (r) {
+      return "<li><span class=\"pdp-details__label\">" + r[0] + ":</span> " + esc(String(r[1]).trim()) + "</li>";
+    }).join("") + "</ul>";
+  }
+  /* "Model is 5'5" and wears XL (UK 14) · Size guide": what's filled in of
+     the model's height and size, the UK size when there is one, and a link to
+     the size guide. "" when neither is filled in. */
+  function modelLineHTML(p) {
+    var m = p.model || {};
+    var height = String(m.height || "").trim();
+    var size = String(m.wearing || "").trim().replace(/^size\s+/i, "");
+    if (!has(height) && !has(size)) return "";
+    var known = ALL_SIZES.filter(function (s) { return s.toLowerCase() === size.toLowerCase(); })[0];
+    var uk = known ? ukSize(known) : "";
+    var wears = has(size) ? esc(known || size) + (has(uk) ? " (UK " + esc(uk) + ")" : "") : "";
+    var text = has(height) ? "Model is " + esc(height) + (wears ? " and wears " + wears : "") : "Model wears " + wears;
+    // "· Size guide" stays together when the line wraps on phones
+    return '<p class="model-line">' + text + ' <span class="model-line__link"><span aria-hidden="true">·</span> <a href="' + page("size-guide.html") + '">Size guide</a></span></p>';
+  }
+
   /* a measurement as typed in the dashboard (inches: "42", "42-44", "42.5–44"),
      shown in inches or in cm (each number × 2.54, rounded to a whole cm).
      Ranges get a proper dash. Words are kept as they are. */
@@ -286,6 +329,12 @@
       koko: r.koko_enabled === true,
       deliveryOptions: Array.isArray(r.delivery_options) ? r.delivery_options : null,
       paymentMethods: Array.isArray(r.payment_methods) ? r.payment_methods : null,
+      /* the note under every product's details (11): before 11 is run there's no
+         column and the usual text shows; emptied in the dashboard, it's hidden */
+      colourNote: Object.prototype.hasOwnProperty.call(r, "colour_note") ? String(r.colour_note == null ? "" : r.colour_note).trim() : COLOUR_NOTE_DEFAULT,
+      /* the ✓ lines on the product page (12): up to 3; TICK_LINES_DEFAULT before 12 is run */
+      tickLines: (Object.prototype.hasOwnProperty.call(r, "tick_lines") ? (Array.isArray(r.tick_lines) ? r.tick_lines : []) : TICK_LINES_DEFAULT)
+        .map(function (t) { return String(t == null ? "" : t).trim(); }).filter(Boolean).slice(0, 3),
       /* the size guide, one row per size with its UK size (UK_DEFAULTS until saved) */
       sizeGuide: sizeGuideFrom(r.size_guide)
     };
@@ -313,6 +362,7 @@
       fabric: r.fabric || "",
       care: r.care || "",
       fit: r.fit || "",
+      occasion: r.occasion || "",       // e.g. "Smart casual / Work wear" (12); none before 12 is run
       code: r.product_code || "",
       model: { height: r.model_height || "", wearing: r.model_size || "" }
     };
@@ -1552,11 +1602,23 @@
     function sizeLabel() {
       return "Size" + (stock.length ? "" : " · Sold out" + (multi && anyStock && has(cur.name) ? " in " + esc(cur.name) : ""));
     }
-    /* "Size", the size guide link, the size buttons and "Only 2 left" */
+    /* "Size", the size guide link and the size buttons */
     function sizesHTML() {
       return '<div class="pick"><span id="' + idp + 'sizeLabel">' + sizeLabel() + '</span><a href="' + page("size-guide.html") + '">Size guide</a></div>' +
-        '<div class="sizes" id="' + idp + 'sizes" role="group" aria-label="Choose your size">' + sizeBtnsHTML() + "</div>" +
-        '<p class="stock-note" id="' + idp + 'stockNote"></p>';
+        '<div class="sizes" id="' + idp + 'sizes" role="group" aria-label="Choose your size">' + sizeBtnsHTML() + "</div>";
+    }
+    /* "Only 2 left in stock. Order soon." with a small clock: shown when the
+       chosen colour and size has 1–5 left (a stock count from the dashboard);
+       updateOrder() fills it in. Each page puts it where it wants it. */
+    var LOW_STOCK = 5;
+    function lowStockHTML() {
+      return '<p class="low-stock" id="' + idp + 'lowStock" role="status" hidden>' +
+        '<svg class="low-stock__icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="6.75" fill="none" stroke="currentColor" stroke-width="1.1"/><path d="M8 4.5V8l2.4 1.6" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
+        "<span></span></p>";
+    }
+    /* how many of the chosen colour and size are left, or null (no size chosen, or no count) */
+    function leftInStock() {
+      return selected && typeof cur.stock[selected] === "number" ? cur.stock[selected] : null;
     }
     function qtyHTML() {
       return '<div class="qty qty--pdp" role="group" aria-label="Quantity">' +
@@ -1623,10 +1685,14 @@
           : selected ? "Order size " + selected + " on WhatsApp" : "Order on WhatsApp";
         b.href = waLink(message());
       });
-      var left = selected && typeof cur.stock[selected] === "number" ? cur.stock[selected] : null;
-      var note = el("stockNote");
-      if (note) note.textContent = left !== null && left > 0 && left <= 3
-        ? "Only " + left + " left in size " + selected + (multi && has(cur.name) ? " in " + cur.name : "") + "." : "";
+      var left = leftInStock();
+      var low = el("lowStock");
+      if (low) {
+        var isLow = left !== null && left > 0 && left <= LOW_STOCK;
+        var lowText = isLow ? "Only " + left + " left in stock. Order soon." : "";
+        if ($("span", low).textContent !== lowText) $("span", low).textContent = lowText;   // the screen reader hears it once
+        low.hidden = !isLow;
+      }
       renderQty();
       if (o.onUpdate) o.onUpdate(api);
     }
@@ -1661,13 +1727,18 @@
         if (toast && ACC) ACC.toast("Added to your bag.", null, { href: page("bag.html"), text: "View bag" });
         return true;
       }
+      // from the sticky bar (toast): the message under the main button is off the screen, so it's a toast too
+      var warn = function (text, withBag) {
+        setHint(esc(text) + (withBag ? " " + bag : ""), "warn");
+        if (toast && ACC) ACC.toast(text, null, withBag ? { href: page("bag.html"), text: "View bag" } : null);
+      };
       if (r.reason === "max") {
-        setHint("You already have " + r.qty + " of " + what + " in your bag" +
-          (r.max < MAX_QTY ? ", which is all we have" : ", the most for one order") + ". " + bag, "warn");
+        warn("You already have " + r.qty + " of size " + selected + (multi && has(cur.name) ? " in " + cur.name : "") + " in your bag" +
+          (r.max < MAX_QTY ? ", which is all we have" : ", the most for one order") + ".", true);
         return true;
       }
-      if (r.reason === "full") setHint("Your bag is full (20 different pieces). Please check out first. " + bag, "warn");
-      else setHint("Sorry, this size isn't available in this colour.", "warn");
+      if (r.reason === "full") warn("Your bag is full (20 different pieces). Please check out first.", true);
+      else warn("Sorry, this size isn't available in this colour.", false);
       return false;
     }
 
@@ -1771,12 +1842,26 @@
       cursorHiders = cursorHiders.filter(function (f) { return f !== cursorHider; });
     }
 
+    /* for the product page's sticky bar: the same choices as the main form */
+    function setSize(s) {
+      s = stock.indexOf(s) > -1 ? s : "";
+      if (s === selected) return;
+      selected = s;
+      $$(".size", el("sizes")).forEach(function (x) { x.setAttribute("aria-pressed", x.dataset.s === selected); });
+      setHint("");
+      updateOrder();
+    }
+    function setQty(n) { qty = n; renderQty(); updateOrder(); }
+
     var api = {
       p: p, idx: idx, multi: multi, anyStock: anyStock, canBuy: canBuy,
       cur: function () { return cur; },
       selected: function () { return selected; },
+      stock: function () { return stock; },
+      qty: function () { return qty; },
+      maxQty: maxQty, setSize: setSize, setQty: setQty, add: add, needSize: needSize,
       titleText: titleText, galleryHTML: galleryHTML, colourHTML: colourHTML, sizesHTML: sizesHTML,
-      qtyHTML: qtyHTML, hintHTML: hintHTML, setHint: setHint, bind: bind, destroy: destroy
+      qtyHTML: qtyHTML, hintHTML: hintHTML, lowStockHTML: lowStockHTML, setHint: setHint, bind: bind, destroy: destroy
     };
     return api;
   }
@@ -1807,13 +1892,13 @@
     var b = buyer(p, {
       colour: q.get("colour"),
       onUpdate: function (api) {
-        var cur = api.cur(), selected = api.selected();
+        var selected = api.selected();
         $$("#product tr[data-size]").forEach(function (tr) { tr.classList.toggle("is-selected", tr.dataset.size === selected); });
-        var bb = $("#bbPrice");
-        if (bb) bb.textContent = fmtPrice(p.price) + (p.wasPrice ? " (−" + p.salePct + "%)" : "") + (api.multi && has(cur.name) ? " · " + cur.name : "");
+        syncBar(api);
       },
       onColour: function (api) {
         var cur = api.cur();
+        barPhoto(cur);
         $$('[data-heart="' + p.uuid + '"]', root).forEach(function (h) { h.setAttribute("data-heart-colour", cur.id); });
         document.title = api.titleText() + " — Curvana & Co";
         try {
@@ -1846,12 +1931,15 @@
     var anyMeasure = Object.keys(mRows).some(function (s) {
       return cols.some(function (c) { return has(mRows[s][c]); });
     });
+    // fits the column, never scrolls sideways (css/product.css → .size-table--fit);
+    // inches get one " (not two, when it was typed in the dashboard already)
+    var inch = function (v) { v = String(v).trim(); return /["″”]$/.test(v) ? v.replace(/["″”]+$/, '"') : v + '"'; };
     var mTable = cols.length
-      ? '<div class="table-box"><table class="size-table"><thead><tr><th scope="col">Size</th>' + cols.map(function (c) { return '<th scope="col">' + esc(c) + "</th>"; }).join("") + "</tr></thead><tbody>" +
+      ? '<div class="table-box table-box--fit"><table class="size-table size-table--fit"><thead><tr><th scope="col">Size</th>' + cols.map(function (c) { return '<th scope="col">' + esc(c) + "</th>"; }).join("") + "</tr></thead><tbody>" +
         Object.keys(mRows).map(function (s) {
           return '<tr data-size="' + esc(s) + '"><td>' + esc(s) + "</td>" + cols.map(function (c) {
             var v = mRows[s][c];
-            return "<td>" + (has(v) ? esc(v) + '"' : "—") + "</td>";
+            return "<td>" + (has(v) ? esc(inch(v)) : "—") + "</td>";
           }).join("") + "</tr>";
         }).join("") + "</tbody></table></div>"
       : "";
@@ -1859,22 +1947,10 @@
       ? '<p class="note">Garment measurements in inches — these are measurements of the clothing, not of the body.</p>'
       : '<p class="note missing">Garment measurements for this style are coming soon. Message us on WhatsApp and we\'ll share them.</p>';
 
-    /* the details: only the ones filled in are shown */
-    function dlRows(rows) {
-      rows = rows.filter(function (r) { return has(r[1]); });
-      return rows.length ? '<dl class="dl">' + rows.map(function (r) { return "<dt>" + r[0] + "</dt><dd>" + esc(r[1]) + "</dd>"; }).join("") + "</dl>" : "";
-    }
-    var model = p.model || {};
-    var fitDl = dlRows([
-      ["Fit", p.fit],
-      ["Model wears", has(model.wearing) ? "Size " + model.wearing : ""],
-      ["Model height", model.height]
-    ]);
-    var detailsDl = dlRows([
-      ["Product code", p.code],
-      ["Fabric", p.fabric],
-      ["Wash &amp; care", p.care]
-    ]);
+    /* "Details & care": the description and the product code (occasion,
+       fabric, fit and care are the list near the top). Only what's filled in. */
+    var detailsBody = (has(p.description) ? '<p class="desc">' + esc(p.description) + "</p>" : "") +
+      (has(p.code) ? '<dl class="dl"><dt>Product code</dt><dd>' + esc(p.code) + "</dd></dl>" : "");
 
     function acc(title, body, open) {
       return '<details class="acc"' + (open ? " open" : "") + "><summary>" + title + icon("plus") + '</summary><div class="acc-body">' + body + "</div></details>";
@@ -1896,15 +1972,22 @@
             (canBuy
               ? '<div class="buy-row">' + b.qtyHTML() +
                   '<button class="btn btn--solid btn--lg add-btn" id="addBtn" type="button" data-add>' + icon("bag") + "<span>Add to bag</span></button>" +
-                "</div>"
+                "</div>" +
+                '<button class="btn btn--outline btn--lg pdp-buy-now" type="button" data-buy-now>Buy now</button>'
               : '<a class="btn btn--solid btn--lg order-btn" id="orderBtn" data-order="main" href="#" target="_blank" rel="noopener">' + icon("wa") + "<span></span></a>") +
             b.hintHTML() +
             heart(p, "button") +
-            (canBuy ? '<a class="wa-link" id="orderBtn" data-order="small" href="#" target="_blank" rel="noopener">' + icon("wa") + "<span></span></a>" : "") +
-            '<ul class="assure"><li>Cash on delivery or bank transfer</li><li>Islandwide delivery across Sri Lanka</li><li>Questions about fit? Ask us on WhatsApp</li></ul>' +
-            (has(p.description) ? '<p class="desc">' + esc(p.description) + "</p>" : '<div class="desc desc--empty"></div>') +
-            acc("Size &amp; fit", fitDl + mTable + mNote, true) +
-            (detailsDl ? acc("Details &amp; care", detailsDl) : "") +
+            (canBuy ? '<a class="wa-link" data-order="small" href="#" target="_blank" rel="noopener">' + icon("wa") + "<span></span></a>" : "") +
+            // the details list, model line, colour note, "Only 2 left" and the ✓ lines, then the sections
+            '<div class="pdp-facts">' +
+              detailsListHTML(p) +
+              modelLineHTML(p) +
+              colourNoteHTML() +
+              b.lowStockHTML() +
+              tickLinesHTML() +
+            "</div>" +
+            acc("Size &amp; measurements", mTable + mNote, true) +
+            (detailsBody ? acc("Details &amp; care", detailsBody, has(p.description)) : "") +
             acc(has(SITE.exchangePolicy) ? "Delivery, payment &amp; exchanges" : "Delivery &amp; payment",
               "<p>We deliver islandwide across Sri Lanka. Pay by cash on delivery or bank transfer.</p>" +
               (has(SITE.deliveryCharge) ? "<p><b>Delivery charge:</b> " + esc(SITE.deliveryCharge) + "</p>" : "") +
@@ -1915,26 +1998,96 @@
         "</div>" +
       "</div>" +
       relatedHTML(p) +
-      '<div class="buybar" id="buybar" aria-hidden="true">' +
-        '<div class="bb-text"><b>' + esc(p.name) + '</b><span id="bbPrice"></span></div>' +
-        (canBuy
-          ? '<button class="btn btn--solid add-btn" id="addBtn2" type="button" data-add="toast" tabindex="-1">' + icon("bag") + "<span>Add to bag</span></button>"
-          : '<a class="btn btn--solid order-btn" id="orderBtn2" data-order="bar" href="#" target="_blank" rel="noopener" tabindex="-1">' + icon("wa") + "<span></span></a>") +
+      /* the sticky bar: computers get the photo, name, price, size, quantity and
+         Add to bag; phones just the price and Add to bag (css/product.css) */
+      '<div class="buybar" id="buybar" aria-hidden="true" inert>' +
+        '<div class="buybar__in">' +
+          '<span class="bb-photo" id="bbPhoto" aria-hidden="true"></span>' +
+          '<div class="bb-text"><b>' + esc(p.name) + '</b><span id="bbPrice"></span></div>' +
+          (canBuy
+            ? '<label class="visually-hidden" for="bbSize">Size</label><select class="bb-size" id="bbSize"></select>' +
+              '<div class="qty bb-qty" role="group" aria-label="Quantity">' +
+                '<button class="qty__btn" type="button" data-bb-step="-1" aria-label="One fewer">−</button>' +
+                '<span class="qty__n" id="bbQty">1</span>' +
+                '<button class="qty__btn" type="button" data-bb-step="1" aria-label="One more">+</button>' +
+              "</div>" +
+              '<button class="btn btn--solid bb-add" id="addBtn2" type="button" data-bb-add>Add to bag</button>'
+            : '<a class="btn btn--solid order-btn" id="orderBtn2" data-order="bar" href="#" target="_blank" rel="noopener">' + icon("wa") + "<span></span></a>") +
+        "</div>" +
       "</div>";
 
     $$('[data-heart="' + p.uuid + '"]', root).forEach(function (h) { h.setAttribute("data-heart-colour", b.cur().id); });
+    var bar = $("#buybar");
+    barPhoto(b.cur());
     b.bind(root);
 
-    /* --- phones: show a sticky order bar once the main button scrolls away --- */
-    var bar = $("#buybar");
-    if ("IntersectionObserver" in window) {
+    /* --- the sticky bar: the same choices as the main form, both ways --- */
+    function barPhoto(c) {
+      var box = $("#bbPhoto"), ph = c && c.photos[0];
+      if (box) box.innerHTML = ph ? '<img src="' + esc(ph.small || ph.src) + '" alt="" width="40" height="50" decoding="async">' : "";
+    }
+    var barColour = null;
+    function syncBar(api) {
+      var price = $("#bbPrice"), cur = api.cur();
+      if (price) price.textContent = fmtPrice(p.price) + (p.wasPrice ? " (−" + p.salePct + "%)" : "") + (api.multi && has(cur.name) ? " · " + cur.name : "");
+      var sel = $("#bbSize");
+      if (!sel) return;
+      if (barColour !== cur.id) {           // a new colour: its sizes in stock
+        barColour = cur.id;
+        var inStockNow = api.stock();
+        sel.innerHTML = '<option value="">Size</option>' + ALL_SIZES.map(function (s) {
+          var ok = inStockNow.indexOf(s) > -1, uk = ukSize(s);
+          return '<option value="' + s + '"' + (ok ? "" : " disabled") + ">" + s + (has(uk) ? " (UK " + esc(uk) + ")" : "") + (ok ? "" : " – sold out") + "</option>";
+        }).join("");
+      }
+      sel.value = api.selected();
+      if (api.selected()) sel.classList.remove("is-needed");
+      $("#bbQty").textContent = String(api.qty());
+      $('[data-bb-step="-1"]', bar).disabled = api.qty() <= 1;
+      $('[data-bb-step="1"]', bar).disabled = api.qty() >= api.maxQty();
+      showBar();
+    }
+    if (canBuy) {
+      $("#bbSize").addEventListener("change", function (e) { b.setSize(e.target.value); });
+      bar.addEventListener("click", function (e) {
+        var step = e.target.closest("[data-bb-step]");
+        if (step && !step.disabled) { b.setQty(b.qty() + Number(step.getAttribute("data-bb-step"))); return; }
+        if (!e.target.closest("[data-bb-add]")) return;
+        if (!b.selected()) {
+          var sel = $("#bbSize");
+          if (sel.offsetParent) {             // computers: the size box is right here
+            sel.classList.remove("is-needed"); void sel.offsetWidth; sel.classList.add("is-needed");
+            sel.focus();
+            if (ACC) ACC.toast("Please choose your size first.");
+          } else {
+            b.needSize();                     // phones: up to the size buttons, which give a little shake
+          }
+          return;
+        }
+        b.add(true);
+      });
+    }
+
+    /* shown once the main Add to bag button has scrolled up out of view; hidden
+       again when it comes back, when the footer comes into view (so the bar
+       never covers it), and while this colour is sold out */
+    var mainBtn = $("#addBtn") || $("#orderBtn");
+    var pastMain = false, footerIn = false;
+    function showBar() {
+      if (!bar) return;
+      var show = pastMain && !footerIn && (!canBuy || b.stock().length > 0);
+      bar.classList.toggle("show", show);
+      bar.setAttribute("aria-hidden", String(!show));
+      bar.inert = !show;
+    }
+    if ("IntersectionObserver" in window && mainBtn) {
       new IntersectionObserver(function (entries) {
         var e = entries[0];
-        var show = !e.isIntersecting && e.boundingClientRect.top < 0;
-        bar.classList.toggle("show", show);
-        bar.setAttribute("aria-hidden", !show);
-        ($("#addBtn2") || $("#orderBtn2")).tabIndex = show ? 0 : -1;
-      }).observe($("#addBtn") || $("#orderBtn"));
+        pastMain = !e.isIntersecting && e.boundingClientRect.bottom < 0;
+        showBar();
+      }).observe(mainBtn);
+      var footer = $(".site-footer");
+      if (footer) new IntersectionObserver(function (entries) { footerIn = entries[0].isIntersecting; showBar(); }).observe(footer);
     }
   }
 
@@ -1999,6 +2152,10 @@
             b.hintHTML() +
             '<a class="wa-link" data-order="small" href="#" target="_blank" rel="noopener">' + icon("wa") + "<span></span></a>"
           : '<a class="btn btn--solid btn--lg order-btn" data-order="main" href="#" target="_blank" rel="noopener">' + icon("wa") + "<span></span></a>" + b.hintHTML()) +
+        // the model's height and size, the colour note and "Only 2 left", as on the product page
+        modelLineHTML(p) +
+        colourNoteHTML() +
+        b.lowStockHTML() +
         '<a class="qv__more" href="' + url + '">View full details</a>' +
       "</div>";
     document.documentElement.classList.add("qv-open");

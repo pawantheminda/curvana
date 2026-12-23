@@ -24,6 +24,10 @@
   var SIZES = ["L", "XL", "2XL", "3XL", "4XL"];
   /* the UK sizes the size guide starts with (the same as UK_DEFAULTS in app.js) */
   var UK_DEFAULTS = { L: "12", XL: "14", "2XL": "16", "3XL": "18", "4XL": "20" };
+  /* the colour note's starting text (the same as COLOUR_NOTE_DEFAULT in app.js and 11_colour_note.sql) */
+  var COLOUR_NOTE_DEFAULT = "Please note: colours may look slightly different from the photos because of lighting and screen settings.";
+  /* the product page's ✓ lines before 12 is run (the same as TICK_LINES_DEFAULT in app.js and 12_product_details.sql) */
+  var TICK_LINES_DEFAULT = ["Islandwide delivery across Sri Lanka", "Easy ordering and quick replies on WhatsApp"];
   /* the categories come from the database (Categories tab, 06_homepage.sql) */
   /* photos are made smaller in the browser before uploading */
   var PHOTO_MAX_WIDTH = 1600;
@@ -607,6 +611,12 @@
   var MAX_COLOUR_PHOTOS = 20;
   /* true once 05 has been run (products have a "colours" column) */
   function colourDb() { return data.colourDb === true; }
+  /* true once supabase/12_product_details.sql has been run: products.occasion
+     and site_settings.tick_lines come with it, so either one tells */
+  function productDetailsDb() {
+    return !!(data.settings && Object.prototype.hasOwnProperty.call(data.settings, "tick_lines")) ||
+      (data.products || []).some(function (p) { return p && Object.prototype.hasOwnProperty.call(p, "occasion"); });
+  }
   /* a product's colours; before 05 (or an odd row), one made from the old columns */
   function productColours(p) {
     if (p && Array.isArray(p.colours) && p.colours.length) return clone(p.colours);
@@ -1218,6 +1228,7 @@
         published: false
       };
       if (discountsDb()) { row.sale_price = p.sale_price; row.sale_starts = p.sale_starts; row.sale_ends = p.sale_ends; }
+      if (Object.prototype.hasOwnProperty.call(p, "occasion")) row.occasion = p.occasion;
       if (colourDb()) {
         // every colour, with its photos and sizes; stock counts start empty (they belong to the original)
         var cols = productColours(p);
@@ -1378,12 +1389,15 @@
               '<p class="field__hint">Measure the clothing, not the body. Leave a box empty if you don’t know it yet.</p></div>' +
             '<div data-ed-measure></div>' +
             '<div><button class="btn btn--outline btn--sm" type="button" data-ed="madd">' + icon("i-plus") + "Add measurement</button></div>") +
-          section(4, "4 · Details &amp; care", "Shown on the product page under “Details &amp; care” and “Size &amp; fit”. Empty boxes are left off the website.",
+          section(4, "4 · Details &amp; care", "Occasion, fabric, fit and care are the list under the buttons on the product page; the product code is under “Details &amp; care”, with the description. Empty boxes are left off the website.",
             (multiOk ? '<div class="grid-2">' +
               input("pe-code", "product_code", "Product code", src.product_code || "", { max: 40, placeholder: "e.g. CV-1042", hint: "Your own reference. It’s shown on the product page and in orders." }) +
               input("pe-fit", "fit", "Fit", src.fit || "", { max: 60, list: "pe-fit-list", placeholder: "e.g. Relaxed fit", hint: "Pick a suggestion or type your own." }) +
               '<datalist id="pe-fit-list">' + FIT_OPTIONS.map(function (o) { return '<option value="' + esc(o) + '">'; }).join("") + "</datalist>" +
             "</div>" : "") +
+            (productDetailsDb()
+              ? input("pe-occasion", "occasion", "Occasion", src.occasion || "", { max: 80, placeholder: "e.g. Smart casual / Work wear", hint: "Optional. Shown first in the list under the buttons: Occasion, Fabric, Fit, Care." })
+              : '<div class="notice"><p>To add an <strong>Occasion</strong>, first run <strong>supabase/12_product_details.sql</strong> in Supabase → SQL Editor (see README → Product page details), then reload this page.</p></div>') +
             textarea("pe-fabric", "fabric", "Fabric", src.fabric, "e.g. 100% linen, lightweight and breathable", 3) +
             textarea("pe-care", "care", "Wash &amp; care", src.care, "e.g. Machine wash cold, hang to dry", 3)) +
           section(5, "5 · Model details", "Helps customers choose a size, e.g. “Model is 5′5″ and wears XL”.",
@@ -1633,6 +1647,7 @@
       model_height: f.model_height.value.trim(),
       model_size: f.model_size.value
     };
+    if (f.occasion) d.occasion = f.occasion.value.trim();     // after 12_product_details.sql
     if (discountsDb() && f.sale_price) {
       var sale = f.sale_price.value.replace(/[\s,]/g, "").replace(/^rs\.?/i, "");
       d.sale_price = sale === "" ? null : (/^\d+$/.test(sale) ? Number(sale) : f.sale_price.value.trim());
@@ -2075,6 +2090,19 @@
           (Object.prototype.hasOwnProperty.call(s, "koko_enabled")
             ? '<label class="switch"><input type="checkbox" name="koko_enabled"' + (s.koko_enabled ? " checked" : "") + '><span class="switch__text">Show Koko instalments on product cards</span></label>'
             : '<div class="notice"><p>To use this switch, first run <strong>supabase/06_homepage.sql</strong> in Supabase → SQL Editor, then reload this page.</p></div>')) +
+        section("s5b", "Colour note", "A small note with an “i” in front, under the details of every product page and quick view.",
+          (Object.prototype.hasOwnProperty.call(s, "colour_note")
+            ? textarea("st-colournote", "colour_note", "Note", s.colour_note || "",
+                "The same on every product. Leave it empty to hide it. At most 300 characters.", 3).replace('maxlength="4000"', 'maxlength="300"')
+            : '<div class="notice"><p>To change the note, first run <strong>supabase/11_colour_note.sql</strong> in Supabase → SQL Editor (see README → Colour note), then reload this page. Until then every product shows: “' + esc(COLOUR_NOTE_DEFAULT) + '”</p></div>')) +
+        section("s5c", "Product page ticks", "Up to three short lines with a thin ✓ in front, under the colour note on every product page. Leave a box empty to leave that line out; all empty hides them.",
+          (Object.prototype.hasOwnProperty.call(s, "tick_lines")
+            ? [0, 1, 2].map(function (i) {
+                var v = Array.isArray(s.tick_lines) && s.tick_lines[i] != null ? String(s.tick_lines[i]) : "";
+                return input("st-tick" + i, "tick_" + i, "Line " + (i + 1), v, { max: 60, placeholder: i === 0 ? "e.g. Islandwide delivery across Sri Lanka" : "" });
+              }).join("")
+            : '<div class="notice"><p>To change these, first run <strong>supabase/12_product_details.sql</strong> in Supabase → SQL Editor (see README → Product page details), then reload this page. Until then every product shows: “' +
+              TICK_LINES_DEFAULT.map(esc).join("” and “") + "”.</p></div>")) +
         section("s6", "Size guide", "The size guide page’s table. UK size: just the number, e.g. 14 (the website adds “UK”). Bust, waist and hip: body measurements in inches, a number or a range, e.g. 42–44; visitors can switch the table to cm (worked out for them, rounded to a whole cm). Empty boxes show “—”. Every product page’s “Size guide” link goes here.",
           '<div class="mtable-box"><table class="mtable"><thead><tr><th scope="col">Size</th><th scope="col">UK size</th><th scope="col">Bust (in)</th><th scope="col">Waist (in)</th><th scope="col">Hip (in)</th></tr></thead><tbody>' +
             guide.map(function (g) {
@@ -2246,6 +2274,8 @@
     };
     if (f.customer_accounts) out.customer_accounts = f.customer_accounts.checked;
     if (f.koko_enabled) out.koko_enabled = f.koko_enabled.checked;
+    if (f.colour_note) out.colour_note = f.colour_note.value.trim();
+    if (f.tick_0) out.tick_lines = [0, 1, 2].map(function (i) { return f["tick_" + i].value.trim(); }).filter(Boolean);
     if (ed.delivery) {
       out.delivery_options = deliveryValue();
       out.payment_methods = ["whatsapp", "cod", "bank"].filter(function (k) { return f["pay_" + k] && f["pay_" + k].checked; });
