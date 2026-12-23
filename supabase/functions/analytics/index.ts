@@ -1,3 +1,4 @@
+// @ts-nocheck  (VS Code doesn't know Supabase's Deno runtime; this only stops the editor's type warnings)
 /* =====================================================================
    Curvana & Co — "analytics" Supabase Edge Function
    The numbers for the dashboard's Visitors tab, from Cloudflare Web
