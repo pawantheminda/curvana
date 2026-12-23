@@ -97,7 +97,15 @@ The **Site settings** tab has:
 
 - **Customer accounts:** the on/off switch for Sign in and My account on the website. Leave it off for now: see [Customer accounts and wishlists](#customer-accounts-and-wishlists). The dashboard asks you to confirm before it's turned on or off.
 - **Contact:** the WhatsApp number (type it the usual way, for example *070 369 9555*; every WhatsApp button uses it), email address (**hello@curvanaco.lk**) and Instagram username. The email typed here replaces the one written in the pages, so keep it as hello@curvanaco.lk.
-- **Delivery & exchanges:** delivery time, delivery charge and exchange policy. They show under **Delivery & exchanges** on the size guide page (the footer's **Delivery** link) and on every product page.
+- **Delivery & exchanges:** delivery time, delivery charge and exchange policy. They show under **Delivery & exchanges** on the size guide page (the footer's **Delivery** link) on every product page, and in the quick view (**Choose options** on the shop).
+  The **Exchange policy** keeps the way you type it:
+  - Press Enter once for a new line, or leave an empty line for a new paragraph.
+  - A line starting with a number and a full stop (`1. EXCHANGE ELIGIBILITY`) becomes a small heading in capitals, with space above it.
+  - A line starting with `- ` (a dash and a space) becomes a bullet point.
+  - `**48 hours**` (two stars on each side) makes those words **bold**.
+  - A line with only `---` draws a thin line across.
+
+  Anything else shows exactly as typed, as plain text.
 - **Checkout:** the delivery options customers choose from at checkout, the ways to pay, and your bank details. See [Checkout settings](#checkout-settings).
 - **Colour note:** the small note under every product's details, starting with "Please note: colours may look slightly different from the photos because of lighting and screen settings." The same on every product; empty it to hide it. (Appears after 11 is run; until then every product shows that sentence.)
 - **Product page ticks:** up to three short lines with a thin ✓, under the colour note on every product page. They start as "Islandwide delivery across Sri Lanka" and "Easy ordering and quick replies on WhatsApp". Empty a box to leave that line out; all empty hides them. (Appears after 12 is run; until then every product shows those two lines.)
@@ -284,6 +292,14 @@ To check it again later, run just the last `select` of the file.
 - **Footer (every page):** one off-white (#EFEBE4) area inside the usual page edges. From 960 px wide it has two halves with a thin line (#D8D3CA) between them: **JOIN THE CURVANA LIST** (the newsletter sign-up, centred) on the left, and three centred columns on the right: **Shop** (the categories), **Help** (Size guide, Delivery, Privacy) and **Contact** (WhatsApp, email, Instagram). The column headings are Cormorant caps in black (15–16 px); the links are small muted Manrope caps (11–12 px) with airy lines, and turn black with a thin underline when pointed at with a mouse or reached with Tab. The email address and @curvana.co stay lower case. On narrower screens the newsletter comes first, then the link columns, with no line between them. On phones Shop and Help sit side by side with Contact below, so the email address fits. Under a thin line is the bottom bar: the small logo (it links home) on the left and "© 2026 Curvana & Co · Sizes L – 4XL · Made in Sri Lanka" on the right, in small muted capitals. The year updates itself. On phones the two are stacked and centred. The footer is written into each page; in `404.html` every link starts with "/". Its styles are under "Newsletter" and "Footer" in `css/components.css`. The homepage GET IN TOUCH block is separate and sits above it.
 
 Other pages: `shop.html` (every piece, with category filters and search) and `size-guide.html` (the size chart, and delivery & exchanges).
+
+*Square corners everywhere.* The public pages have no rounded boxes or pill-shaped buttons:
+
+- the search box and its **SEARCH** button (the same black button as the rest of the site);
+- the shop's category buttons (**ALL**, **NEW IN**, **DRESSES** …): small capitals in a thin black frame, and the chosen one is black with off-white letters;
+- the account menu and the quantity boxes.
+
+Only small things stay round: the header icons' hover circle, the wishlist heart, the photo arrows and dots, the bag count, and the radio buttons at checkout. The admin dashboard keeps its own look.
 
 **Look.** Off-white page (#F7F4EF), soft beige cards, near-black text and buttons (#141414). Every colour and size is in `css/tokens.css`.
 

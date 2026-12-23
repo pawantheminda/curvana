@@ -72,6 +72,19 @@
      dashboard (Site settings → Colour note, supabase/11_colour_note.sql) */
   var COLOUR_NOTE_DEFAULT = "Please note: colours may look slightly different from the photos because of lighting and screen settings.";
   /* that note, with a small "i" in a circle in front; "" when it's switched off */
+  /* an accordion (product page and quick view: css/buy.css) */
+  function acc(title, body, open) {
+    return '<details class="acc"' + (open ? " open" : "") + "><summary>" + title + icon("plus") + '</summary><div class="acc-body">' + body + "</div></details>";
+  }
+  /* "Delivery, payment & exchanges" (product page and quick view), from Site settings */
+  function deliveryAcc() {
+    return acc(has(SITE.exchangePolicy) ? "Delivery, payment &amp; exchanges" : "Delivery &amp; payment",
+      "<p>We deliver islandwide across Sri Lanka. Pay by cash on delivery or bank transfer.</p>" +
+      (has(SITE.deliveryCharge) ? "<p><b>Delivery charge:</b> " + esc(SITE.deliveryCharge) + "</p>" : "") +
+      (has(SITE.deliveryTime) ? "<p><b>Delivery time:</b> " + esc(SITE.deliveryTime) + "</p>" : "") +
+      "<p>After you message us, we'll confirm availability, the delivery charge and your address before anything is sent.</p>" +
+      (has(SITE.exchangePolicy) ? '<p class="policy__title"><b>Exchanges</b></p>' + policyHTML(SITE.exchangePolicy) : ""));
+  }
   function colourNoteHTML() {
     if (!has(SITE.colourNote)) return "";
     return '<p class="colour-note">' +
@@ -1410,6 +1423,33 @@
 
   /* ---------- delivery, payment and exchanges (size guide page): from Site settings ---------- */
   function money(n) { return "LKR " + Number(n).toLocaleString("en-LK"); }
+  /* The exchanges policy (Site settings) with its formatting, as typed in the dashboard:
+       a blank line        → a new paragraph (a line break alone stays a line break)
+       "1. ELIGIBILITY"    → a small heading in capitals, with space above
+       "- Item is unworn"  → a bullet list
+       "---"               → a thin line
+       **48 hours**        → bold
+     Everything else is shown as plain text (never as HTML). */
+  function policyHTML(text) {
+    var out = [], para = [], list = [];
+    function inline(s) { return esc(s).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>"); }
+    function flush() {
+      if (para.length) out.push("<p>" + para.map(inline).join("<br>") + "</p>");
+      if (list.length) out.push("<ul>" + list.map(function (l) { return "<li>" + inline(l) + "</li>"; }).join("") + "</ul>");
+      para = []; list = [];
+    }
+    String(text == null ? "" : text).replace(/\r\n?/g, "\n").split("\n").forEach(function (raw) {
+      var line = raw.trim(), m;
+      if (!line) { flush(); return; }
+      if (/^-{3,}$/.test(line)) { flush(); out.push("<hr>"); return; }
+      if ((m = /^\d{1,2}\.\s+(\S.*)$/.exec(line))) { flush(); out.push('<p class="policy__h">' + inline(line) + "</p>"); return; }
+      if ((m = /^[-•]\s+(\S.*)$/.exec(line))) { if (para.length) flush(); list.push(m[1]); return; }
+      if (list.length) flush();
+      para.push(line);
+    });
+    flush();
+    return '<div class="policy">' + out.join("") + "</div>";
+  }
   function deliveryChargeText() {
     if (has(SITE.deliveryCharge)) return SITE.deliveryCharge;
     var opts = (SITE.deliveryOptions || []).filter(function (o) { return o && typeof o === "object"; });
@@ -1429,7 +1469,8 @@
     set("charge", deliveryChargeText());
     var pay = (SITE.paymentMethods || ["cod", "bank"]).map(function (k) { return PAY_LABELS[k]; }).filter(Boolean);
     set("payment", pay.length ? pay.join(" · ") : "We agree it on WhatsApp");
-    if (has(SITE.exchangePolicy)) set("exchange", SITE.exchangePolicy);
+    var ex = $('[data-delivery="exchange"]');
+    if (ex && has(SITE.exchangePolicy)) ex.innerHTML = policyHTML(SITE.exchangePolicy);
   }
 
   /* ================= SHOP PAGE (shop.html) ================= */
@@ -2062,9 +2103,6 @@
        the model and the product code are the spec list under the buttons) */
     var detailsBody = has(p.description) ? '<p class="desc">' + esc(p.description) + "</p>" : "";
 
-    function acc(title, body, open) {
-      return '<details class="acc"' + (open ? " open" : "") + "><summary>" + title + icon("plus") + '</summary><div class="acc-body">' + body + "</div></details>";
-    }
 
     root.innerHTML =
       '<div class="container pdp-wrap">' +
@@ -2097,12 +2135,7 @@
             "</div>" +
             acc("Size &amp; measurements", mTable + mNote, true) +
             (detailsBody ? acc("Details &amp; care", detailsBody, has(p.description)) : "") +
-            acc(has(SITE.exchangePolicy) ? "Delivery, payment &amp; exchanges" : "Delivery &amp; payment",
-              "<p>We deliver islandwide across Sri Lanka. Pay by cash on delivery or bank transfer.</p>" +
-              (has(SITE.deliveryCharge) ? "<p><b>Delivery charge:</b> " + esc(SITE.deliveryCharge) + "</p>" : "") +
-              (has(SITE.deliveryTime) ? "<p><b>Delivery time:</b> " + esc(SITE.deliveryTime) + "</p>" : "") +
-              "<p>After you message us, we'll confirm availability, the delivery charge and your address before anything is sent.</p>" +
-              (has(SITE.exchangePolicy) ? '<p style="white-space:pre-line"><b>Exchanges:</b> ' + esc(SITE.exchangePolicy) + "</p>" : "")) +
+            deliveryAcc() +
           "</div>" +
         "</div>" +
       "</div>" +
@@ -2265,6 +2298,7 @@
         specListHTML(p) +
         colourNoteHTML() +
         b.lowStockHTML() +
+        deliveryAcc() +
         '<a class="qv__more" href="' + url + '">View full details</a>' +
       "</div>";
     document.documentElement.classList.add("qv-open");

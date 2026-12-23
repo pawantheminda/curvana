@@ -371,6 +371,41 @@ html.qv-open body { overflow: hidden; }           /* the page behind doesn't scr
 }
 .colour-note__icon { flex: none; width: 0.875rem; height: 0.875rem; margin-top: 0.15em; }
 .qv .colour-note { margin-top: var(--space-3); }
+/* Accordions: native <details>, styled like the home page FAQ (product page; the quick view's delivery section) */
+.acc { border-bottom: var(--border-width-hairline) solid var(--border-subtle); }
+.acc:first-of-type { border-top: var(--border-width-hairline) solid var(--border-strong); }
+.acc summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-5);
+  padding-block: var(--space-5);
+  list-style: none;
+  cursor: pointer;
+  /* "SIZE & MEASUREMENTS": Cormorant Garamond 500 in capitals, 18 → 20px */
+  font-family: var(--font-heading);
+  font-weight: var(--font-weight-heading);
+  font-size: clamp(1.125rem, 1.05rem + 0.3vw, 1.25rem);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-ink);
+  line-height: var(--line-height-snug);
+  transition: color var(--duration-fast) var(--ease-standard);
+}
+.acc summary::-webkit-details-marker { display: none; }
+.acc summary:hover,
+.acc[open] summary { color: var(--text-accent); }
+.acc summary .icon { transition: transform var(--duration-base) var(--ease-standard); }
+.acc[open] summary .icon { transform: rotate(45deg); }
+.acc-body { padding-bottom: var(--space-6); color: var(--text-secondary); }
+.acc-body p + p,
+.acc-body p + .table-box,
+.acc-body .table-box + p { margin-top: var(--space-3); }
+.acc-body .note { font-size: var(--font-size-sm); }
+.acc-body .desc { margin: 0; }
+.qv .acc { margin-top: var(--space-5); }
+.qv .acc summary { padding-block: var(--space-4); }
+.qv .acc-body { font-size: var(--font-size-sm); }
 .qv__more {
   display: block;
   width: fit-content;

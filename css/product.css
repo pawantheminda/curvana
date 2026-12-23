@@ -59,38 +59,7 @@
 
 .desc { margin-block: var(--space-7) var(--space-6); color: var(--text-secondary); white-space: pre-line; }
 
-/* Accordions: native <details>, styled like the home page FAQ */
-.acc { border-bottom: var(--border-width-hairline) solid var(--border-subtle); }
-.acc:first-of-type { border-top: var(--border-width-hairline) solid var(--border-strong); }
-.acc summary {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--space-5);
-  padding-block: var(--space-5);
-  list-style: none;
-  cursor: pointer;
-  /* "SIZE & MEASUREMENTS": Cormorant Garamond 500 in capitals, 18 → 20px */
-  font-family: var(--font-heading);
-  font-weight: var(--font-weight-heading);
-  font-size: clamp(1.125rem, 1.05rem + 0.3vw, 1.25rem);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--color-ink);
-  line-height: var(--line-height-snug);
-  transition: color var(--duration-fast) var(--ease-standard);
-}
-.acc summary::-webkit-details-marker { display: none; }
-.acc summary:hover,
-.acc[open] summary { color: var(--text-accent); }
-.acc summary .icon { transition: transform var(--duration-base) var(--ease-standard); }
-.acc[open] summary .icon { transform: rotate(45deg); }
-.acc-body { padding-bottom: var(--space-6); color: var(--text-secondary); }
-.acc-body p + p,
-.acc-body p + .table-box,
-.acc-body .table-box + p { margin-top: var(--space-3); }
-.acc-body .note { font-size: var(--font-size-sm); }
-.acc-body .desc { margin: 0; }
+/* Accordions (.acc): css/buy.css, shared with the quick view */
 
 /* The garment measurements: always fit the column, never scroll sideways.
    The columns take the width they need (each heading word stays whole) and

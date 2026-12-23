@@ -72,7 +72,7 @@
 .icon-btn:hover:not(:disabled) { background: var(--surface-inverse); color: var(--text-inverse); }
 .icon-btn:disabled { opacity: 0.3; cursor: default; }
 
-/* ---------- Round buttons (home page, menu drawer, shop page) ---------- */
+/* ---------- Black buttons (search, size guide, home page): square, like .btn ---------- */
 .pill-btn {
   display: inline-flex;
   align-items: center;
@@ -81,7 +81,7 @@
   min-height: 3.25rem;
   padding: 0 var(--space-6);
   border: var(--border-width-strong) solid transparent;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-none);
   font-size: var(--font-size-button);
   font-weight: var(--font-weight-button);
   letter-spacing: var(--letter-spacing-button);
@@ -244,7 +244,7 @@
   min-height: 3rem;
   justify-content: center;
   padding-inline: var(--space-2);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-none);
   font-size: var(--font-size-xs);
   letter-spacing: var(--letter-spacing-wide);
   text-transform: uppercase;
@@ -276,7 +276,7 @@
   overflow: hidden;
   background: var(--surface-card);
   border: var(--border-width-hairline) solid var(--border-subtle);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-none);
 }
 .account-menu__list a,
 .account-menu__list button {
@@ -336,7 +336,7 @@
   min-height: 3rem;
   padding: 0 var(--space-5);
   border: var(--border-width-hairline) solid var(--border-soft);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-none);
   background: var(--surface-card);
   color: var(--text-primary);
   font: inherit;
@@ -344,7 +344,7 @@
 }
 .search-input::placeholder { color: var(--text-secondary); opacity: 1; }
 .search-input:focus-visible { outline-offset: 0; }
-.site-search .pill-btn { min-height: 3rem; padding-inline: var(--space-5); }
+.site-search .btn { flex: none; }
 
 /* ---------- Menu drawer (a <dialog>: keyboard, Escape and focus handled by the browser) ----------
    Square and off-white: the logo and X, the main links with thin lines between them,
@@ -1181,3 +1181,24 @@ html:not(.js) .newsletter__form { display: none; }
 @media (prefers-reduced-motion: reduce) {
   .motion .rv, .motion img.img-fade:not(.is-loaded) { opacity: 1; transform: none; }
 }
+
+/* ---------- The exchanges policy (Site settings), formatted by app.js policyHTML():
+   size guide #delivery, the product page and the quick view ---------- */
+.policy > * + * { margin-top: var(--space-3); }
+.policy .policy__h {
+  margin-top: var(--space-6);
+  font-family: var(--font-body);
+  font-weight: var(--font-weight-bold);              /* Manrope 600 */
+  font-size: var(--font-size-2xs);                   /* 12px */
+  letter-spacing: var(--letter-spacing-wide);
+  text-transform: uppercase;
+  color: var(--color-ink);
+}
+.policy .policy__h + * { margin-top: var(--space-2); }
+.policy > .policy__h:first-child { margin-top: 0; }
+.policy ul { display: grid; gap: var(--space-1); padding-left: 1.25em; list-style: disc; }
+.policy li::marker { color: var(--color-ink); }
+.policy strong { font-weight: var(--font-weight-bold); color: var(--color-ink); }
+.policy hr { margin-block: var(--space-6); border: 0; border-top: var(--border-width-hairline) solid var(--border-subtle); }
+.policy__title + .policy { margin-top: var(--space-2); }
+.acc-body .policy__title { margin-top: var(--space-5); }
