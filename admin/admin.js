@@ -594,6 +594,7 @@
       }
     }
     data.loaded = true;
+    loadOldSlugs();
     sortProducts();
     if (!productEd) renderProductList();
     if (!settingsEd || !settingsEd.dirty()) openSettings();
@@ -1181,12 +1182,31 @@
     data.products.forEach(function (p) { if (p.position != null && p.position > max) max = p.position; });
     return max + 1;
   }
+  /* a product's web address from its name: "THE VERONA CO-ORD SET (copy)" → "verona-co-ord-set"
+     (the same rule as clean_slug() in supabase/13_clean_product_urls.sql) */
+  function productSlug(name) {
+    return slugify(name).replace(/(-copy(-\d+)?)+$/, "") || "product";
+  }
+  /* an address no other product uses now or used before (-2, -3 … if it's taken) */
+  function slugTaken(slug, exceptId) {
+    return data.products.some(function (p) { return p.id !== exceptId && p.slug === slug; }) ||
+      !!(data.oldSlugs && data.oldSlugs[slug] && data.oldSlugs[slug] !== exceptId);
+  }
   function uniqueSlug(base, exceptId) {
     base = (base || "product").slice(0, 70).replace(/-+$/, "");
-    var taken = {};
-    data.products.forEach(function (p) { if (p.id !== exceptId) taken[p.slug] = true; });
-    if (!taken[base]) return base;
-    for (var n = 2; ; n++) if (!taken[base + "-" + n]) return base + "-" + n;
+    if (!slugTaken(base, exceptId)) return base;
+    for (var n = 2; ; n++) if (!slugTaken(base + "-" + n, exceptId)) return base + "-" + n;
+  }
+  /* the addresses products had before (13_clean_product_urls.sql): old → product id; null before 13 */
+  function loadOldSlugs() {
+    if (!sb) return;
+    sb.from("product_old_slugs").select("old_slug, product_id").then(function (r) {
+      if (r.error) { data.oldSlugs = null; return; }
+      var m = {};
+      (r.data || []).forEach(function (x) { m[x.old_slug] = x.product_id; });
+      data.oldSlugs = m;
+      if (productEd) refreshEditorState();
+    }, function () { /* keep what we had */ });
   }
 
   async function duplicateProduct(p) {
@@ -1220,7 +1240,7 @@
     try {
       var row = {
         id: id,
-        slug: uniqueSlug(p.slug + "-copy"),
+        slug: uniqueSlug(productSlug(p.name)),
         name: (p.name + " (copy)").slice(0, 120),
         category: p.category, price: p.price,
         description: p.description, fabric: p.fabric, care: p.care,
@@ -1340,8 +1360,12 @@
     var ed = productEd = {
       isNew: isNew, id: src.id, original: isNew ? null : clone(p),
       measurements: clone(src.measurements || []), colours: [],
-      slugTouched: !isNew, uploads: new Set(), closed: false, saving: false, snapshot: ""
+      // the address follows the name: always for a new product, and for a hidden one
+      // whose address is still the one made from its name (e.g. a copy just made)
+      slugTouched: !isNew && !(!src.published && src.slug === uniqueSlug(productSlug(src.name), src.id)),
+      uploads: new Set(), closed: false, saving: false, snapshot: ""
     };
+    loadOldSlugs();
     var multiOk = colourDb();
 
     panel.innerHTML =
@@ -1376,8 +1400,8 @@
               '<p class="field__hint">Leave it off while you’re still adding photos and details.</p>' +
               '<label class="switch"><input type="checkbox" name="is_new"' + (src.is_new ? " checked" : "") + '><span class="switch__text">Show a “NEW” label</span></label>' +
             "</div>" +
-            input("pe-slug", "slug", "Web address", src.slug, { required: true, max: 80, prefix: "product.html?id=", placeholder: "wrap-midi",
-              hint: "Made from the name. Lowercase letters, numbers and dashes. <span data-slug-warn></span>" })
+            input("pe-slug", "slug", "Web address", src.slug, { required: true, max: 80, prefix: "curvanaco.lk/product/", placeholder: "verona-co-ord-set",
+              hint: '<span data-slug-preview></span> Made from the name; you can change it. Small letters, numbers and dashes. <span data-slug-warn></span>' })
           ) +
           section(2, multiOk ? "2 · Colours, photos &amp; sizes" : "2 · Colour, photos &amp; sizes",
             (multiOk ? "Each colour has its own photos and sizes. The first colour is the main one, shown on the shop page. " : "") +
@@ -1696,14 +1720,21 @@
     $("[data-ed-title]", panel).textContent = ed.isNew ? "New product" : saved.name;
     var a = $("[data-ed-actions]", panel);
     var html = ed.isNew ? "" :
-      (saved.published ? '<a class="mini-btn" href="/product.html?id=' + encodeURIComponent(saved.slug) + '" target="_blank" rel="noopener">View on shop</a>' : "") +
+      (saved.published ? '<a class="mini-btn" href="/product/' + encodeURIComponent(saved.slug) + '" target="_blank" rel="noopener">View on shop</a>' : "") +
       '<button class="mini-btn" type="button" data-ed="duplicate">Duplicate</button>' +
       '<button class="mini-btn mini-btn--danger" type="button" data-ed="delete">Delete</button>';
     if (a.innerHTML !== html) a.innerHTML = html;    // redraw only when it changes (keeps keyboard focus)
     var warn = $("[data-slug-warn]", panel);
     if (warn) {
       var changed = saved && saved.published && ed.form.slug.value.trim() !== saved.slug;
-      warn.textContent = changed ? "Careful: links people already shared to this product will stop working." : "";
+      warn.textContent = !changed ? ""
+        : data.oldSlugs ? "The old address keeps working: it sends people on to the new one."
+        : "Careful: links people already shared to this product will stop working (run supabase/13_clean_product_urls.sql to keep them working).";
+    }
+    var prev = $("[data-slug-preview]", panel);
+    if (prev) {
+      var sv = ed.form.slug.value.trim();
+      prev.innerHTML = sv ? "Link: <strong>curvanaco.lk/product/" + esc(sv) + "</strong>." : "";
     }
   }
   /* under the sale boxes: what customers will see */
@@ -1769,10 +1800,9 @@
       clearFieldError(box);
       setSwatch(c, box.value);
     }
-    if ((n === "name" || (c && e.target.matches("[data-c-name]"))) && !ed.slugTouched) {
-      // one colour: "wrap-midi-olive"; several: just "wrap-midi"
-      var first = ed.colours.length === 1 ? $("[data-c-name]", ed.colours[0].el).value : "";
-      ed.form.slug.value = slugify(ed.form.name.value + (has(first) ? "-" + first : ""));
+    if (n === "name" && !ed.slugTouched) {
+      // the web address follows the name until you change it yourself (-2 if it's taken)
+      ed.form.slug.value = uniqueSlug(productSlug(ed.form.name.value), ed.id);
     }
     if (e.target.getAttribute("aria-invalid") === "true") clearFieldError(e.target);
     refreshEditorState();
@@ -1950,6 +1980,10 @@
     if (!d.slug) bad.push([f.slug, "Type a web address, e.g. wrap-midi."]);
     else if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(d.slug)) bad.push([f.slug, "Use only lowercase letters, numbers and single dashes, e.g. wrap-midi-olive."]);
     else if (data.products.some(function (p) { return p.slug === d.slug && p.id !== ed.id; })) bad.push([f.slug, "Another product already uses this web address. Change it a little, e.g. add the colour."]);
+    else if (data.oldSlugs && data.oldSlugs[d.slug] && data.oldSlugs[d.slug] !== ed.id) {
+      var was = data.products.filter(function (p) { return p.id === data.oldSlugs[d.slug]; })[0];
+      bad.push([f.slug, "This was the address of “" + (was ? was.name : "another product") + "” before, and links people shared still go there. Choose a different one, e.g. " + uniqueSlug(d.slug, ed.id) + "."]);
+    }
     bad = bad.filter(function (x) { return x[0]; });
     bad.forEach(function (x) { setFieldError(x[0], x[1]); });
     var unnamed = d.measurements.some(function (m) { return !m.name; });
@@ -3902,7 +3936,7 @@
                 (o.items || []).map(function (it) {
                   var sub = [has(it.colour) ? "Colour: " + it.colour : "", has(it.code) ? "Code: " + it.code : ""].filter(Boolean).join(" · ");
                   var name = esc(it.name) + (sub ? '<span class="otable__sub">' + esc(sub) + "</span>" : "");
-                  var href = it.slug ? "/product.html?id=" + encodeURIComponent(it.slug) + (has(it.colour_id) ? "&colour=" + encodeURIComponent(it.colour_id) : "") : "";
+                  var href = it.slug ? "/product/" + encodeURIComponent(it.slug) + (has(it.colour_id) ? "?colour=" + encodeURIComponent(it.colour_id) : "") : "";   // an old address is sent on (worker.js)
                   return "<tr><td>" + (href ? '<a class="text-link" href="' + href + '" target="_blank" rel="noopener">' + name + "</a>" : name) + "</td>" +
                     "<td>" + esc(it.size) + "</td><td>" + esc(it.qty) + "</td>" +
                     "<td>" + (it.price == null ? "On request" : esc(money(it.price)) +
@@ -4174,7 +4208,7 @@
     "/bag": "Bag", "/checkout": "Checkout", "/order": "Order page", "/wishlist": "Wishlist",
     "/account": "My account", "/404": "Page not found"
   };
-  /* "/product?id=wrap-midi" → the product's name; "/shop/dresses" → "Dresses" */
+  /* "/product/verona-co-ord-set" (or the old "/product?id=…") → the product's name; "/shop/dresses" → "Dresses" */
   function visPageName(raw) {
     var path = String(raw || "/"), query = "";
     var q = path.indexOf("?");
@@ -4185,6 +4219,13 @@
       var p = id && data.products.filter(function (x) { return x.slug === id || x.id === id; })[0];
       if (p) return p.name;
       if (id) return "Product: " + id;
+    }
+    var pm = /^\/product\/([^\/]+)$/.exec(path);
+    if (pm) {
+      var key = decodeURIComponent(pm[1]);
+      var pid = data.oldSlugs && data.oldSlugs[key];
+      var pr = data.products.filter(function (x) { return x.slug === key || (pid && x.id === pid); })[0];
+      return pr ? pr.name : "Product: " + key;
     }
     var m = /^\/shop\/([^\/]+)$/.exec(path);
     if (m && m[1] !== "new") {

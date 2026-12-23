@@ -14,7 +14,10 @@
                   which also sends old ones (shop.html?category=dresses) on.
    size-guide.html → the size table, delivery, payment and exchanges,
                   from the settings.
-   product.html → one page for every product (product.html?id=<slug>).
+   product.html → one page for every product, at its own address
+                  (/product/verona-co-ord-set). worker.js serves it with the
+                  product's title and details for Google, and sends old links
+                  (product.html?id=…, old addresses) on.
    wishlist.html → the pieces saved with the heart (see js/account.js).
    bag.html, checkout.html, order.html → the bag, checkout and order
                   confirmation (see js/cart.js).
@@ -191,10 +194,16 @@
     return fmtPrice(p.price) + (p.wasPrice ? " (sale, was " + fmtPrice(p.wasPrice) + ", −" + p.salePct + "%)" : "");
   }
   function waLink(text) { return "https://wa.me/" + SHOP.whatsapp + "?text=" + encodeURIComponent(text); }
-  /* a product's link; with a colour when the product has more than one */
+  /* a product's link, /product/<slug> (worker.js); with ?colour=… when the product has more than one */
   function productUrl(p, colourId) {
-    return "product.html?id=" + encodeURIComponent(p.id) +
-      (has(colourId) && p.colours && p.colours.length > 1 ? "&colour=" + encodeURIComponent(colourId) : "");
+    return page("product/" + encodeURIComponent(p.id)) +
+      (has(colourId) && p.colours && p.colours.length > 1 ? "?colour=" + encodeURIComponent(colourId) : "");
+  }
+  /* the product this page is for: /product/<slug>, or the old product.html?id=<slug> */
+  function productKey() {
+    var m = location.pathname.match(/\/product\/([^\/]+)\/?$/);
+    if (m) { try { return decodeURIComponent(m[1]).toLowerCase(); } catch (e) { return m[1].toLowerCase(); } }
+    return (new URLSearchParams(location.search).get("id") || "").trim().toLowerCase();
   }
   /* always in L → 4XL order, whatever order the sizes were ticked in.
      p.sizes = sizes in stock in ANY colour. */
@@ -362,7 +371,7 @@
   /* database row (products) → the shape the page code uses */
   function productFromRow(r) {
     var p = {
-      id: r.slug,                       // product.html?id=<slug>, same links as before
+      id: r.slug,                       // its address: /product/<slug>
       uuid: r.id,                       // permanent id: the wishlist uses this, so it survives a slug change
       name: String(r.name || ""),
       category: r.category || "",
@@ -1942,16 +1951,36 @@
     return api;
   }
 
-  /* ================= PRODUCT PAGE (product.html?id=…) ================= */
+  /* ================= PRODUCT PAGE (/product/<slug>) ================= */
+  /* not found by its address: maybe an old one (13_clean_product_urls.sql)
+     or the product's id. Cloudflare (worker.js) normally sends those on
+     before the page loads; this covers the rest (e.g. Live Server). */
+  function findMovedProduct(key, done) {
+    var byId = PRODUCTS.filter(function (x) { return x.uuid === key; })[0];
+    if (byId || !key || !/^[a-z0-9-]+$/.test(key) || !window.fetch) { done(byId || null); return; }
+    fetch(String(CFG.url).replace(/\/+$/, "") + "/rest/v1/product_old_slugs?select=product_id&limit=1&old_slug=eq." + encodeURIComponent(key),
+      { headers: { apikey: CFG.publishableKey } })
+      .then(function (r) { return r.ok ? r.json() : []; })
+      .then(function (rows) {
+        var id = rows && rows[0] && rows[0].product_id;
+        done(PRODUCTS.filter(function (x) { return id && x.uuid === id; })[0] || null);
+      }, function () { done(null); });
+  }
+
   function initProduct() {
     var root = $("#product");
     if (!root) return;
 
     var q = new URLSearchParams(location.search);
-    var id = q.get("id");
+    var id = productKey();
     var p = PRODUCTS.filter(function (x) { return x.id === id; })[0];
 
     if (!p) {
+      findMovedProduct(id, function (moved) {
+        if (!moved) return;
+        var colour = q.get("colour");
+        location.replace(new URL(productUrl(moved, has(colour) ? colour : null), document.baseURI).href);
+      });
       document.title = "Not found — Curvana & Co";
       // a missing product: keep this address out of search results
       var robots = document.createElement("meta");
@@ -1992,7 +2021,8 @@
     var site = (CFG && CFG.siteUrl) || location.origin;
     var canon = $('link[rel="canonical"]');
     if (!canon) { canon = document.createElement("link"); canon.rel = "canonical"; document.head.appendChild(canon); }
-    canon.href = site + "/product?id=" + encodeURIComponent(p.id);
+    canon.href = site + "/product/" + encodeURIComponent(p.id);
+    setHead('meta[property="og:url"]', "content", canon.href);
     // breadcrumb for Google: Home › Shop › Dresses › this piece
     var pc = categoryByName(p.category);
     setBreadcrumb([["Home", SITE_URL + "/"], ["Shop", SITE_URL + "/shop"]]

@@ -6,8 +6,10 @@
 //  - name: must be the same as the Worker's name in the Cloudflare dashboard.
 //  - main: worker.js, a small piece of code that runs ONLY for the addresses
 //    in run_worker_first: the category pages (/shop/dresses …, /shop/new),
-//    old category links (/shop?category=… → 301 to /shop/…) and
-//    /sitemap.xml. Every other address is served straight from the files.
+//    old category links (/shop?category=… → 301 to /shop/…), the product
+//    pages (/product/<slug>), old product links (/product?id=…,
+//    product.html?id=… → 301 to /product/<slug>) and /sitemap.xml.
+//    Every other address is served straight from the files.
 //  - assets.binding: lets worker.js read the files (env.ASSETS).
 //  - assets.directory: the top folder of the repository. Files that are not
 //    part of the public website are left out by `.assetsignore`.
@@ -27,7 +29,7 @@
     "binding": "ASSETS",
     "html_handling": "auto-trailing-slash",
     "not_found_handling": "404-page",
-    "run_worker_first": ["/shop", "/shop.html", "/shop/*", "/sitemap.xml"]
+    "run_worker_first": ["/shop", "/shop.html", "/shop/*", "/product", "/product.html", "/product/*", "/sitemap.xml"]
   },
   "observability": {
     "enabled": true

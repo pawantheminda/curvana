@@ -462,7 +462,7 @@
   /* a piece's page, opened on the colour in the bag */
   function productUrl(p, colour) {
     var H = shop && shop.helpers;
-    return H && H.productUrl ? H.productUrl(p, colour) : "product.html?id=" + encodeURIComponent(p.id);
+    return H && H.productUrl ? H.productUrl(p, colour) : "/product/" + encodeURIComponent(p.id);
   }
   /* a line's photo: its colour's first photo */
   function thumb(p, i, col) {
@@ -1065,7 +1065,7 @@
         ", size " + it.size + " × " + it.qty + " · " +
         (it.price === null || it.price === undefined ? "price on request"
           : money(it.price * it.qty) + wasText(has(it.was_price) ? it.was_price * it.qty : null, it.price * it.qty)) +
-        (it.slug ? "\n   " + absUrl("product?id=" + encodeURIComponent(it.slug) + (it.colour_id ? "&colour=" + encodeURIComponent(it.colour_id) : "")) : "");
+        (it.slug ? "\n   " + absUrl("/product/" + encodeURIComponent(it.slug) + (it.colour_id ? "?colour=" + encodeURIComponent(it.colour_id) : "")) : "");
     }).join("\n");
     var pay = PAY[o.payment_method] ? PAY[o.payment_method].label : o.payment_method;
     return "Hello Curvana & Co! I've just placed order " + o.order_number + " on your website.\n\n" +
