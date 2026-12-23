@@ -231,9 +231,12 @@ The **Site settings** tab has:
 - **Checkout:** the delivery options customers choose from at checkout, the ways to pay, and your bank details. See [Checkout settings](#checkout-settings).
 - **Colour note:** the small note under every product's details, starting with "Please note: colours may look slightly different from the photos because of lighting and screen settings." The same on every product; empty it to hide it. (Appears after 11 is run; until then every product shows that sentence.)
 - **Product page ticks:** up to three short lines with a thin ✓, under the colour note on every product page. They start as "Islandwide delivery across Sri Lanka" and "Easy ordering and quick replies on WhatsApp". Empty a box to leave that line out; all empty hides them. (Appears after 12 is run; until then every product shows those two lines.)
+- **Shop wording** *(after 20)*:
+  - **Tagline:** the short line about the shop, "Elegant plus-size fashion" to start with. It's in the home page's title and link preview, and at the top of every email. Empty: the standard line.
+  - **Size range text:** how the website writes the size range, in the footer ("Sizes S–4XL"), the home page headline, page titles and descriptions, link previews, the size guide, Google's details and emails. Leave it empty and it's written by itself from the first and last size that are on in **Settings → Sizes** (now **L–4XL**; it becomes **S–4XL** if you switch S on). Type your own only to override it, e.g. "S to 4XL". In **Our story** and hero headlines, write `{sizes}` where the range should go; a "L–4XL" already written there is also replaced by itself.
 - **Koko instalments:** off at first. When it's on, every product card shows "or 3 × LKR … with Koko" under the price (the price divided by 3). Only switch it on once Koko is set up for the shop. (Appears after 06 is run.)
 - **WhatsApp messages:** the ready-made messages behind the **WhatsApp** buttons on the Overview's recent orders, and the **Send "…" message** button on each order. There's one for each step: **Awaiting payment**, **Pay on delivery (cash on delivery)**, **Paid**, **Shipped**, **Delivered** and **Cancelled**. In the text, `{name}` becomes the customer's first name, `{order}` the order number (CUR-0015), `{total}` the total (LKR 7,290) and `{tracking}` the courier lines (see [Orders](#orders); the Shipped message gets them even without `{tracking}`). Empty a box to go back to the standard wording. At most 600 characters each. These words are stored with the other site settings, which the website can read, so never put private details in them. (Appears after `14_whatsapp_templates.sql` is run: see [WhatsApp messages: run 14_whatsapp_templates.sql](#whatsapp-messages-run-14_whatsapp_templatessql). Until then the standard wording is used.)
-- **Size guide:** the table on the size guide page. For each size (L to 4XL):
+- **Size guide:** the table on the size guide page. One row for each size in **Settings → Sizes**; sizes that are off are marked **Hidden on shop** and never show on the website. (After 20, the UK size is set in **Settings → Sizes** and shows here greyed; before 20, it's typed here.)
   - **UK size:** just the number, for example *14*; the website adds "UK". It starts as L = 12, XL = 14, 2XL = 16, 3XL = 18, 4XL = 20 (these show on the website until you save something else). The UK size also shows on the size buttons of every product page and quick view: "XL (UK 14)" where all five buttons fit on one line, or "XL" with a small "UK 14" under it where they don't (phones, and the narrow column next to the photos). Empty it and save to show just "XL" (and "—" in the table).
   - **Bust, waist and hip:** body measurements **in inches**, a number or a range, for example *42–44* (typing *42-44* or *42 to 44* is fine; it's saved as 42–44). Empty boxes show "—".
 
@@ -242,6 +245,21 @@ The **Site settings** tab has:
 Click **Save settings** at the bottom. **Undo changes** puts everything back to how it was last saved.
 
 The home page photos and "Our story" are in their own tab now: see [Site photos & home page](#site-photos--home-page).
+
+### Sizes
+
+*After `20_sizes.sql`. Owners only.* **Settings → Sizes** is the shop's size range. It starts with **L, XL, 2XL, 3XL, 4XL** switched **on** (UK 12–20, taken from your size guide) and **XS, S, M** switched **off** (UK sizes empty), ready for later. For each size:
+
+- **Order:** the **▲ ▼** arrows move it up or down. Size buttons, the size guide, the product editor and stock pages all follow this order.
+- **UK size:** just the number, e.g. *8*; the website adds "UK". Shown on the size buttons and in the size guide.
+- **On the shop:** the switch. A size that's **off (Hidden)** never appears anywhere on the website: not on product pages, quick view, the sticky Add to bag bar, "Notify me", the size guide, search results, the bag (a bag that has it says it's sold out) or Google's details, and it **can't be ordered**: the database refuses it, even if someone tries without the website. In the dashboard it stays, hatched and marked **Hidden on shop**, so you (or staff) can fill in its stock on the products before switching it on.
+- **Used by:** how many products and orders use it.
+
+**To add a bigger or smaller size** (e.g. 5XL): type it under **Add a size** (capital letters and numbers, up to 6) with its UK size, **Add**, then **Save sizes**. It starts hidden and goes at the end of the list. Fill in its stock on each product, then switch it on and save. Switch at least one size on: the page won't save otherwise. Hiding a size that products have asks you first.
+
+**Deleting:** only a size nothing uses (no product, order, bag or "Notify me" request) has a **Delete** button. A size in use says **In use: switch it off instead**, and the database refuses to delete or rename it, even from Supabase's SQL Editor, so old orders always keep their size.
+
+When the sizes change, the size range text (footer, titles, link previews, emails) follows by itself, unless you typed your own in **Site settings → Shop wording**. Customers see the change the next time they open a page (page titles and link previews within 5 minutes). Every change is in the **Activity** log (Settings: size added, switched on or off, UK size changed, deleted). The shop has no size filter today; the size buttons, the size guide and "Notify me" are where sizes show.
 
 ### Notifications (emails and your phone)
 
@@ -306,7 +324,7 @@ Owners are still added and removed only in Supabase's SQL Editor ([Make someone 
 - **Products:** added, edited (which details, and the old name if it changed), deleted, put on or taken off the shop, moved in the shop order.
 - **Prices:** price, sale price and sale dates, for example *"Price of “The Arden Dress”: LKR 6,890 → LKR 7,290"*.
 - **Stock:** each size that changed, for example *"Black XL: 3 left → 2 left"*. Stock that comes off by itself when an order is confirmed says *(automatic, from an order)*.
-- **Cost prices**, **Orders** (progress, payment, courier and other details, orders added by hand, and deleted test orders with their number, total and customer; not orders customers place), **Settings** (which ones), **Discounts** (promo codes added, changed, switched on or off, deleted), **Categories**, and **Team** (staff added, invited, removed, joined; owners added or removed).
+- **Cost prices**, **Orders** (progress, payment, courier and other details, orders added by hand, and deleted test orders with their number, total and customer; not orders customers place), **Settings** (which ones, and sizes: added, switched on or off, UK size changed, deleted), **Discounts** (promo codes added, changed, switched on or off, deleted), **Categories**, and **Team** (staff added, invited, removed, joined; owners added or removed).
 
 Each line shows the time, a label (Product, Price, Stock, Order …), what changed, and who: their email and **Owner** or **Staff**, or **Automatic** for changes the database made by itself or that were made in Supabase's SQL Editor. Order lines have **Open CUR-0015** to jump to the order.
 
@@ -637,6 +655,17 @@ If `pg_net_on` or `schedule_on` is `false`, switch on the extension (**Database 
 - keeps the rule that nobody (not even an owner) can delete an order from the website any other way.
 
 The slip **files** are removed by the dashboard just before (Supabase doesn't let the database delete stored files), and only owners can do that. Until 19 is run, **Delete order** says "run 19" and nothing is deleted.
+
+### Sizes: run 20_sizes.sql
+
+*For Pawan, once, after 01–19 (it needs 04, 05, 16 and 17).* Supabase → **SQL Editor** → **New query** → paste all of `supabase/20_sizes.sql` → **Run**. The check at the bottom should show **one row, every column `true`**: `sizes_ready`, `every_used_size_listed`, `visitors_read_only_sizes_on`, `owners_change_sizes`, `sizes_in_use_kept_and_logged`, `no_fixed_sizes_left`, `unknown_sizes_refused`, `hidden_sizes_cant_be_ordered`, `products_kept`, `range_and_tagline_ready`. It:
+
+- adds the `sizes` list (L–4XL on, XS/S/M off, UK sizes from your size guide). Visitors can read only the sizes that are on; only owners can change it;
+- makes the database use the list everywhere it had L, XL, 2XL, 3XL, 4XL written in: placing an order (only sizes that are **on and in stock** can be ordered), stock counts, "Notify me", the bag, and the product checks. A size that's not in the list at all is refused;
+- stops a size in use being deleted or renamed, and writes size changes to the activity log;
+- adds **Tagline** and **Size range text** to the site settings.
+
+Existing products, stock and orders are kept exactly as they are. Safe to run again: it never changes the sizes you've set, and never brings back a size you deleted. **If you ever run 04, 05, 07, 15, 16 or 17 again, run 20 again after it**, because those put the old fixed size list back into the database. Until 20 is run, the shop and dashboard keep working with L–4XL, and **Settings → Sizes** says "run 20".
 
 ### WhatsApp messages: run 14_whatsapp_templates.sql
 
@@ -974,12 +1003,12 @@ There's **no build step**. The site is plain files, published as they are (Cloud
 - `.assetsignore`: files that are **not** published: `supabase/`, `README.md` and every other `.md` file, `.claude/`, `scripts/`, `netlify.toml`, `wrangler.jsonc`, `images/PHOTO-NAMES.txt`, `.git`. **Everything else in the folder is public.** If you add a private file or folder, add it to `.assetsignore` first.
 - `_headers`: security headers, and "don't list in Google" for `/admin`, account, wishlist, bag, checkout and order pages.
 - `404.html`: what visitors see (with the code 404) at an address that doesn't exist.
-- `worker.js`: a small piece of code that runs only for `/shop…` and `/product…` addresses and `/sitemap.xml` (see **Category pages** below and [Clean product addresses](#clean-product-addresses-run-13_clean_product_urlssql)). Everything else is served straight from the files.
+- `worker.js`: a small piece of code that runs only for `/shop…` and `/product…` addresses, `/sitemap.xml`, and the home page, `/size-guide` and `/privacy` (to write in the size range and tagline) (see **Category pages** below and [Clean product addresses](#clean-product-addresses-run-13_clean_product_urlssql)). Everything else is served straight from the files.
 - `robots.txt` and `sitemap.xml`: for search engines. The sitemap lists the public pages with clean addresses: the home page, `/shop`, `/shop/new`, every category that's on the website (`/shop/dresses` …), `/size-guide` and `/privacy`. `worker.js` makes it from the categories in the database; the `sitemap.xml` file is only a spare, used if the database can't be reached. The admin dashboard, the customer pages (account, wishlist, bag, checkout, order) and the 404 page are left out. `worker.js` also lists every product on the shop (`/product/<address>`, with the date it last changed). Each product page names its own address (canonical `https://curvanaco.lk/product/<address>`); a product that doesn't exist gets the 404 page. `robots.txt` lets search engines visit everything except `/admin`, and points to the sitemap.
 
 **Category pages.** Every category has its own page: `/shop/dresses`, `/shop/tops`, `/shop/co-ord-sets`, `/shop/pants`, `/shop/skirts`, and `/shop/new` for New in. This helps Google show the categories as links under curvanaco.lk in its results ("sitelinks"; Google decides whether to show them, usually after some weeks). Each page has:
 
-- its own title (*Plus-size Dresses — Curvana & Co*), a one-sentence description (*Smart-casual plus-size dresses in sizes L–4XL, made in Sri Lanka.*), its own canonical address and the heading *Shop Dresses*;
+- its own title (*Plus-size Dresses — Curvana & Co*), a one-sentence description (*Smart-casual plus-size dresses in sizes L–4XL, made in Sri Lanka.*; the size range follows **Settings → Sizes**), its own canonical address and the heading *Shop Dresses*;
 - a **breadcrumb** for Google (Home › Shop › Dresses). Product pages have one too (Home › Shop › Dresses › The Arden Dress), and the home page tells Google who we are (name, logo, website, Instagram).
 
 They're all the same page (`shop.html`): `worker.js` writes the category's title, description and breadcrumb into it before sending it, reading the category names from the database (kept for 5 minutes). A category that doesn't exist gets the 404 page.
@@ -1127,6 +1156,7 @@ How it works:
 18. Then `supabase/17_team_and_activity.sql` (staff accounts and the activity log). Its check at the bottom should be all `true`.
 19. Then `supabase/18_notifications.sql`, as part of [Emails and phone notifications: setting it up](#emails-and-phone-notifications-setting-it-up). Its check at the bottom should be all `true`.
 20. Then `supabase/19_delete_orders.sql` (owners can delete cancelled test orders). Its check at the bottom should be all `true`.
+21. Then `supabase/20_sizes.sql` (the size range in **Settings → Sizes**, the tagline and size range text). Its check at the bottom should be all `true`.
 
 All these files are safe to run again. They don't delete anything, and the seed never overwrites rows that already exist.
 
@@ -1198,6 +1228,7 @@ Every row must say `rowsecurity = true`: `admins`, `cart_items`, `order_admin_no
 | `order_costs` (each order's cost prices, after 16) | none | none, not even on their own orders | none | read. Written only by the database when an order is placed or its pieces change |
 | `stock_alerts` ("Notify me" requests, after 16) | none (ask only through `request_stock_alert()`; never read) | the same | none | read; mark as emailed; delete |
 | `stock_alert_attempts` (request limits, after 16) | none | none | none | none (only `request_stock_alert()` uses it) |
+| `sizes` (after 20) | read the sizes that are on | the same | read all (also hidden ones) | read, add, change, delete (a size in use can't be deleted or renamed, by anyone) |
 | `site_settings` | read (including the `customer_accounts` switch and the checkout settings) | read | read | read, edit |
 | `profiles` | none | read and edit own name, phone and address; delete own account (`delete_my_account()`, which deletes the profile and wishlist too) | read all | read all |
 | `wishlists` | none | read, add and remove own | none (their own only) | none (their own only, like customers) |
@@ -1239,7 +1270,7 @@ In `index.html`, `product.html`, `wishlist.html`, `account.html`, `privacy.html`
 
 | File | What it is |
 |---|---|
-| `admin/index.html`, `admin/admin.js`, `admin/admin.css` | The admin dashboard at `/admin` (sign in, the Overview page with the new-order alert, orders with invoices, courier tracking, timeline and payment slips, customers, reports, notifications, the team and activity log, products and stock counts, sale prices, photos, categories, promo codes, site photos & home page, site settings and checkout settings, orders, newsletter, visitors, backup) |
+| `admin/index.html`, `admin/admin.js`, `admin/admin.css` | The admin dashboard at `/admin` (sign in, the Overview page with the new-order alert, orders with invoices, courier tracking, timeline and payment slips, customers, reports, notifications, the team and activity log, products and stock counts, sale prices, photos, categories, promo codes, site photos & home page, site settings and checkout settings, the sizes list, orders, newsletter, visitors, backup) |
 | `supabase/functions/notify/index.ts` | The Supabase Edge Function that sends the emails (through Brevo's API) and phone notifications: each new order, the 8:00 am summary, back-in-stock emails, the unsubscribe link, and the dashboard's test buttons. Its secrets: `BREVO_API_KEY`, `MAIL_FROM`, `UNSUBSCRIBE_SECRET`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` (optional: `MAIL_FROM_NAME`, `MAIL_REPLY_TO`, `VAPID_SUBJECT`, `CF_…`) (see "Emails and phone notifications: setting it up") |
 | `admin/sw.js`, `admin/manifest.webmanifest` | The dashboard's notification helper (shows a new-order notification, and opens the order when it's tapped; nothing else, no offline copy) and the "Add to Home Screen" details (needed for notifications on iPhone) |
 | `unsubscribe.html`, `js/unsubscribe.js` | The unsubscribe page (`/unsubscribe`), the link at the bottom of every email to a customer |
@@ -1253,10 +1284,10 @@ In `index.html`, `product.html`, `wishlist.html`, `account.html`, `privacy.html`
 | `privacy.html` | Privacy policy, with the **[To confirm: …]** gaps to fill in |
 | `js/account.js` | The wishlist (browser or account), Sign in and the name menu in the header, and everything on `account.html` |
 | `js/supabase-config.js` | Supabase project address and **publishable** key, used by the shop and the dashboard |
-| `supabase/01_schema.sql`, `supabase/02_seed.sql`, `supabase/03_customer_accounts.sql`, `supabase/04_cart_checkout_orders.sql`, `supabase/05_colour_variants.sql`, `supabase/06_homepage.sql`, `supabase/07_discounts.sql`, `supabase/08_new_arrival_tile.sql`, `supabase/09_newsletter.sql`, `supabase/10_our_story_text.sql`, `supabase/11_colour_note.sql`, `supabase/12_product_details.sql`, `supabase/13_clean_product_urls.sql`, `supabase/14_whatsapp_templates.sql`, `supabase/15_order_tools.sql`, `supabase/16_product_tools.sql`, `supabase/17_team_and_activity.sql`, `supabase/18_notifications.sql`, `supabase/19_delete_orders.sql` | The database tables, security rules and starting data, then the customer accounts switch and "delete my account", the cart, checkout and orders, the colours, the categories and home page, sale prices and promo codes, the New arrival tile photo, the newsletter list, the Our story sentence, the colour note, the product Occasion and ✓ lines, the clean product addresses with their old ones, the dashboard's WhatsApp message wording, the order tools: courier tracking, the order timeline and private payment slips, the product tools: launch times, private cost prices and profit, and "Notify me when back in stock", staff accounts with the activity log, the emails and phone notifications, and deleting cancelled test orders (see "Supabase setup") |
+| `supabase/01_schema.sql`, `supabase/02_seed.sql`, `supabase/03_customer_accounts.sql`, `supabase/04_cart_checkout_orders.sql`, `supabase/05_colour_variants.sql`, `supabase/06_homepage.sql`, `supabase/07_discounts.sql`, `supabase/08_new_arrival_tile.sql`, `supabase/09_newsletter.sql`, `supabase/10_our_story_text.sql`, `supabase/11_colour_note.sql`, `supabase/12_product_details.sql`, `supabase/13_clean_product_urls.sql`, `supabase/14_whatsapp_templates.sql`, `supabase/15_order_tools.sql`, `supabase/16_product_tools.sql`, `supabase/17_team_and_activity.sql`, `supabase/18_notifications.sql`, `supabase/19_delete_orders.sql`, `supabase/20_sizes.sql` | The database tables, security rules and starting data, then the customer accounts switch and "delete my account", the cart, checkout and orders, the colours, the categories and home page, sale prices and promo codes, the New arrival tile photo, the newsletter list, the Our story sentence, the colour note, the product Occasion and ✓ lines, the clean product addresses with their old ones, the dashboard's WhatsApp message wording, the order tools: courier tracking, the order timeline and private payment slips, the product tools: launch times, private cost prices and profit, and "Notify me when back in stock", staff accounts with the activity log, the emails and phone notifications, deleting cancelled test orders, and the sizes list with the tagline and size range text (see "Supabase setup") |
 | `index.html` | Home page: hero slider, Just landed, shop by category, our story, the WhatsApp and email section |
 | `shop.html` | Every piece, with category filters and search. Also the category pages `/shop/dresses` and `/shop/new` (through `worker.js`); `shop.html?sale=1` and `shop.html?q=…` for Sale and search |
-| `worker.js` | Cloudflare code for the category pages (`/shop/dresses`) and product pages (`/product/<address>`): their title, description and details for Google; sending old links (`?category=`, `product.html?id=`, old addresses) on to them; and making `/sitemap.xml` from the categories and products. Not published as a file (see `.assetsignore`) |
+| `worker.js` | Cloudflare code for the category pages (`/shop/dresses`) and product pages (`/product/<address>`): their title, description and details for Google; sending old links (`?category=`, `product.html?id=`, old addresses) on to them; making `/sitemap.xml` from the categories and products; and writing the size range and tagline (from **Settings → Sizes** and **Shop wording**) into the home page, size guide and privacy page titles, link previews and the size guide table. Not published as a file (see `.assetsignore`) |
 | `size-guide.html` | The size chart, and delivery & exchanges |
 | `product.html` | The product page. One page shows any product, at `/product/<address>` (through `worker.js`) |
 | `app.js` | Shop code: loads the products and settings from Supabase, then builds the home page, the shop, the menu and footer categories and the product pages. Also shows the loading shapes and the "Connection problem" message |
@@ -1264,7 +1295,7 @@ In `index.html`, `product.html`, `wishlist.html`, `account.html`, `privacy.html`
 | `design-reference/` | The approved home page design and the original logo file. For reference only: never published (see `.assetsignore`). The original logo file and other big artwork files (`.tif`, `.psd`, `.ai` and similar) are also kept out of git (see `.gitignore`), so keep your own copy of them |
 | `fonts/` | `cormorant-garamond.woff2` and `manrope.woff2`: the two fonts, cut down to the weights used (Cormorant 500–600, Manrope 400–600) and to Latin letters, about 60 KB together. Their licences (SIL Open Font License: free to use on a website) are the `OFL-*.txt` files next to them |
 | `images/` | The logo: `curvana-logo.svg` (used on every page), `curvana-logo.png` (1200 px wide, used if the SVG can't load) and `curvana-logo-white.svg` (the home page header, on top of the hero photo). See `images/PHOTO-NAMES.txt` |
-| `wrangler.jsonc` | Cloudflare settings: publish the top folder, addresses without `.html`, show `404.html` for unknown addresses, and run `worker.js` first for `/shop…`, `/product…` and `/sitemap.xml` |
+| `wrangler.jsonc` | Cloudflare settings: publish the top folder, addresses without `.html`, show `404.html` for unknown addresses, and run `worker.js` first for `/shop…`, `/product…`, `/sitemap.xml`, the home page, `/size-guide` and `/privacy` |
 | `.assetsignore` | Files Cloudflare must **not** publish (database files, notes, settings). Everything else is public |
 | `404.html` | "Page not found". Every link in it starts with `/`, because it can appear at any address |
 | `robots.txt`, `sitemap.xml` | For search engines (`sitemap.xml` is the spare; the live one is made by `worker.js`) |

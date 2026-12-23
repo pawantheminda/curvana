@@ -46,7 +46,29 @@
   /* give up and show the "couldn't load" message after this long */
   var LOAD_TIMEOUT_MS = 15000;
 
+  /* The sizes on the shop, in order. From the "sizes" table once
+     supabase/20_sizes.sql is run (visitors only ever get the sizes that are
+     switched on, so a hidden size never shows anywhere); these until then.
+     loadData() fills the same array in place, so every list below follows. */
   var ALL_SIZES = ["L", "XL", "2XL", "3XL", "4XL"];
+  var FIXED_RANGE = /\bL\s*(?:–|—|-|to)\s*4XL\b/g;     // the words the pages were written with
+  /* label → UK size from the sizes list (20); null before 20 is run */
+  var SIZE_UK = null;
+  /* "L–4XL": the first and last size that are on, or Site settings → Size range text (20) */
+  var SIZE_RANGE = "L–4XL";
+  var TAGLINE = "Elegant plus-size fashion";
+  function rangeOf(list) { return !list.length ? "" : list.length === 1 ? list[0] : list[0] + "–" + list[list.length - 1]; }
+  /* the shop's own words, with the sizes and tagline as they are now:
+     "{sizes}" (Our story, hero headlines …) and the old fixed "L–4XL" /
+     "L to 4XL" become the range, "L, XL, 2XL, 3XL and 4XL" the sizes that
+     are on, and "Elegant plus-size fashion" the tagline */
+  function brandText(t) {
+    return String(t == null ? "" : t)
+      .replace(/\{sizes\}/gi, SIZE_RANGE)
+      .replace(FIXED_RANGE, SIZE_RANGE)
+      .replace(/\bL, XL, 2XL, 3XL and 4XL\b/g, listJoin(ALL_SIZES))
+      .replace(/Elegant plus-size fashion/g, TAGLINE);
+  }
   /* The UK size for each size until one is saved in the dashboard (Site
      settings → Size guide). A size guide row with no "uk" at all uses these;
      a UK size emptied and saved in the dashboard stays empty ("—"). */
@@ -59,7 +81,7 @@
     var text = function (v) { return v == null ? "" : String(v).trim(); };
     return ALL_SIZES.map(function (size) {
       var r = list.filter(function (g) { return g && typeof g === "object" && g.size === size; })[0] || {};
-      var uk = Object.prototype.hasOwnProperty.call(r, "uk") ? text(r.uk) : UK_DEFAULTS[size];
+      var uk = SIZE_UK ? text(SIZE_UK[size]) : Object.prototype.hasOwnProperty.call(r, "uk") ? text(r.uk) : (UK_DEFAULTS[size] || "");
       return { size: size, uk: uk.replace(/^uk\s*/i, ""), bust: text(r.bust), waist: text(r.waist), hip: text(r.hip) };
     });
   }
@@ -126,8 +148,10 @@
     var m = p.model || {};
     var height = String(m.height || "").trim();
     var size = String(m.wearing || "").trim().replace(/^size\s+/i, "");
-    if (!has(height) && !has(size)) return "";
     var known = ALL_SIZES.filter(function (s) { return s.toLowerCase() === size.toLowerCase(); })[0];
+    // a size that's switched off on the shop (Settings → Sizes) isn't named anywhere
+    if (SIZE_UK && !known && /^[a-z0-9]{1,6}$/i.test(size)) size = "";
+    if (!has(height) && !has(size)) return "";
     var uk = known ? ukSize(known) : "";
     var link = ' <a class="spec__link" href="' + page("size-guide.html") + '">Size guide</a>';
     var lines = [];
@@ -245,7 +269,7 @@
   function sizeRange(p) {
     var s = inStock(p);
     if (!s.length) return "Sold out";
-    if (s.length === ALL_SIZES.length) return "Sizes L – 4XL";
+    if (s.length === ALL_SIZES.length) return "Sizes " + SIZE_RANGE;
     return "In stock: " + s.join(", ");
   }
   function tone(i) { return TONES[i % TONES.length]; }
@@ -469,21 +493,37 @@
     var settings = db.from("site_settings").select(SETTINGS_COLUMNS).limit(1).maybeSingle();
     var cats = db.from("categories").select("name, slug, position, visible, image")
       .order("position", { ascending: true }).order("name", { ascending: true });
+    // the sizes that are on the shop (20); before 20 is run there's no table: the usual five
+    var sizes = db.from("sizes").select("label, uk, position").order("position", { ascending: true }).order("label", { ascending: true });
     if (abortLoad) {
       products = products.abortSignal(abortLoad.signal);
       settings = settings.abortSignal(abortLoad.signal);
       cats = cats.abortSignal(abortLoad.signal);
+      sizes = sizes.abortSignal(abortLoad.signal);
     }
+    sizes = sizes.then(function (r) { return r; }, function (e) { return { error: e }; });
     // before 06_homepage.sql is run there's no categories table: that's fine
     cats = cats.then(function (r) { return r; }, function (e) { return { error: e }; });
 
-    return Promise.all([settings, products, cats]).then(function (res) {
+    return Promise.all([settings, products, cats, sizes]).then(function (res) {
       if (res[0].error) throw res[0].error;
       if (res[1].error) throw res[1].error;
       var catRows = res[2].error ? null : res[2].data;
       if (res[2].error && !/PGRST205|42P01|schema cache|does not exist/i.test(String(res[2].error.code || "") + " " + String(res[2].error.message || ""))) {
         throw res[2].error;   // a real connection problem, not a missing table
       }
+
+      var missing = function (e) { return /PGRST205|42P01|schema cache|does not exist/i.test(String(e.code || "") + " " + String(e.message || "")); };
+      if (res[3].error && !missing(res[3].error)) throw res[3].error;
+      if (!res[3].error && Array.isArray(res[3].data)) {
+        var on = res[3].data.filter(function (r) { return r && /^[A-Z0-9]{1,6}$/.test(String(r.label)); });
+        ALL_SIZES.length = 0;
+        SIZE_UK = {};
+        on.forEach(function (r) { ALL_SIZES.push(String(r.label)); SIZE_UK[r.label] = String(r.uk == null ? "" : r.uk).trim(); });
+      }
+      var row0 = res[0].data || {};
+      SIZE_RANGE = has(row0.size_range_text) ? String(row0.size_range_text).trim() : (rangeOf(ALL_SIZES) || SIZE_RANGE);
+      if (has(row0.tagline)) TAGLINE = String(row0.tagline).trim();
 
       SETTINGS_ROW = res[0].data || {};
       SITE = settingsFromRow(res[0].data);
@@ -498,6 +538,21 @@
       HAS_RESTOCK = (res[1].data || []).some(function (r) { return r && Object.prototype.hasOwnProperty.call(r, "publish_at"); });
       PRODUCTS = (res[1].data || []).filter(function (r) { return r && has(r.slug) && has(r.name); }).map(productFromRow);
       CATEGORIES = categoriesFrom(catRows);
+    });
+  }
+
+  /* the page's own words with the sizes and tagline as they are now (worker.js
+     writes the same into the pages it sends, for link previews and Google):
+     [data-size-range] → "S–4XL", [data-tagline] → the tagline, and the
+     title and descriptions */
+  function applyBrand() {
+    $$("[data-size-range]").forEach(function (el) { el.textContent = SIZE_RANGE; });
+    $$("[data-size-list]").forEach(function (el) { el.textContent = listJoin(ALL_SIZES); });
+    $$("[data-tagline]").forEach(function (el) { el.textContent = TAGLINE; });
+    document.title = brandText(document.title);
+    $$('meta[name="description"], meta[property^="og:"], meta[name^="twitter:"]').forEach(function (m) {
+      var c = m.getAttribute("content"), n = c && brandText(c);
+      if (c && n !== c) m.setAttribute("content", n);
     });
   }
 
@@ -537,7 +592,7 @@
 
   /* ---------- for Google: titles, descriptions and breadcrumbs ---------- */
   var SITE_URL = String(CFG.siteUrl || "https://curvanaco.lk").replace(/\/+$/, "");
-  var SHOP_DESCRIPTION = "Shop Curvana & Co: smart-casual dresses, tops, co-ord sets, pants and skirts in sizes L to 4XL. Islandwide delivery in Sri Lanka.";
+  function shopDescription() { return "Shop Curvana & Co: smart-casual dresses, tops, co-ord sets, pants and skirts in sizes " + SIZE_RANGE + ". Islandwide delivery in Sri Lanka."; }
   function setHead(sel, attr, value, make) {
     var el = document.head.querySelector(sel);
     if (!el && make) { el = make(); document.head.appendChild(el); }
@@ -565,17 +620,17 @@
      The same words as metaFor() in worker.js, which writes them into the
      page before it's sent (so Google sees them without running this). */
   function shopMeta(st) {
-    var title, desc = SHOP_DESCRIPTION, canon = SITE_URL + "/shop", crumb = null;
+    var title, desc = shopDescription(), canon = SITE_URL + "/shop", crumb = null;
     if (st.q) title = "Search: " + st.q + " — Curvana & Co";
     else if (st.sale) title = "Sale — Curvana & Co";
     else if (st.isNew) {
       title = "New in: plus-size clothing — Curvana & Co";
-      desc = "The newest smart-casual plus-size pieces in sizes L–4XL, made in Sri Lanka.";
+      desc = "The newest smart-casual plus-size pieces in sizes " + SIZE_RANGE + ", made in Sri Lanka.";
       canon = SITE_URL + "/shop/new"; crumb = "New in";
     } else if (st.cat) {
       title = "Plus-size " + st.cat.name + " — Curvana & Co";
-      desc = "Smart-casual plus-size " + st.cat.name.toLowerCase() + " in sizes L–4XL, made in Sri Lanka.";
-      if (desc.length > 155) desc = "Smart-casual plus-size clothing in sizes L–4XL, made in Sri Lanka.";
+      desc = "Smart-casual plus-size " + st.cat.name.toLowerCase() + " in sizes " + SIZE_RANGE + ", made in Sri Lanka.";
+      if (desc.length > 155) desc = "Smart-casual plus-size clothing in sizes " + SIZE_RANGE + ", made in Sri Lanka.";
       canon = SITE_URL + "/shop/" + encodeURIComponent(st.cat.slug); crumb = st.cat.name;
     } else title = "Shop — Curvana & Co";
     document.title = title;
@@ -700,7 +755,7 @@
     /* product page: the link still says which piece, so put it in the message */
     var root = $("#product");
     if (root) {
-      document.title = "Curvana & Co — Plus-size fashion, sizes L–4XL";
+      document.title = brandText(document.title);
       root.innerHTML = '<div class="container pdp-empty load-error" role="alert">' +
         box("h1", "We couldn't load this piece right now.",
           "Please check your internet connection and try again. You can still order: message us on WhatsApp with the piece and your size.",
@@ -1120,7 +1175,7 @@
           imgTag(s.image, { eager: i === 0, sizes: "100vw" }) + "</div>" +
         (has(s.cta) || has(s.headline)
           ? '<div class="hero__content">' +
-              (has(s.headline) ? '<p class="hero__headline">' + esc(s.headline) + "</p>" : "") +
+              (has(s.headline) ? '<p class="hero__headline">' + esc(brandText(s.headline)) + "</p>" : "") +
               (has(s.cta) ? '<a class="pill-btn hero__cta" href="' + esc(s.link) + '">' + esc(s.cta) + "</a>" : "") +
             "</div>"
           : "") +
@@ -1324,7 +1379,7 @@
   function renderStatement(text) {
     var p = $("#storyText");
     if (!p) return;
-    text = String(text || "").replace(/\s+/g, " ").trim();
+    text = brandText(String(text || "")).replace(/\s+/g, " ").trim();
     // "*curve*" → a key word; an unpaired * is just dropped
     var parts = text.split("*"), plain = "", tokens = [];
     if (parts.length % 2 === 0) parts = [text.replace(/\*/g, "")];
@@ -2187,7 +2242,7 @@
     var metaDesc = $('meta[name="description"]');
     if (metaDesc) metaDesc.setAttribute("content", has(p.description)
       ? p.description
-      : b.titleText() + " by Curvana & Co. Plus-size " + p.category.toLowerCase() + " in sizes L–4XL. Islandwide delivery in Sri Lanka. Order on WhatsApp.");
+      : b.titleText() + " by Curvana & Co. Plus-size " + p.category.toLowerCase() + " in sizes " + SIZE_RANGE + ". Islandwide delivery in Sri Lanka. Order on WhatsApp.");
 
     /* measurements table */
     var mRows = p.measurements || {};
@@ -2483,7 +2538,7 @@
       var c = savedColour(p), url = productUrl(p, c.id), stock = colourSizes(c), out = !stock.length;
       var others = p.colours.length - 1;
       var range = !stock.length ? "Sold out" + (others && inStock(p).length ? " in this colour" : "")
-        : stock.length === ALL_SIZES.length ? "Sizes L – 4XL" : "In stock: " + stock.join(", ");
+        : stock.length === ALL_SIZES.length ? "Sizes " + SIZE_RANGE : "In stock: " + stock.join(", ");
       return '<li class="wish-item">' +
         '<a class="wish-item__media" href="' + url + '" tabindex="-1" aria-hidden="true"' + (wishPhoto2(c) ? " data-swap" : "") + ">" +
           photoBox(wishPhoto(c.photos[0] || p.photos[0]), "No photo", { bg: tone(PRODUCTS.indexOf(p)), extra: swapImg(wishPhoto2(c), "9rem") }) + "</a>" +
@@ -2686,6 +2741,7 @@
       if (finished) return;
       clearTimeout(giveUp);
       doneLoading();
+      applyBrand();
       // before the pages are drawn, so the hearts show what's already saved
       if (ACC) ACC.start({ settings: SETTINGS_ROW, products: PRODUCTS, colours: HAS_COLOURS });
       if (CART) CART.start({

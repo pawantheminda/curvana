@@ -52,7 +52,8 @@ const DAILY_RETRY_UNTIL = 12 * 60;      // … and the hourly check tries again 
 const CATCH_UP_HOURS = 6;               // the hourly check looks this far back for orders
 const NEW_ORDER_MAX_AGE_H = 72;         // never announce an order older than this
 const LOW_STOCK = 2;                    // the same as the dashboard
-const SIZES = ["L", "XL", "2XL", "3XL", "4XL"];
+const SIZES = ["L", "XL", "2XL", "3XL", "4XL"];   // until supabase/20_sizes.sql is run (then: Settings → Sizes)
+const TAGLINE = "Elegant plus-size fashion";
 const PHOTO_BUCKET = "product-photos";
 const MAX_RESTOCK_EMAILS = 100;         // per call; the rest go at the next hourly check
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -137,14 +138,15 @@ const PAY = { bank: "Bank transfer", cod: "Cash on delivery", whatsapp: "Arrange
 /* ---------- the email look (plain tables and inline styles: what email apps understand) ---------- */
 const INK = "#141414", MUTED = "#5A5650", LINE = "#D8D3CA", PAGE = "#F7F4EF";
 function layout(o) {
-  // o: { preheader, title, body (html), footer (html) }
+  // o: { preheader, title, body (html), footer (html), brand (the line under the shop's name) }
   return '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
     '<meta name="color-scheme" content="light"><title>' + esc(o.title) + "</title></head>" +
     '<body style="margin:0;padding:0;background:' + PAGE + ";color:" + INK + ';font-family:Helvetica,Arial,sans-serif;font-size:15px;line-height:1.5">' +
     '<div style="display:none;max-height:0;overflow:hidden;opacity:0">' + esc(o.preheader || "") + "</div>" +
     '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:' + PAGE + '"><tr><td align="center" style="padding:24px 12px">' +
     '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#FFFFFF;border:1px solid ' + LINE + '">' +
-    '<tr><td style="padding:20px 24px;border-bottom:1px solid ' + LINE + ';font-family:Georgia,serif;font-size:20px;letter-spacing:.04em">' + esc(SHOP) + "</td></tr>" +
+    '<tr><td style="padding:20px 24px;border-bottom:1px solid ' + LINE + ';font-family:Georgia,serif;font-size:20px;letter-spacing:.04em">' + esc(SHOP) +
+      (o.brand ? '<div style="margin-top:4px;font-family:Helvetica,Arial,sans-serif;font-size:12px;letter-spacing:.02em;color:' + MUTED + '">' + esc(o.brand) + "</div>" : "") + "</td></tr>" +
     '<tr><td style="padding:24px">' +
     '<h1 style="margin:0 0 16px;font-family:Georgia,serif;font-weight:normal;font-size:24px;line-height:1.25">' + esc(o.title) + "</h1>" +
     o.body + "</td></tr>" +
@@ -195,6 +197,28 @@ export function makeHandler(deps) {
     return body;
   }
   const rpc = (name, args) => db("rpc/" + name, { method: "POST", body: args || {} });
+
+  /* the sizes in their order (all of them: the owner's emails list stock in
+     hidden sizes too) and the line under the shop's name in every email:
+     "Elegant plus-size fashion · sizes S–4XL" (Settings → Sizes and Site
+     settings, supabase/20_sizes.sql). Read at most once a minute; the usual
+     ones before 20 is run. */
+  let brandCache = null, brandAt = 0;
+  async function brand() {
+    if (brandCache && now().getTime() - brandAt < 60000) return brandCache;
+    let rows = null, s = {};
+    try { rows = await db("sizes?select=label,on_shop&order=position.asc,label.asc"); } catch (e) { rows = null; }
+    try { const r = await db("site_settings?select=*&limit=1"); s = (Array.isArray(r) && r[0]) || {}; } catch (e) { s = {}; }
+    const listed = Array.isArray(rows) && rows.length > 0;
+    const all = listed ? rows.map((x) => String(x.label)) : SIZES.slice();
+    const on = listed ? rows.filter((x) => x.on_shop).map((x) => String(x.label)) : SIZES.slice();
+    const own = String(s.size_range_text || "").trim();
+    const range = own || (on.length === 1 ? on[0] : on.length ? on[0] + "–" + on[on.length - 1] : "");
+    const tagline = String(s.tagline || "").trim() || TAGLINE;
+    brandCache = { all, on, range, line: tagline + (range ? " · sizes " + range : "") };
+    brandAt = now().getTime();
+    return brandCache;
+  }
 
   // "this has been sent": true only for the one call that writes it first
   async function claim(kind, key) {
@@ -273,7 +297,7 @@ export function makeHandler(deps) {
     return sendEmail({
       to: [email],
       subject: m.subject,
-      html: layout({ preheader: m.preheader, title: m.title, body: m.body, footer }),
+      html: layout({ brand: (await brand()).line, preheader: m.preheader, title: m.title, body: m.body, footer }),
       text: m.text + "\n\n—\nYou’re getting this because you asked " + SHOP + " to email you at " + email + ".\nUnsubscribe from all our emails: " + links.page,
       headers: { "List-Unsubscribe": "<" + links.oneClick + ">", "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
       tag: m.tag
@@ -347,7 +371,7 @@ export function makeHandler(deps) {
   }
 
   /* =================== a new order =================== */
-  function orderEmail(o) {
+  function orderEmail(o, brandLine) {
     const items = Array.isArray(o.items) ? o.items : [];
     const pieces = items.reduce((n, it) => n + (Number(it.qty) || 0), 0);
     const link = SITE + "/admin/?order=" + encodeURIComponent(o.order_number);
@@ -378,7 +402,7 @@ export function makeHandler(deps) {
       (o.customer_note ? "\n\nTheir note: " + o.customer_note : "") + "\n\nOpen it: " + link;
     return {
       subject: "New order " + o.order_number + " · " + lkr(o.total) + " · " + o.customer_name,
-      html: layout({ preheader: lkr(o.total) + " from " + o.customer_name, title: "New order " + o.order_number, body, footer: "Sent to you as the shop owner. Turn these emails off in the dashboard: Settings → Notifications." }),
+      html: layout({ brand: brandLine, preheader: lkr(o.total) + " from " + o.customer_name, title: "New order " + o.order_number, body, footer: "Sent to you as the shop owner. Turn these emails off in the dashboard: Settings → Notifications." }),
       text
     };
   }
@@ -400,7 +424,7 @@ export function makeHandler(deps) {
       if (emailMissing().length) out.email = "not_configured";
       else if (!(await claim("order-email", o.id))) out.email = "already";
       else {
-        const m = orderEmail(o);
+        const m = orderEmail(o, (await brand()).line);
         try { await sendEmail({ to: c.to, subject: m.subject, html: m.html, text: m.text, tag: "new-order" }); out.email = "sent"; }
         catch (e) { await unclaim("order-email", o.id); out.email = "failed"; out.error = String(e.message || e).slice(0, 200); }
       }
@@ -449,7 +473,8 @@ export function makeHandler(deps) {
       }
       if (!mine.length) continue;
       const a = mine[0];
-      const sizes = SIZES.filter((s) => mine.some((x) => x.size === s));
+      const order = (await brand()).all;
+      const sizes = order.filter((s) => mine.some((x) => x.size === s)).concat(mine.map((x) => x.size).filter((s, i, a) => order.indexOf(s) < 0 && a.indexOf(s) === i));
       const name = a.product_name + (a.colour_name && a.colours > 1 ? " (" + a.colour_name + ")" : "");
       const link = productLink(a.product_slug, a.colour_id, a.colours);
       const photo = photoUrl(base(), a.photo);
@@ -498,13 +523,13 @@ export function makeHandler(deps) {
     } catch (e) { return { error: true }; }
   }
 
-  function lowStock(products) {
+  function lowStock(products, order) {
     const out = [];
     (products || []).forEach((pr) => {
       const cols = Array.isArray(pr.colours) && pr.colours.length ? pr.colours : [{ name: "", sizes: pr.sizes || [], stock: pr.stock || {} }];
       cols.forEach((c) => {
         const stock = c.stock || {}, on = c.sizes || [];
-        SIZES.forEach((size) => {
+        (order || SIZES).forEach((size) => {
           let n = stock[size];
           if (typeof n !== "number" || n > LOW_STOCK) return;
           if (on.indexOf(size) < 0) n = 0;
@@ -542,7 +567,7 @@ export function makeHandler(deps) {
       const sales = live.reduce((n, o) => n + (Number(o.total) || 0), 0);
       const onRequest = live.filter((o) => o.total == null).length;
       const onShop = (products || []).filter((pr) => !pr.publish_at || Date.parse(pr.publish_at) <= t.getTime());
-      const low = lowStock(onShop);
+      const low = lowStock(onShop, (await brand()).all);
       const soldOut = low.filter((x) => x.n <= 0).length;
       const waitDays = (o) => Math.floor((t.getTime() - Date.parse(o.created_at)) / 86400000);
       const dash = SITE + "/admin/";
@@ -574,7 +599,7 @@ export function makeHandler(deps) {
       await sendEmail({
         to: c.to,
         subject: "Yesterday at " + SHOP + ": " + plural(live.length, "order") + ", " + lkr(sales),
-        html: layout({ preheader: plural(live.length, "order") + " · " + lkr(sales) + " · " + (waiting || []).length + " awaiting payment", title: "Yesterday, " + dayName(yDate), body,
+        html: layout({ brand: (await brand()).line, preheader: plural(live.length, "order") + " · " + lkr(sales) + " · " + (waiting || []).length + " awaiting payment", title: "Yesterday, " + dayName(yDate), body,
           footer: "Sent to you as the shop owner every morning at 8:00. Turn it off in the dashboard: Settings → Notifications." }),
         text, tag: "daily-summary"
       });
@@ -642,7 +667,7 @@ export function makeHandler(deps) {
       await sendEmail({
         to: c.to,
         subject: "Test email from " + SHOP,
-        html: layout({ preheader: "Emails from the shop work.", title: "Emails work", body: p("This is a test from the dashboard (Settings → Notifications). New orders and the 8:00 am summary will come to this address.") + button(SITE + "/admin/", "Open the dashboard"), footer: "Sent to you as the shop owner." }),
+        html: layout({ brand: (await brand()).line, preheader: "Emails from the shop work.", title: "Emails work", body: p("This is a test from the dashboard (Settings → Notifications). New orders and the 8:00 am summary will come to this address.") + button(SITE + "/admin/", "Open the dashboard"), footer: "Sent to you as the shop owner." }),
         text: "This is a test from the dashboard (Settings → Notifications). New orders and the 8:00 am summary will come to this address.",
         tag: "test"
       });

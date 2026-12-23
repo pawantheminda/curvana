@@ -1422,3 +1422,47 @@ button.ov-row, a.ov-row { width: 100%; text-align: left; }
 .ntf-keys .field { margin-top: var(--space-3); }
 .ntf-copy { display: flex; gap: var(--space-2); }
 .ntf-copy input { flex: 1 1 auto; min-width: 0; font-family: ui-monospace, Consolas, monospace; font-size: var(--font-size-xs); }
+
+/* =========================================================
+   Sizes (Settings → Sizes, supabase/20_sizes.sql)
+   A size switched off is hidden on the shop: in the dashboard it stays,
+   greyed with a dashed edge and "Hidden on shop".
+   ========================================================= */
+.size-hidden {
+  display: inline-block; margin-top: 0.2rem;
+  font-size: 0.625rem; font-weight: var(--font-weight-bold); letter-spacing: var(--letter-spacing-wide); text-transform: uppercase;
+  color: var(--text-secondary);
+}
+.size-hidden--block { display: block; font-size: 0.5625rem; white-space: normal; }
+.size-toggle.is-hidden { border-style: dashed; border-color: var(--text-secondary); background: repeating-linear-gradient(135deg, transparent 0 6px, var(--surface-alt) 6px 7px); }
+.size-toggle.is-hidden .size-toggle__size { color: var(--text-secondary); }
+.size-toggle.is-hidden .size-hidden { display: block; }
+.size-chip--hidden { border-style: dashed; color: var(--text-secondary); }
+.mtable th.is-hidden { color: var(--text-secondary); font-style: italic; }
+.mtable tr.is-hidden td { color: var(--text-secondary); }
+.mtable__uk { white-space: nowrap; color: var(--text-secondary); }
+
+.card__meta { margin: 0; font-size: var(--font-size-xs); color: var(--text-secondary); }
+.card__meta strong { color: var(--text-primary); font-weight: var(--font-weight-medium); }
+.sz-table .sz-order { white-space: nowrap; width: 1%; }
+.sz-table .sz-order .mini-btn + .mini-btn { margin-left: var(--space-1); }
+.sz-table .sz-label { font-size: var(--font-size-md); white-space: nowrap; }
+.sz-table .switch { margin: 0; }
+.sz-uk { display: inline-flex; align-items: center; gap: var(--space-2); }
+.sz-uk span { font-size: var(--font-size-xs); color: var(--text-secondary); }
+.sz-uk input { width: 5.5rem; min-height: 2.5rem; }
+.sz-used { color: var(--text-secondary); font-size: var(--font-size-xs); }
+.sz-row.is-off .sz-label { color: var(--text-secondary); }
+.sz-row.is-off { background: repeating-linear-gradient(135deg, transparent 0 6px, var(--surface-alt) 6px 7px); }
+.sz-add { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-3); }
+.sz-add .field { margin: 0; flex: 0 1 10rem; }
+.sz-add .btn { margin-top: 1.6rem; min-height: 3rem; }
+.sz-form .card { margin-bottom: var(--space-4); }
+@media (max-width: 40em) {
+  .sz-table tr { grid-template-columns: auto minmax(0, 1fr); align-items: center; }
+  .sz-table .sz-order { grid-column: 1; grid-row: 1; width: auto; }
+  .sz-table tbody th.sz-label { grid-column: 2; grid-row: 1; }
+  .sz-table td[data-label="UK size"], .sz-table td[data-label="On the shop"] { grid-column: auto; }
+  .sz-table .sz-used { grid-column: 1 / -1; }
+  .sz-add .field { flex: 1 1 8rem; }
+}

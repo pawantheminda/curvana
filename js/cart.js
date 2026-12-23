@@ -33,7 +33,10 @@
   var ACC = window.CurvanaAccount || null;
   var BAG_KEY = "curvana-bag";
   var LAST_ORDER_KEY = "curvana-last-order";
-  var SIZES = ["L", "XL", "2XL", "3XL", "4XL"];
+  /* a size's name (Settings → Sizes, supabase/20_sizes.sql): which sizes are on
+     the shop comes with the products from app.js, so a size that's switched
+     off shows as sold out in the bag, and the database refuses it too */
+  var SIZE_NAME = /^[A-Z0-9]{1,6}$/;
   var MAX_QTY = 10;           // per piece and size (the database's limit)
   var MAX_LINES = 20;         // per order (the database's limit)
   var REQUEST_TIMEOUT_MS = 20000;
@@ -160,7 +163,7 @@
   function cleanLines(list) {
     var seen = {}, out = [];
     (Array.isArray(list) ? list : []).forEach(function (l) {
-      if (!l || !UUID.test(String(l.id)) || SIZES.indexOf(l.size) < 0) return;
+      if (!l || !UUID.test(String(l.id)) || !SIZE_NAME.test(String(l.size))) return;
       var colour = cleanColour(l.colour);
       if (colour === null) return;
       var k = lineKey(l.id, colour, l.size);
@@ -270,7 +273,7 @@
   function add(id, colour, size, qty) {
     qty = Math.max(1, Math.min(MAX_QTY, Math.floor(Number(qty) || 1)));
     colour = cleanColour(colour);
-    if (!UUID.test(String(id)) || colour === null || SIZES.indexOf(size) < 0) return { ok: false, reason: "invalid" };
+    if (!UUID.test(String(id)) || colour === null || !SIZE_NAME.test(String(size))) return { ok: false, reason: "invalid" };
     var p = byId[id], c = p ? colourOf(p, colour) : null;
     if (p && !c) return { ok: false, reason: "sold_out" };
     if (c) colour = c.id;

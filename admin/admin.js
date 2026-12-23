@@ -21,7 +21,26 @@
      ------------------------------------------------------------------ */
   var CFG = window.CURVANA_SUPABASE || {};
   var BUCKET = CFG.photoBucket || "product-photos";
+  /* every size, in order: from Settings → Sizes once supabase/20_sizes.sql is
+     run (filled in place after signing in, so every list follows), these until then */
   var SIZES = ["L", "XL", "2XL", "3XL", "4XL"];
+  /* label → { uk, on } from the sizes table; empty before 20 */
+  var SIZE_INFO = {};
+  /* switched on: shown on the shop (every size is "on" before 20) */
+  function sizeOn(s) { return !SIZE_INFO[s] || SIZE_INFO[s].on; }
+  /* the sizes on the shop: a new product or colour starts in stock in these */
+  function shopSizes() { return SIZES.filter(sizeOn); }
+  /* "hidden on shop" after a size that's switched off */
+  function hiddenTag(s, cls) { return sizeOn(s) ? "" : '<span class="' + (cls || "size-hidden") + '">Hidden on shop</span>'; }
+  /* "L–4XL": the first and last size that are on */
+  function autoRange() { var on = shopSizes(); return !on.length ? "—" : on.length === 1 ? on[0] : on[0] + "–" + on[on.length - 1]; }
+  function applySizes(rows) {
+    if (!Array.isArray(rows) || !rows.length) return;
+    rows = rows.slice().sort(function (a, b) { return (a.position - b.position) || String(a.label).localeCompare(String(b.label)); });
+    SIZES.length = 0;
+    SIZE_INFO = {};
+    rows.forEach(function (r) { SIZES.push(String(r.label)); SIZE_INFO[r.label] = { uk: String(r.uk == null ? "" : r.uk), on: r.on_shop !== false }; });
+  }
   /* the UK sizes the size guide starts with (the same as UK_DEFAULTS in app.js) */
   var UK_DEFAULTS = { L: "12", XL: "14", "2XL": "16", "3XL": "18", "4XL": "20" };
   /* the colour note's starting text (the same as COLOUR_NOTE_DEFAULT in app.js and 11_colour_note.sql) */
@@ -458,6 +477,7 @@
     applyAccess();
     teamReset();
     ntfReset();
+    sizesReset();
     stockEd = null;
     discardEditors();
     data.products = []; data.settings = null; data.categories = null; data.promos = null; data.promoUsage = null; data.loaded = false;
@@ -561,7 +581,7 @@
   var wideScreen = window.matchMedia ? window.matchMedia("(min-width: 64em)") : { matches: true };
 
   /* show one section. focusHeading: move the keyboard to its heading (after a click in the menu) */
-  var SETTINGS_PAGES = ["settings", "notifications", "team", "activity"];
+  var SETTINGS_PAGES = ["settings", "sizes", "notifications", "team", "activity"];
   function selectTab(name, focusHeading) {
     if (isStaff() && STAFF_TABS.indexOf(name) < 0) name = "overview";
     activeTab = name;
@@ -614,6 +634,7 @@
     if (name === "team") loadTeam();
     if (name === "activity") loadActivity(true);
     if (name === "notifications") loadNotify();
+    if (name === "sizes") loadSizesPage();
     if (!data.loaded) return;
     if (name === "orders" && !orderEd) loadOrders(orders.loaded);
     if (name === "discounts" && !promoEd) loadPromoUsage(true);    // the counts change as orders come in
@@ -625,6 +646,10 @@
   }
   tabs.forEach(function (t) {
     t.addEventListener("click", function () { openTab(t.getAttribute("data-tab")); });
+  });
+  document.addEventListener("click", function (e) {
+    var l = e.target.closest && e.target.closest("[data-tab-link]");
+    if (l) openTab(l.getAttribute("data-tab-link"));
   });
 
   function navIsOpen() { return !!sidebar && sidebar.classList.contains("is-open"); }
@@ -673,6 +698,10 @@
   function fetchSettings() {
     return withSignal(sb.from("site_settings").select("*").limit(1).maybeSingle());
   }
+  /* the sizes list (20): the team sees every size, also the ones switched off */
+  function fetchSizes() {
+    return withSignal(sb.from("sizes").select("*").order("position", { ascending: true }).order("label", { ascending: true }));
+  }
 
   async function loadDashboard() {
     var pp = $("[data-panel=products]"), sp = $("[data-panel=settings]");
@@ -688,15 +717,18 @@
         fetchCategories().then(function (r) { return r; }, function (e) { return { error: e }; }),
         isStaff() ? { data: null } : fetchPromos().then(function (r) { return r; }, function (e) { return { error: e }; }),
         isStaff() ? { data: [] } : fetchCosts().then(function (r) { return r; }, function (e) { return { error: e }; }),
-        isStaff() ? { data: [] } : fetchWaits().then(function (r) { return r; }, function (e) { return { error: e }; })]);
+        isStaff() ? { data: [] } : fetchWaits().then(function (r) { return r; }, function (e) { return { error: e }; }),
+        fetchSizes().then(function (r) { return r; }, function (e) { return { error: e }; })]);
     }
-    catch (e) { res = [{ error: e }, { error: e }, { error: e }, { error: e }, { error: e }, { error: e }]; }
+    catch (e) { res = [{ error: e }, { error: e }, { error: e }, { error: e }, { error: e }, { error: e }, { error: e }]; }
     if (!currentUser) return;
     // before 06 there's no categories table: the old fixed list is used
     if (res[2].error && noCategoryTable(res[2].error)) res[2] = { data: null };
     // before 07 there's no promo_codes table: no sales or codes yet
     if (res[3].error && noPromoTable(res[3].error)) res[3] = { data: null };
-    var err = res[0].error || res[1].error || res[2].error || res[3].error;
+    // before 20 there's no sizes table: the usual five
+    if (res[6].error && noSuchTable(res[6].error)) res[6] = { data: null };
+    var err = res[0].error || res[1].error || res[2].error || res[3].error || res[6].error;
     if (err) {
       var t = capital(friendly(err, "the shop data didn't load"));
       var retry = '<div class="notice"><p>' + esc(t) + '</p><p><button class="text-btn" type="button" data-reload>Try again</button></p></div>';
@@ -714,6 +746,8 @@
     data.productTools = !noSuchTable(res[4].error);
     data.costs = data.productTools && !res[4].error && !isStaff() ? costsFrom(res[4].data) : null;     // never for staff
     data.waits = data.productTools && !res[5].error && !isStaff() ? (res[5].data || []) : null;
+    data.sizes = res[6].data ? res[6].data : null;
+    applySizes(data.sizes);
     if (data.colourDb === undefined) {
       if (data.products.length) data.colourDb = data.products.some(function (p) { return Object.prototype.hasOwnProperty.call(p, "colours"); });
       else {
@@ -1450,9 +1484,10 @@
     var colourText = cols.length > 1
       ? '<span class="prow__colours">' + cols.map(function (c) { return cdot(c.hex) + esc(c.name); }).join(", ") + "</span>"
       : has(p.colour) ? (cols[0] ? cdot(cols[0].hex) : "") + esc(p.colour) : "";
-    var chips = SIZES.map(function (s) {
+    var chips = SIZES.filter(function (s) { return sizeOn(s) || inStock.indexOf(s) >= 0 || typeof counts[s] === "number"; }).map(function (s) {
       var on = inStock.indexOf(s) >= 0, n = typeof counts[s] === "number" ? counts[s] : null;
-      return '<span class="size-chip' + (on ? "" : " size-chip--out") + '">' + s + (on ? "" : '<span class="visually-hidden"> sold out</span>') +
+      return '<span class="size-chip' + (on ? "" : " size-chip--out") + (sizeOn(s) ? "" : " size-chip--hidden") + '"' + (sizeOn(s) ? "" : ' title="Hidden on shop (Settings → Sizes)"') + ">" + s +
+        (on ? "" : '<span class="visually-hidden"> sold out</span>') + (sizeOn(s) ? "" : '<span class="visually-hidden"> (hidden on shop)</span>') +
         (n !== null && on ? '<span class="size-chip__n" title="' + n + ' left">' + n + '<span class="visually-hidden"> left</span></span>' : "") + "</span>";
     }).join("") + (inStock.length ? "" : '<span class="size-chip size-chip--soldout">Sold out</span>');
     var name = esc(p.name);
@@ -1770,7 +1805,7 @@
   function blankProduct() {
     return {
       id: uuid(), slug: "", name: "", category: categoryNames()[0] || "Dresses", colour: "", price: null,
-      sizes: SIZES.slice(), description: "", fabric: "", care: "",
+      sizes: shopSizes(), description: "", fabric: "", care: "",
       model_height: "", model_size: "",
       measurements: ["Bust", "Waist", "Hip", "Length"].map(function (n) {
         var m = { name: n }; SIZES.forEach(function (s) { m[s] = ""; }); return m;
@@ -1906,7 +1941,8 @@
               input("pe-model-height", "model_height", "Model height", src.model_height, { max: 20, placeholder: "e.g. 5'5\"" }) +
               '<div class="field"><label for="pe-model-size">Size the model wears</label><select id="pe-model-size" name="model_size">' +
                 '<option value="">(not set)</option>' +
-                SIZES.map(function (s) { return "<option" + (src.model_size === s ? " selected" : "") + ">" + s + "</option>"; }).join("") +
+                SIZES.map(function (s) { return '<option value="' + s + '"' + (src.model_size === s ? " selected" : "") + ">" + s + (sizeOn(s) ? "" : " (hidden on shop)") + "</option>"; }).join("") +
+                (has(src.model_size) && SIZES.indexOf(src.model_size) < 0 ? '<option selected>' + esc(src.model_size) + "</option>" : "") +
               "</select></div>" +
             "</div>") +
           '<div class="savebar">' +
@@ -1922,7 +1958,7 @@
     var form = $("[data-ed-form]", panel);
     ed.form = form;
     var startColours = isNew
-      ? [{ id: "", name: "", hex: "", photos: [], sizes: SIZES.slice(), stock: {} }]
+      ? [{ id: "", name: "", hex: "", photos: [], sizes: shopSizes(), stock: {} }]
       : productColours(src);
     if (!multiOk) startColours = startColours.slice(0, 1);
     startColours.forEach(function (c) { addColourCard(c, !isNew && has(c.id)); });
@@ -2043,9 +2079,9 @@
     box.innerHTML = SIZES.map(function (s) {
       var on = c.sizes.indexOf(s) >= 0, n = typeof c.stock[s] === "number" ? String(c.stock[s]) : "";
       var id = "pe-stock-" + c.key + "-" + s;
-      var toggle = '<label class="size-toggle' + (on ? "" : " is-out") + '">' +
-        '<span><span class="size-toggle__size">' + s + '</span><span class="size-toggle__state">' + (on ? "In stock" : "Sold out") + "</span></span>" +
-        '<span class="switch switch--bare"><input type="checkbox" data-size="' + s + '"' + (on ? " checked" : "") + ' aria-label="Size ' + s + ' in stock"></span>' +
+      var toggle = '<label class="size-toggle' + (on ? "" : " is-out") + (sizeOn(s) ? "" : " is-hidden") + '">' +
+        '<span><span class="size-toggle__size">' + s + '</span><span class="size-toggle__state">' + (on ? "In stock" : "Sold out") + "</span>" + hiddenTag(s) + "</span>" +
+        '<span class="switch switch--bare"><input type="checkbox" data-size="' + s + '"' + (on ? " checked" : "") + ' aria-label="Size ' + s + ' in stock' + (sizeOn(s) ? "" : " (hidden on shop)") + '"></span>' +
       "</label>";
       if (!counts) return toggle;
       return '<div class="size-cell">' + toggle +
@@ -2111,7 +2147,7 @@
       return;
     }
     box.innerHTML = '<div class="mtable-box"><table class="mtable"><thead><tr><th scope="col">Measurement</th>' +
-      SIZES.map(function (s) { return '<th scope="col">' + s + "</th>"; }).join("") +
+      SIZES.map(function (s) { return '<th scope="col"' + (sizeOn(s) ? "" : ' class="is-hidden" title="Hidden on shop"') + ">" + s + (sizeOn(s) ? "" : '<span class="visually-hidden"> (hidden on shop)</span>') + "</th>"; }).join("") +
       '<th scope="col"><span class="visually-hidden">Remove</span></th></tr></thead><tbody>' +
       ed.measurements.map(function (m, i) {
         var label = has(m.name) ? m.name : "Row " + (i + 1);
@@ -2370,7 +2406,7 @@
     if (act === "waits-csv") { downloadWaits(ed.id); return; }
     if (act === "cadd") {
       if (ed.colours.length >= MAX_COLOURS) return;
-      var nc = addColourCard({ id: "", name: "", hex: "", photos: [], sizes: SIZES.slice(), stock: {} }, false);
+      var nc = addColourCard({ id: "", name: "", hex: "", photos: [], sizes: shopSizes(), stock: {} }, false);
       renderColourTools();
       $("[data-c-name]", nc.el).focus();
       refreshEditorState();
@@ -2636,6 +2672,8 @@
       var uk = Object.prototype.hasOwnProperty.call(row, "uk") ? String(row.uk == null ? "" : row.uk) : (UK_DEFAULTS[size] || "");
       return { size: size, uk: uk, bust: row.bust || "", waist: row.waist || "", hip: row.hip || "" };
     });
+    // after 20 the UK sizes are set in Settings → Sizes, and the range and tagline here
+    var sizesList = !!data.sizes, wording = Object.prototype.hasOwnProperty.call(s, "tagline");
 
     settingsPanel.innerHTML =
       '<div class="panel-head"><div><p class="eyebrow">Shop</p><h1 class="panel-title" tabindex="-1">Site settings</h1></div></div>' +
@@ -2675,6 +2713,13 @@
               textarea("st-bank", "bank_details", "Bank details", s.bank_details || "",
                 "Shown only to customers who choose bank transfer, on their order page after ordering. E.g. bank, account name, account number, branch. Empty: the page says you’ll send them on WhatsApp.", 4)
             : '<div class="notice"><p>To let customers order on the website, first run <strong>supabase/04_cart_checkout_orders.sql</strong> in Supabase → SQL Editor (see README → Cart, checkout and orders), then reload this page. Until then the checkout page sends customers to WhatsApp.</p></div>')) +
+        section("s1b", "Shop wording", "The words the whole website uses about the shop: in page titles, link previews (WhatsApp, Facebook), the footer, the size guide and emails.",
+          (wording
+            ? input("st-tagline", "tagline", "Tagline", s.tagline || "", { max: 80, placeholder: "Elegant plus-size fashion",
+                hint: "In the home page’s title and link preview, and at the top of every email. Empty: “Elegant plus-size fashion”." }) +
+              input("st-range", "size_range_text", "Size range text", s.size_range_text || "", { max: 40, placeholder: "Automatic: " + autoRange(),
+                hint: "Leave it empty and the website writes it from the first and last size that are on (Settings → Sizes): now <strong>" + esc(autoRange()) + "</strong>. Type your own to override it, e.g. “S to 4XL”. In <strong>Our story</strong> and hero headlines, write <strong>{sizes}</strong> where it should go." })
+            : '<div class="notice"><p>To change these, first run <strong>supabase/20_sizes.sql</strong> in Supabase → SQL Editor (see README → Sizes), then reload this page.</p></div>')) +
         '<div class="notice"><p>The hero slides, category photos and “Our story” are in <strong>Site photos &amp; home page</strong>.</p></div>' +
         section("s5", "Koko instalments", "Adds “or 3 × LKR … with Koko” under the price on every product card (the price divided by 3). Only switch it on once Koko is set up for the shop.",
           (Object.prototype.hasOwnProperty.call(s, "koko_enabled")
@@ -2700,17 +2745,21 @@
                 return textarea("st-wa-" + t[0], "wa_" + t[0], t[1], saved, "", 3).replace('maxlength="4000"', 'maxlength="600"');
               }).join("") + '<p class="field__hint">Empty a box to go back to the standard wording.</p>'
             : '<div class="notice"><p>To change these, first run <strong>supabase/14_whatsapp_templates.sql</strong> in Supabase → SQL Editor (see README → Overview), then reload this page. Until then the buttons use the standard wording, e.g. “' + esc(WA_TEMPLATES[3][2]) + '”</p></div>')) +
-        section("s6", "Size guide", "The size guide page’s table. UK size: just the number, e.g. 14 (the website adds “UK”). Bust, waist and hip: body measurements in inches, a number or a range, e.g. 42–44; visitors can switch the table to cm (worked out for them, rounded to a whole cm). Empty boxes show “—”. Every product page’s “Size guide” link goes here.",
+        section("s6", "Size guide", "The size guide page’s table" + (sizesList ? ": the sizes that are on the shop, in the order set in Settings → Sizes (hidden ones can be filled in ahead). UK sizes are set in Settings → Sizes." : ". UK size: just the number, e.g. 14 (the website adds “UK”).") + " Bust, waist and hip: body measurements in inches, a number or a range, e.g. 42–44; visitors can switch the table to cm (worked out for them, rounded to a whole cm). Empty boxes show “—”. Every product page’s “Size guide” link goes here.",
           '<div class="mtable-box"><table class="mtable"><thead><tr><th scope="col">Size</th><th scope="col">UK size</th><th scope="col">Bust (in)</th><th scope="col">Waist (in)</th><th scope="col">Hip (in)</th></tr></thead><tbody>' +
             guide.map(function (g) {
-              return '<tr data-guide="' + g.size + '"><td class="mtable__size">' + g.size + "</td>" +
-                '<td data-label="UK size"><input type="text" maxlength="10" data-g="uk" value="' + esc(g.uk) + '" aria-label="Size ' + g.size + ', UK size" placeholder="e.g. ' + (UK_DEFAULTS[g.size] || "14") + '"></td>' +
+              return '<tr data-guide="' + g.size + '"' + (sizeOn(g.size) ? "" : ' class="is-hidden"') + '><td class="mtable__size">' + g.size + hiddenTag(g.size, "size-hidden size-hidden--block") + "</td>" +
+                (sizesList
+                  ? '<td data-label="UK size" class="mtable__uk">' + (has(SIZE_INFO[g.size] && SIZE_INFO[g.size].uk) ? "UK " + esc(SIZE_INFO[g.size].uk) : "—") + "</td>"
+                  : '<td data-label="UK size"><input type="text" maxlength="10" data-g="uk" value="' + esc(g.uk) + '" aria-label="Size ' + g.size + ', UK size" placeholder="e.g. ' + (UK_DEFAULTS[g.size] || "14") + '"></td>') +
                 ["bust", "waist", "hip"].map(function (k) {
                   return '<td data-label="' + capital(k) + ' (in)"><input type="text" maxlength="20" data-g="' + k + '" value="' + esc(g[k]) + '" aria-label="Size ' + g.size + ", " + k + ' (inches)" placeholder="e.g. 42–44"></td>';
                 }).join("") + "</tr>";
             }).join("") +
           "</tbody></table></div>" +
-          '<p class="field__hint">The UK size also shows on the size buttons of every product page and quick view, e.g. “XL (UK 14)”. Leave it empty to show just “XL”.</p>') +
+          (sizesList
+            ? '<p class="field__hint">To change a UK size, or which sizes are on the shop, go to <button class="text-btn" type="button" data-tab-link="sizes">Settings → Sizes</button>.</p>'
+            : '<p class="field__hint">The UK size also shows on the size buttons of every product page and quick view, e.g. “XL (UK 14)”. Leave it empty to show just “XL”.</p>')) +
         '<div class="savebar">' +
           '<p class="savebar__state" data-set-state></p>' +
           '<div class="savebar__actions">' +
@@ -2864,11 +2913,16 @@
         var g = { size: tr.getAttribute("data-guide") };
         $$("[data-g]", tr).forEach(function (i) { g[i.getAttribute("data-g")] = i.value.trim(); });
         if (g.uk) g.uk = g.uk.replace(/^uk\s*/i, "");                            // "UK 14" → "14"
+        else if (!$("[data-g=uk]", tr)) {                                       // after 20: kept as it was
+          var was = ((settingsEd.original && settingsEd.original.size_guide) || []).filter(function (x) { return x && x.size === g.size; })[0];
+          if (was && Object.prototype.hasOwnProperty.call(was, "uk")) g.uk = was.uk;
+        }
         // "42-44" or "42 to 44" → "42–44"
         ["bust", "waist", "hip"].forEach(function (k) { if (g[k]) g[k] = g[k].replace(/(\d)\s*(?:-|–|—|to)\s*(?=\d)/gi, "$1–"); });
         return g;
       })
     };
+    if (f.tagline) { out.tagline = f.tagline.value.trim().replace(/[<>{}]/g, ""); out.size_range_text = f.size_range_text.value.trim().replace(/[<>{}]/g, ""); }
     if (f.customer_accounts) out.customer_accounts = f.customer_accounts.checked;
     if (f.koko_enabled) out.koko_enabled = f.koko_enabled.checked;
     if (f.colour_note) out.colour_note = f.colour_note.value.trim();
@@ -5441,7 +5495,7 @@
           if (typeof n !== "number" || n > LOW_STOCK) return;
           if (on.indexOf(size) < 0) n = 0;
           out.push({ p: p, c: c, size: size, n: n,
-            label: p.name + (cols.length > 1 && has(c.name) ? " · " + c.name : "") + " · " + size,
+            label: p.name + (cols.length > 1 && has(c.name) ? " · " + c.name : "") + " · " + size + (sizeOn(size) ? "" : " (hidden on shop)"),
             photo: (c.photos || [])[0] || productPhotos(p)[0] });
         });
       });
@@ -7034,8 +7088,8 @@
             '<div class="size-toggles" role="group" aria-label="Sizes in stock' + (c.name ? " in " + esc(c.name) : "") + '" data-st-colour="' + c.key + '">' + SIZES.map(function (s) {
               var on = c.sizes.indexOf(s) >= 0, nn = typeof c.stock[s] === "number" ? String(c.stock[s]) : "";
               var id = "st-" + c.key + "-" + s;
-              var toggle = '<label class="size-toggle' + (on ? "" : " is-out") + '">' +
-                '<span><span class="size-toggle__size">' + s + '</span><span class="size-toggle__state">' + (on ? "In stock" : "Sold out") + "</span></span>" +
+              var toggle = '<label class="size-toggle' + (on ? "" : " is-out") + (sizeOn(s) ? "" : " is-hidden") + '">' +
+                '<span><span class="size-toggle__size">' + s + '</span><span class="size-toggle__state">' + (on ? "In stock" : "Sold out") + "</span>" + hiddenTag(s) + "</span>" +
                 '<span class="switch switch--bare"><input type="checkbox" data-st-size="' + s + '"' + (on ? " checked" : "") + ' aria-label="' + esc((c.name ? c.name + " " : "") + "size " + s) + ' in stock"></span></label>';
               return '<div class="size-cell">' + toggle + (counts ?
                 '<div class="size-count"><label for="' + id + '">How many</label>' +
@@ -7117,6 +7171,240 @@
   });
 
   /* ---------- Settings → Team (owners) ---------- */
+  /* ------------------------------------------------------------------
+     Settings → Sizes (owners; supabase/20_sizes.sql): the shop's sizes,
+     their UK sizes, their order and which are on the shop. A size that's
+     switched off disappears from the shop everywhere (product pages, quick
+     view, size guide, notify me, the bag); the dashboard keeps showing it
+     greyed, so stock can be prepared. A size used by a product, order, bag
+     or back-in-stock request can't be deleted (the database checks too).
+     ------------------------------------------------------------------ */
+  var sizesPanel = $("[data-panel=sizes]");
+  var sz = { rows: null, saved: null, usage: {}, loading: false, saving: false, error: null, msg: "" };
+  function sizesReset() { sz = { rows: null, saved: null, usage: {}, loading: false, saving: false, error: null, msg: "" }; if (sizesPanel) sizesPanel.innerHTML = ""; }
+  function sizesSnapshot(rows) { return JSON.stringify((rows || []).map(function (r) { return [r.label, r.uk, r.on_shop, r.isNew ? 1 : 0]; })); }
+  function sizesDirty() { return !!sz.rows && sizesSnapshot(sz.rows) !== sizesSnapshot(sz.saved); }
+  async function loadSizesPage() {
+    if (!sb || isStaff() || !sizesPanel || sz.loading) return;
+    if (sizesDirty()) { renderSizes(); return; }
+    sz.loading = true;
+    if (!sz.rows) sizesPanel.innerHTML = subHead("Sizes") + '<p class="loading-block" role="status">Loading the sizes…</p>';
+    var r, u;
+    try { r = await fetchSizes(); } catch (e) { r = { error: e }; }
+    if (!r.error) { try { u = await withSignal(sb.rpc("size_usage")); } catch (e) { u = { error: e }; } }
+    sz.loading = false;
+    if (!currentUser || isStaff()) return;
+    if (r.error) {
+      sz.error = noSuchTable(r.error) ? "missing" : r.error;
+      sz.rows = null;
+    } else {
+      sz.error = null;
+      data.sizes = r.data || [];
+      applySizes(data.sizes);
+      sz.saved = data.sizes.map(function (x) { return { label: x.label, uk: x.uk || "", on_shop: !!x.on_shop }; });
+      sz.rows = sz.saved.map(function (x) { return Object.assign({}, x); });
+      sz.usage = {};
+      ((u && !u.error && u.data) || []).forEach(function (x) { sz.usage[x.label] = x; });
+    }
+    renderSizes();
+  }
+  function usageText(label) {
+    var u = sz.usage[label];
+    if (!u) return "";
+    var bits = [];
+    if (u.products) bits.push(plural(u.products, "product"));
+    if (u.orders) bits.push(plural(u.orders, "order"));
+    if (u.other) bits.push(plural(u.other, "bag or request", "bags or requests"));
+    return bits.join(", ");
+  }
+  function renderSizes(focusSel) {
+    if (!sizesPanel) return;
+    var intro = "The sizes customers can choose, in the order they’re shown. Switch a size <strong>off</strong> to hide it everywhere on the shop " +
+      "(product pages, quick view, the size guide, “Notify me”, the bag) and stop it being ordered. In the dashboard it stays, greyed, so you can fill in its stock before switching it on.";
+    if (sz.error === "missing") {
+      sizesPanel.innerHTML = subHead("Sizes", intro) + '<div class="notice"><p>The sizes list appears once <code>supabase/20_sizes.sql</code> has been run (see the README: <strong>Sizes: run 20_sizes.sql</strong>). Until then the shop has L, XL, 2XL, 3XL and 4XL.</p></div>';
+      return;
+    }
+    if (sz.error) {
+      sizesPanel.innerHTML = subHead("Sizes", intro) + '<div class="notice"><p>' + esc(capital(friendly(sz.error, "the sizes didn't load"))) + '</p><p><button class="text-btn" type="button" data-sz="reload">Try again</button></p></div>';
+      return;
+    }
+    if (!sz.rows) return;
+    var rows = sz.rows, on = rows.filter(function (r) { return r.on_shop; }).map(function (r) { return r.label; });
+    var range = !on.length ? "—" : on.length === 1 ? on[0] : on[0] + "–" + on[on.length - 1];
+    sizesPanel.innerHTML = subHead("Sizes", intro) +
+      '<form class="sz-form" data-sz-form novalidate>' +
+      '<section class="card" aria-labelledby="sz-list-t"><div class="card__head"><h2 class="card__title" id="sz-list-t">Your sizes</h2>' +
+        '<p class="card__meta" data-sz-range>On the shop: <strong>' + esc(on.join(", ") || "none") + "</strong> · size range " + esc(range) + "</p></div><div class=\"card__body\">" +
+        '<table class="team sz-table"><caption class="visually-hidden">Sizes, in the order shown on the shop</caption>' +
+          '<thead><tr><th scope="col">Order</th><th scope="col">Size</th><th scope="col">UK size</th><th scope="col">On the shop</th><th scope="col">Used by</th><th scope="col"><span class="visually-hidden">Delete</span></th></tr></thead><tbody>' +
+          rows.map(function (r, i) {
+            var used = usageText(r.label), id = "sz-uk-" + r.label;
+            return '<tr class="sz-row' + (r.on_shop ? "" : " is-off") + '" data-sz-row="' + r.label + '">' +
+              '<td class="sz-order" data-label="Order">' +
+                '<button class="mini-btn mini-btn--icon" type="button" data-sz="up" data-i="' + i + '"' + (i === 0 ? " disabled" : "") + ' aria-label="Move ' + r.label + ' up">' + icon("i-up") + "</button>" +
+                '<button class="mini-btn mini-btn--icon" type="button" data-sz="down" data-i="' + i + '"' + (i === rows.length - 1 ? " disabled" : "") + ' aria-label="Move ' + r.label + ' down">' + icon("i-down") + "</button></td>" +
+              '<th scope="row" class="sz-label">' + r.label + (r.isNew ? ' <span class="badge badge--soon">New</span>' : "") + "</th>" +
+              '<td data-label="UK size"><div class="sz-uk"><span aria-hidden="true">UK</span><input id="' + id + '" type="text" maxlength="10" data-sz-uk="' + i + '" value="' + esc(r.uk) + '" placeholder="—" aria-label="Size ' + r.label + ', UK size"></div></td>' +
+              '<td data-label="On the shop"><label class="switch"><input type="checkbox" data-sz-on="' + i + '"' + (r.on_shop ? " checked" : "") + '><span class="switch__text">' + (r.on_shop ? "On" : "Hidden") + '<span class="visually-hidden"> (size ' + r.label + ")</span></span></label></td>" +
+              '<td data-label="Used by" class="sz-used">' + (r.isNew ? "Not saved yet" : used ? esc(used) : "Nothing yet") + "</td>" +
+              '<td class="team__act">' + (used && !r.isNew
+                ? '<span class="team__note">In use: switch it off instead</span>'
+                : '<button class="mini-btn mini-btn--danger" type="button" data-sz="delete" data-i="' + i + '" aria-label="Delete size ' + r.label + '">Delete</button>') + "</td>" +
+            "</tr>";
+          }).join("") +
+        "</tbody></table>" +
+      "</div></section>" +
+      '<section class="card" aria-labelledby="sz-add-t"><div class="card__head"><h2 class="card__title" id="sz-add-t">Add a size</h2></div><div class="card__body">' +
+        '<div class="sz-add">' +
+          '<div class="field"><label for="sz-new">Size</label><input id="sz-new" type="text" maxlength="6" autocapitalize="characters" spellcheck="false" data-sz-new placeholder="e.g. 5XL" aria-describedby="sz-new-err sz-new-hint"><p class="field__error" id="sz-new-err"></p></div>' +
+          '<div class="field"><label for="sz-new-uk">UK size</label><input id="sz-new-uk" type="text" maxlength="10" data-sz-new-uk placeholder="e.g. 22"></div>' +
+          '<button class="btn btn--outline" type="button" data-sz="add">' + icon("i-plus") + "Add</button>" +
+        "</div>" +
+        '<p class="field__hint" id="sz-new-hint">Capital letters and numbers, up to 6, e.g. XS, S, M or 5XL. A new size starts hidden: fill in its stock on the products, then switch it on. It goes at the end of the list; use the arrows to move it.</p>' +
+      "</div></section>" +
+      '<div class="savebar"><p class="savebar__state' + (sizesDirty() ? " is-dirty" : "") + '" data-sz-state aria-live="polite">' + esc(sz.msg || (sizesDirty() ? "You have unsaved changes." : "All changes saved.")) + "</p>" +
+        '<div class="savebar__actions"><button class="btn btn--outline" type="button" data-sz="undo">Undo changes</button>' +
+        '<button class="btn btn--solid" type="submit" data-sz-save>Save sizes</button></div></div>' +
+      "</form>";
+    if (focusSel) { var el = $(focusSel, sizesPanel); if (el) el.focus(); }
+  }
+  function sizesState() {
+    var el = $("[data-sz-state]", sizesPanel);
+    if (!el) return;
+    sz.msg = "";
+    el.classList.toggle("is-dirty", sizesDirty());
+    el.textContent = sizesDirty() ? "You have unsaved changes." : "All changes saved.";
+    var on = sz.rows.filter(function (r) { return r.on_shop; }).map(function (r) { return r.label; });
+    var m = $("[data-sz-range]", sizesPanel);
+    if (m) m.innerHTML = "On the shop: <strong>" + esc(on.join(", ") || "none") + "</strong> · size range " + esc(!on.length ? "—" : on.length === 1 ? on[0] : on[0] + "–" + on[on.length - 1]);
+  }
+  if (sizesPanel) {
+    sizesPanel.addEventListener("input", function (e) {
+      var i = e.target.getAttribute("data-sz-uk");
+      if (i !== null && sz.rows[+i]) { sz.rows[+i].uk = e.target.value; sizesState(); }
+      if (e.target.matches("[data-sz-new]") && e.target.getAttribute("aria-invalid") === "true") clearFieldError(e.target);
+    });
+    sizesPanel.addEventListener("change", function (e) {
+      var i = e.target.getAttribute("data-sz-on");
+      if (i === null || !sz.rows[+i]) return;
+      sz.rows[+i].on_shop = e.target.checked;
+      var tr = e.target.closest("tr");
+      tr.classList.toggle("is-off", !e.target.checked);
+      $(".switch__text", tr).firstChild.textContent = e.target.checked ? "On" : "Hidden";
+      sizesState();
+    });
+    sizesPanel.addEventListener("keydown", function (e) {
+      if (e.key === "Enter" && e.target.matches("[data-sz-new], [data-sz-new-uk]")) { e.preventDefault(); $("[data-sz=add]", sizesPanel).click(); }
+    });
+    sizesPanel.addEventListener("click", async function (e) {
+      var b = e.target.closest("[data-sz]");
+      if (!b || b.disabled) return;
+      var act = b.getAttribute("data-sz"), i = +b.getAttribute("data-i");
+      if (act === "reload") { loadSizesPage(); return; }
+      if (act === "up" || act === "down") {
+        var j = act === "up" ? i - 1 : i + 1;
+        if (j < 0 || j >= sz.rows.length) return;
+        var t = sz.rows[i]; sz.rows[i] = sz.rows[j]; sz.rows[j] = t;
+        var label = t.label;
+        renderSizes();
+        var again = $('[data-sz-row="' + label + '"] [data-sz="' + act + '"]', sizesPanel);
+        if (!again || again.disabled) again = $('[data-sz-row="' + label + '"] [data-sz="' + (act === "up" ? "down" : "up") + '"]', sizesPanel);
+        if (again) again.focus();
+        sizesState();
+        return;
+      }
+      if (act === "add") {
+        var inp = $("[data-sz-new]", sizesPanel), ukIn = $("[data-sz-new-uk]", sizesPanel);
+        var v = inp.value.trim().toUpperCase().replace(/\s+/g, "");
+        var bad = !v ? "Type the size, e.g. 5XL." : !/^[A-Z0-9]{1,6}$/.test(v) ? "Capital letters and numbers only, up to 6 (e.g. XS or 5XL)."
+          : sz.rows.some(function (r) { return r.label === v; }) ? v + " is already in the list." : "";
+        if (bad) { setFieldError(inp, bad); inp.focus(); return; }
+        sz.rows.push({ label: v, uk: ukIn.value.trim().replace(/^uk\s*/i, ""), on_shop: false, isNew: true });
+        renderSizes('[data-sz-row="' + v + '"] [data-sz-uk]');
+        sizesState();
+        toast(v + " added at the end (hidden). Save sizes to keep it.");
+        return;
+      }
+      if (act === "delete") {
+        var r = sz.rows[i];
+        if (!r) return;
+        if (r.isNew) { sz.rows.splice(i, 1); renderSizes("[data-sz-new]"); sizesState(); return; }
+        var ok = await confirmBox({ title: "Delete size " + r.label + "?", html: "<p>It’s used by nothing yet, so it can go. You can add it again later.</p>",
+          plain: "Delete size " + r.label + "?", ok: "Delete size", cancel: "Keep", danger: true });
+        if (!ok) { b.focus(); return; }
+        var stop = busyButton(b, "Deleting…"), res;
+        try { res = await withSignal(sb.from("sizes").delete().eq("label", r.label).select("label")); } catch (err) { res = { error: err }; }
+        stop();
+        if (res.error || !res.data || !res.data.length) {
+          toast(res.error && String(res.error.code) === "CUSIZ" ? errText(res.error) : "Not deleted: " + friendly(res.error || { message: "it wasn't found" }, "the size is still there"), "error");
+          b.focus();
+          return;
+        }
+        sz.rows = sz.rows.filter(function (x) { return x.label !== r.label; });
+        sz.saved = sz.saved.filter(function (x) { return x.label !== r.label; });
+        data.sizes = (data.sizes || []).filter(function (x) { return x.label !== r.label; });
+        applySizes(data.sizes);
+        renderSizes("[data-sz-new]");
+        if (data.loaded && !productEd && !stockEd) renderProductList();
+        if (data.loaded && (!settingsEd || !settingsEd.dirty())) openSettings();
+        toast("Size " + r.label + " deleted.");
+        return;
+      }
+      if (act === "undo") {
+        if (!sizesDirty()) { toast("There are no changes to undo."); return; }
+        sz.rows = sz.saved.map(function (x) { return Object.assign({}, x); });
+        renderSizes();
+        toast("Changes undone.");
+        $("[data-sz=undo]", sizesPanel).focus();
+      }
+    });
+    sizesPanel.addEventListener("submit", async function (e) {
+      if (!e.target.matches("[data-sz-form]")) return;
+      e.preventDefault();
+      if (sz.saving) return;
+      if (!sizesDirty()) { toast("There are no changes to save."); return; }
+      var rows = sz.rows, bad = null;
+      rows.forEach(function (r, i) {
+        r.uk = String(r.uk || "").trim().replace(/^uk\s*/i, "");
+        if (!bad && (/[<>]/.test(r.uk) || r.uk.length > 10)) bad = $('[data-sz-uk="' + i + '"]', sizesPanel);
+      });
+      if (bad) { setFieldError(bad, "Just the number, e.g. 14."); bad.focus(); toast("Not saved: a UK size isn’t right.", "error"); return; }
+      if (!rows.some(function (r) { return r.on_shop; })) { toast("Switch on at least one size, or customers can’t choose any.", "error"); return; }
+      // switching off a size that products have in stock: say what happens
+      var offNow = rows.filter(function (r) { var was = sz.saved.filter(function (x) { return x.label === r.label; })[0]; return was && was.on_shop && !r.on_shop; });
+      var inStock = offNow.filter(function (r) { return sz.usage[r.label] && sz.usage[r.label].products; });
+      if (inStock.length) {
+        var names = inStock.map(function (r) { return r.label; }).join(", ");
+        var ok = await confirmBox({ title: "Hide " + names + " on the shop?",
+          html: "<p>" + inStock.map(function (r) { return "<strong>" + r.label + "</strong> is on " + esc(plural(sz.usage[r.label].products, "product")); }).join("; ") +
+            ". Customers won’t see " + (inStock.length > 1 ? "these sizes" : "it") + " anywhere, can’t order " + (inStock.length > 1 ? "them" : "it") +
+            ", and a bag that has " + (inStock.length > 1 ? "them" : "it") + " shows it as sold out. The stock is kept for when you switch " + (inStock.length > 1 ? "them" : "it") + " on again.</p>",
+          plain: names + " will be hidden on the shop.", ok: "Hide and save", cancel: "Keep editing" });
+        if (!ok) return;
+      }
+      sz.saving = true;
+      var stop = busyButton($("[data-sz-save]", sizesPanel), "Saving…"), res;
+      // only what changed (re-ordering gives every row a new place)
+      var send = rows.map(function (r, i) { return { label: r.label, uk: r.uk, on_shop: !!r.on_shop, position: (i + 1) * 10 }; }).filter(function (r) {
+        var was = (data.sizes || []).filter(function (x) { return x.label === r.label; })[0];
+        return !was || was.uk !== r.uk || !!was.on_shop !== r.on_shop || was.position !== r.position;
+      });
+      try { res = await withSignal(sb.from("sizes").upsert(send, { onConflict: "label" }).select("*")); } catch (err) { res = { error: err }; }
+      sz.saving = false;
+      stop();
+      if (res.error) { toast("Not saved: " + friendly(res.error, "the sizes are as they were"), "error"); return; }
+      sz.rows.forEach(function (r) { delete r.isNew; });
+      sz.saved = sz.rows.map(function (x) { return Object.assign({}, x); });
+      sz.msg = "";
+      await loadSizesPage();
+      if (data.loaded && !productEd && !stockEd) renderProductList();
+      if (data.loaded && (!settingsEd || !settingsEd.dirty())) openSettings();
+      toast("Sizes saved. Customers see them the next time they open the shop.");
+      var h = $("h1", sizesPanel); if (h) h.focus();
+    });
+  }
+
   var teamPanel = $("[data-panel=team]");
   var team = { list: null, loading: false, error: null, msg: "" };
   function teamReset() {
