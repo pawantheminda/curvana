@@ -13,6 +13,7 @@ Customers can save pieces to a **wishlist** with the heart on each piece. **Cust
 - [Cart, checkout and orders](#cart-checkout-and-orders)
 - [Sales and promo codes](#sales-and-promo-codes)
 - [Customer accounts and wishlists](#customer-accounts-and-wishlists)
+- [Emails and phone notifications: setting it up](#emails-and-phone-notifications-setting-it-up)
 - [Publishing the website (Cloudflare)](#publishing-the-website-cloudflare)
 - [Moving from Netlify to Cloudflare (once)](#moving-from-netlify-to-cloudflare-once)
 - [Supabase setup (for Pawan)](#supabase-setup)
@@ -199,7 +200,16 @@ It has the same protection as the newsletter: the address must look real, a hidd
 - on the product: **"2 people are waiting for 3XL (Black)"** at the top of **2 · Colours, photos & sizes**, with **Export CSV** for that product;
 - on the **Overview**, in **Waiting for restock**, with **Export CSV** for everything.
 
-The CSV has the date asked, product, product code, colour, size, email, and the product's link. It holds customers' email addresses, so keep it private. **Nothing sends emails yet** (that will be added later): when a size is back, switch it on (or type a stock count), then email or message the people on the list yourself.
+The CSV has the date asked, product, product code, colour, size, email, the date emailed, and the product's link. It holds customers' email addresses, so keep it private.
+
+**The back-in-stock email (after `18_notifications.sql` and the email setup, see [Emails and phone notifications](#emails-and-phone-notifications-setting-it-up)).** When a size someone is waiting for is in stock again, the website emails them **by itself**:
+
+- It happens as soon as the product is saved with that size in stock (switched on, or a count above 0), from the product page or a staff member's **Stock** page. For a scheduled launch, within the hour after it goes live. If an email fails, it's tried again within the hour.
+- Everyone waiting for that product, colour and size gets **one** email (two sizes of the same piece = one email): the photo, the price and a **See it on the shop** button that opens the piece in that colour.
+- Each person is then marked as emailed, so the "people waiting" counts go down, and the CSV shows when they were emailed. Nobody is emailed twice for the same request. If they ask again later, they're on the list again.
+- Every email has an **Unsubscribe** link at the bottom (and the "Unsubscribe" button email apps like Gmail show at the top). See [Unsubscribe](#unsubscribe-customers).
+
+Until the email setup is done, nothing is sent, and you can email or message the people on the list yourself.
 
 If you try to leave a page with unsaved changes (back to the list, another website, closing the tab, signing out), the dashboard asks first.
 
@@ -233,9 +243,41 @@ Click **Save settings** at the bottom. **Undo changes** puts everything back to 
 
 The home page photos and "Our story" are in their own tab now: see [Site photos & home page](#site-photos--home-page).
 
+### Notifications (emails and your phone)
+
+*After `18_notifications.sql` and the email setup ([Emails and phone notifications: setting it up](#emails-and-phone-notifications-setting-it-up)). Owners only: staff never see this page or get these.* **Settings → Notifications** has three boxes.
+
+**Setup** shows what's ready in Supabase: **Emails (Brevo)**, **Unsubscribe links**, **Phone notifications**, and (optional) **Visitors in the morning email**. Anything not ready names the secret that's missing (names only, never the values).
+
+**What's sent:**
+
+- **Send my emails to:** leave it empty to use every owner's login email, or type one address (for example hello@curvanaco.lk).
+- **Morning summary at 8:00** (Sri Lanka time): an email about **yesterday** (midnight to midnight): how many orders and their total (cancelled ones left out, and counted separately), visitors (from Cloudflare, if set up), orders **awaiting payment** (not paid, not cash on delivery, not shipped or cancelled, with how many days they've waited), and **low stock** (sizes with 2 or fewer left, and sold-out counted sizes). Each order is listed with its time. If it fails at 8:00 (for example Brevo is down), it's tried again every hour until noon.
+- **Email me each new order:** the moment an order is saved (on the website, or added by hand): the order number, total, pieces, customer's name, phone, email, address, payment method and note, with **Open CUR-0015 in the dashboard**.
+- **Notify my phones about each new order:** a notification on every phone or computer where you turned them on (below): *"New order CUR-0015 · LKR 7,290 · Nimali · 2 pieces"*. Tap it to open that order.
+- **Back-in-stock emails to customers:** see [Notify me when back in stock](#notify-me-when-back-in-stock).
+
+Click **Save**. **Send a test email** sends one to the address above straight away (check the spam folder the first time, and mark it "Not spam").
+
+**Notifications on this device:** **Turn on notifications**, then allow them when the browser asks. Do this on each phone or computer you want them on, signed in to the dashboard.
+
+- **Android:** in Chrome. That's all.
+- **iPhone or iPad** (iOS 16.4 or newer): notifications work only from the Home Screen. In Safari open `curvanaco.lk/admin`, tap **Share → Add to Home Screen**, open the dashboard from the new **Curvana admin** icon, sign in, then **Settings → Notifications → Turn on notifications**.
+- **Computers:** Chrome, Edge, Firefox or Safari (the browser must be open, or running in the background, to show them).
+
+Then **Send a test notification**. **Turn off** stops them on that device. The list shows every device of yours with notifications on, with **Remove** for the ones you no longer use (a phone that was reset or uninstalled the browser is removed by itself).
+
+If the browser says notifications are blocked, allow them for curvanaco.lk in the browser's site settings (the icon next to the address), then reload.
+
+### Unsubscribe (customers)
+
+Every email to a customer ends with *"You're getting this because you asked Curvana & Co to email you at … Unsubscribe from all our emails."* The link opens `curvanaco.lk/unsubscribe`, which asks *"Stop all emails from Curvana & Co to …?"* with an **Unsubscribe** button (nothing happens until they press it, so email apps that check links can't unsubscribe anyone by accident). Email apps' own **Unsubscribe** button (Gmail, Outlook, Apple Mail) works in one tap too.
+
+When someone unsubscribes, their address goes on a private "don't email" list: no back-in-stock emails, their waiting requests are removed, and the newsletter list marks them **unsubscribed**. If they ask for a back-in-stock email again later, that counts as saying yes again. Each link has a code that only the website can make, so nobody can unsubscribe someone else by changing the address in the link. Emails to you (new orders, the morning summary) aren't customer emails and don't have this link; switch those off in **Settings → Notifications**.
+
 ### Team (owners and staff)
 
-*After `17_team_and_activity.sql`. Owners only.* **Settings** has three tabs at the top: **Site settings**, **Team** and **Activity**. **Team** lists everyone with access: their email, **Owner** or **Staff**, since when, and when they last signed in.
+*After `17_team_and_activity.sql`. Owners only.* **Settings** has tabs at the top: **Site settings**, **Notifications** (after 18), **Team** and **Activity**. **Team** lists everyone with access: their email, **Owner** or **Staff**, since when, and when they last signed in.
 
 **Add staff:** type their email and click **Add staff**.
 
@@ -264,7 +306,7 @@ Owners are still added and removed only in Supabase's SQL Editor ([Make someone 
 - **Products:** added, edited (which details, and the old name if it changed), deleted, put on or taken off the shop, moved in the shop order.
 - **Prices:** price, sale price and sale dates, for example *"Price of “The Arden Dress”: LKR 6,890 → LKR 7,290"*.
 - **Stock:** each size that changed, for example *"Black XL: 3 left → 2 left"*. Stock that comes off by itself when an order is confirmed says *(automatic, from an order)*.
-- **Cost prices**, **Orders** (progress, payment, courier and other details, and orders added by hand; not orders customers place), **Settings** (which ones), **Discounts** (promo codes added, changed, switched on or off, deleted), **Categories**, and **Team** (staff added, invited, removed, joined; owners added or removed).
+- **Cost prices**, **Orders** (progress, payment, courier and other details, orders added by hand, and deleted test orders with their number, total and customer; not orders customers place), **Settings** (which ones), **Discounts** (promo codes added, changed, switched on or off, deleted), **Categories**, and **Team** (staff added, invited, removed, joined; owners added or removed).
 
 Each line shows the time, a label (Product, Price, Stock, Order …), what changed, and who: their email and **Owner** or **Staff**, or **Automatic** for changes the database made by itself or that were made in Supabase's SQL Editor. Order lines have **Open CUR-0015** to jump to the order.
 
@@ -408,6 +450,17 @@ Slips are kept **private**: in a storage folder only admins can open. Customers 
 **A normal order:** it arrives as **Requested** and the customer sends you the WhatsApp message. Check the pieces, agree the delivery charge and total if they say "to be confirmed", then set **Confirmed**. Mark **Paid** when the money is in (bank transfer: when they've sent the slip; cash on delivery: when the courier pays you). Set **Shipped** when it goes out, and **Delivered** when it arrives.
 
 **Stock counts** (only if you count stock, see [Stock counts](#stock-counts)): setting an order to **Confirmed** (or straight to Shipped or Delivered) takes its pieces off the counts. **Cancelled**, or back to **Requested**, puts them back.
+
+**Deleting test orders** *(owners only, after `supabase/19_delete_orders.sql`, see [Deleting test orders: run 19_delete_orders.sql](#deleting-test-orders-run-19_delete_orderssql))*. For orders you placed yourself to try the shop. A real order that won't go ahead should stay as **Cancelled**, so its history is kept.
+1. Set the order to **Cancelled** and **Save**. Only cancelled orders can be deleted.
+2. On the order, click **Delete order** (next to **Print invoice**; it only shows on cancelled orders).
+3. A box shows the order and warns that **this can't be undone**. Type the order number (for example `CUR-0003`; small or capital letters both work) and **Delete order** comes on. **Keep** (or Esc) closes it and nothing happens.
+
+It deletes the order and everything linked to it: its pieces, cost prices, private notes, timeline, payment slip files and their records, and its promo code use (the code's "used" count goes down). If its pieces were still taken off the stock counts, they go back. The customer's order link stops working. One line stays in **Settings → Activity**: the order number, total, customer, who deleted it and when.
+
+**Several at once:** tick the cancelled orders in the list → **Delete 3 orders…** → type `DELETE 3 ORDERS` (with the number you ticked). If any ticked order isn't cancelled, the button stays greyed out and says which one.
+
+**Staff** never see these buttons, and the database refuses them (and customers and visitors) even if they try another way: only `delete_cancelled_orders()` can delete an order, and it checks that the person is an owner, every order is cancelled and the right words were typed. If anything is wrong, nothing is deleted.
 
 ---
 
@@ -563,6 +616,27 @@ Until it's run, everything works as before: the editor says "run 16" where **Pub
 - makes `activity_log` (owners read it; nobody can add, change or delete a line through the website) and the triggers that write it on products, cost prices, orders, site settings, promo codes, categories, staff, invites and owners.
 
 Until it's run, everything works as before: only owners (admins) can sign in, and **Settings → Team** and **Activity** say "run 17".
+
+### Emails and phone notifications: run 18_notifications.sql
+
+*For Pawan, once, after 01–17.* Part of [Emails and phone notifications: setting it up](#emails-and-phone-notifications-setting-it-up) (step 5). The check at the bottom should show **one row, every column `true`**: `notify_tables_ready`, `row_security_on`, `settings_row_ready`, `settings_owner_only`, `phones_owner_only`, `private_lists_private`, `website_cant_send`, `new_orders_notify`, `restocks_notify`, `asking_again_resubscribes`, `stock_rule_right`, `pg_net_on`, `schedule_on`. Safe to run again: it keeps your settings, phones and the unsubscribe list. It:
+
+- makes `notify_settings` (one row: where your emails go and the switches; owners only), `push_subscriptions` (your phones; each owner sees only their own, saved only through `push_subscribe()` and `push_unsubscribe()`), `notify_sent` (what was sent, so nothing goes twice) and `email_suppressions` (people who unsubscribed). Nobody can read the last two from the website;
+- adds the helpers only the `notify` function can call (`notify_owner_contacts()`, `notify_ready_alerts()`, `email_unsubscribe()`), and a trigger that takes someone off the "don't email" list when they ask for a back-in-stock email again;
+- adds two triggers that call the `notify` function in the background (with **pg_net**): when an order is saved, and when a product is saved with a size someone is waiting for back in stock. If the call fails, the order or the save still goes through, and the hourly check catches it;
+- adds two **pg_cron** jobs: `curvana-daily-summary` at 02:30 UTC (8:00 am in Sri Lanka) and `curvana-notify-check` every hour at 7 minutes past;
+- writes a line in the activity log when the notification settings change.
+
+If `pg_net_on` or `schedule_on` is `false`, switch on the extension (**Database → Extensions → pg_net** / **pg_cron**) and run 18 again.
+
+### Deleting test orders: run 19_delete_orders.sql
+
+*For Pawan, once, after 01–18 (it needs 15 and 17).* Supabase → **SQL Editor** → **New query** → paste all of `supabase/19_delete_orders.sql` → **Run**. The check at the bottom should show **one row, every column `true`**: `delete_function_ready`, `visitors_cant_call_it`, `owners_and_cancelled_only`, `refuses_when_not_signed_in`, `no_other_way_to_delete`, `linked_rows_go_too`, `notes_timeline_payments_costs_linked`, `deletions_logged`. Safe to run again: it deletes nothing by itself. It:
+
+- adds `delete_cancelled_orders()`, the only way to delete an order (owners only; 1 to 50 cancelled orders at a time, with the typed order number or `DELETE 3 ORDERS`). It puts back stock that wasn't already back, writes the activity log line, removes the order's private notes, timeline, card payment records, cost prices, notification marks and payment slip records, then the order;
+- keeps the rule that nobody (not even an owner) can delete an order from the website any other way.
+
+The slip **files** are removed by the dashboard just before (Supabase doesn't let the database delete stored files), and only owners can do that. Until 19 is run, **Delete order** says "run 19" and nothing is deleted.
 
 ### WhatsApp messages: run 14_whatsapp_templates.sql
 
@@ -724,6 +798,91 @@ The dashboard's **Visitors** tab asks a small Supabase **Edge Function** called 
 **Changing the code later:** the function doesn't publish with the website (Cloudflare doesn't touch it, and `supabase/` isn't published). After changing `supabase/functions/analytics/index.ts`, paste it into the function's editor in Supabase again and **Deploy**.
 
 **If the token ever leaks:** Cloudflare → **My Profile → API Tokens** → **⋯ → Delete** next to it, then make a new one (step 1) and replace `CF_API_TOKEN`. It can only read visitor numbers, so it can't change anything on the website or in Cloudflare.
+
+---
+
+## Emails and phone notifications: setting it up
+
+What it does: [Notifications (emails and your phone)](#notifications-emails-and-your-phone), [Notify me when back in stock](#notify-me-when-back-in-stock) and [Unsubscribe](#unsubscribe-customers).
+
+How it works: emails are sent through **Brevo** by a Supabase **Edge Function** called `notify` (`supabase/functions/notify/index.ts`). The database calls it the moment an order is saved or a size is back in stock, and a clock in the database (**pg_cron**) calls it at 8:00 every morning and once an hour to catch anything missed. Phone notifications are standard **web push** (no app needed). The function uses Brevo's **API** (the "SMTP" password isn't used here: Edge Functions can't send through SMTP).
+
+**The secrets** (names only; the values go **only** in Supabase → Edge Functions → Secrets, never in the website's files, the repository or the browser):
+
+| Secret name | What it is | Needed for |
+|---|---|---|
+| `BREVO_API_KEY` | Brevo API key (starts `xkeysib-`) | every email |
+| `MAIL_FROM` | The sender address, verified in Brevo, for example `hello@curvanaco.lk` | every email |
+| `MAIL_FROM_NAME` | *Optional.* The sender's name. Without it: `Curvana & Co` | |
+| `MAIL_REPLY_TO` | *Optional.* Where replies go. Without it: `MAIL_FROM` | |
+| `UNSUBSCRIBE_SECRET` | Any long random text (step 3). Signs the unsubscribe links | back-in-stock emails (none are sent without it) |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | The two keys for phone notifications (step 3) | phone notifications |
+| `VAPID_SUBJECT` | *Optional.* `mailto:` and your email, for example `mailto:hello@curvanaco.lk`. Without it: `mailto:` + `MAIL_FROM` | |
+| `CF_API_TOKEN`, `CF_ACCOUNT_ID`, `CF_SITE_TAG` | *Optional.* The same three as [Visitors](#visitors-setting-it-up): visitors in the morning email | |
+
+(`SUPABASE_URL`, `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` are given to every function by Supabase: don't add them.)
+
+*For Pawan, once.* About 30 minutes, most of it waiting for Brevo to check the domain.
+
+**Step 1: Brevo account and sender**
+
+1. Go to https://www.brevo.com and sign up (the **Free** plan sends 300 emails a day, plenty for this). Use the shop's email.
+2. Brevo asks a few questions about the business and may ask to confirm a phone number. Fill them in.
+3. **Add the domain** (so emails come from @curvanaco.lk and don't land in spam): Brevo → your name at the top right → **Senders, Domains & Dedicated IPs** → **Domains** → **Add a domain** → `curvanaco.lk`. Brevo shows a few **DNS records** (a "brevo-code" TXT, two **DKIM** CNAMEs, and a **DMARC** TXT).
+4. Add them in **Cloudflare** (curvanaco.lk's DNS is there): https://dash.cloudflare.com → **curvanaco.lk** → **DNS → Records** → **Add record**, once per line Brevo shows, with the same **Type**, **Name** and **Content**. For the CNAMEs, set **Proxy status** to **DNS only** (grey cloud). If a DMARC record (`_dmarc`) already exists, leave it. *(Brevo may offer "Authenticate with Cloudflare" to do this for you: that's fine too.)*
+5. Back in Brevo, click **Authenticate this email domain** (or **Verify**). It can take a few minutes up to a few hours. When it says **Authenticated**, go on.
+6. **Senders** tab → **Add a sender** → name `Curvana & Co`, email `hello@curvanaco.lk` → **Save**. (If Brevo asks you to confirm it, open the email it sends to hello@curvanaco.lk, which arrives in curvana.co@gmail.com.)
+
+**Step 2: the Brevo API key**
+
+1. Brevo → your name at the top right → **SMTP & API** → **API Keys** tab → **Generate a new API key**.
+2. Name: `Curvana website`. Click **Generate**.
+3. Brevo shows the key (`xkeysib-…`) **once**. Copy it and keep the page open until step 4. Don't send it by WhatsApp or email.
+4. Brevo blocks API keys used from an unknown internet address, and Supabase's servers don't have one fixed address. Brevo → your name at the top right → **Security** → **Authorised IPs** → **Deactivate blocking** (of unknown IP addresses). If you skip this, **Send a test email** says *Brevo didn't accept it (… unrecognised IP address …)*.
+
+**Step 3: the unsubscribe secret and the phone keys**
+
+- **`UNSUBSCRIBE_SECRET`:** Supabase → **SQL Editor** → **New query** → paste `select replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '');` → **Run**. Copy the 64 letters and numbers it shows (they aren't saved anywhere). That's the value. *(Change it later only if it leaks: unsubscribe links in emails already sent then stop working.)*
+- **`VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY`:** easiest after step 4 and 5, in the dashboard: **Settings → Notifications → Make the two keys for phone notifications → Make the keys**. Your browser makes a new pair on the spot; it isn't saved or sent anywhere, so copy both into Supabase straight away (step 4), then reload the page. *(Or on a computer with Node.js: `npx web-push generate-vapid-keys`.)* If you ever change them, every phone has to **Turn on notifications** again.
+
+**Step 4: add the secrets to Supabase**
+
+1. https://supabase.com/dashboard → the Curvana project → **Edge Functions** → **Secrets** (in some versions: **Project Settings → Edge Functions**).
+2. Add each one (name on the left, value on the right), then **Save**: `BREVO_API_KEY`, `MAIL_FROM` (`hello@curvanaco.lk`), `UNSUBSCRIBE_SECRET`, and later `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY`. Optional: `MAIL_FROM_NAME`, `MAIL_REPLY_TO`, `VAPID_SUBJECT`. (The three `CF_…` ones are already there if Visitors works.) Names exactly like that; no spaces or quotes around the values.
+
+**Step 5: the `notify` function**
+
+1. Supabase → **Edge Functions** → **Deploy a new function** → **Via Editor**.
+2. **Function name:** `notify` (exactly that, small letters).
+3. Delete the example code, paste **everything** from `supabase/functions/notify/index.ts` (VS Code: Ctrl+A, Ctrl+C), then **Deploy function**.
+4. Open the function's **Details** (or **Settings**), switch **Verify JWT** ("Enforce JWT verification") **off** and **Save**. The database calls it without a sign-in. That's safe: without a sign-in it can only send what's due (each order's email once, each back-in-stock email once, one morning email a day, an unsubscribe with a valid code). The test buttons check for a signed-in owner themselves.
+
+*(With the Supabase command line instead: `supabase functions deploy notify --no-verify-jwt --project-ref tiiwkceozoyyauiozzky`, and `supabase secrets set BREVO_API_KEY=… MAIL_FROM=… UNSUBSCRIBE_SECRET=…`.)*
+
+**Step 6: switch on the database's clock and messenger, and run 18**
+
+1. Supabase → **Database** → **Extensions**. Search **pg_net** and switch it on (keep the suggested schema). Search **pg_cron** and switch it on.
+2. **SQL Editor** → **New query** → paste all of `supabase/18_notifications.sql` → **Run**. The last result should be one row, every column `true` (see [Emails and phone notifications: run 18_notifications.sql](#emails-and-phone-notifications-run-18_notificationssql)).
+
+**Step 7: check it**
+
+1. Dashboard → **Settings → Notifications**: under **Setup**, **Emails** and **Unsubscribe links** say **Ready**. If one says **Not set up**, add the secret it names (step 4). *"The notify function isn't in Supabase yet"*: step 5 (the name must be exactly `notify`).
+2. Type the address for your emails (or leave it empty), **Save**, then **Send a test email**. It should arrive within a minute. The first time, check the spam folder and mark it **Not spam**.
+3. Make the phone keys (step 3), add them (step 4), reload, and **Turn on notifications** on your phone. **Send a test notification**.
+4. The clock: in the **SQL Editor**, `select jobname, schedule, active from cron.job;` shows `curvana-daily-summary` (`30 2 * * *`) and `curvana-notify-check` (`7 * * * *`). After 8:00 the next morning, `select status, return_message, start_time from cron.job_run_details order by start_time desc limit 5;` shows whether they ran (`succeeded`).
+5. To see what the function did (sent, failed, and why): **Edge Functions → notify → Logs** (or **Invocations**). Brevo's own list of sent emails is in Brevo → **Transactional → Logs**.
+
+**Changing things later**
+
+- **The time of the morning email:** run in the SQL Editor `select cron.schedule('curvana-daily-summary', '30 2 * * *', $$select public.notify_post('{"action": "daily-summary"}'::jsonb)$$);` with another time **in UTC** (Sri Lanka minus 5:30): `30 1 * * *` is 7:00 am, `30 3 * * *` is 9:00 am. The function sends it only from 7:55 am, so don't choose earlier than that.
+- **Pausing everything:** switch the emails off in **Settings → Notifications**. To stop the clock itself: `select cron.unschedule('curvana-daily-summary'); select cron.unschedule('curvana-notify-check');` (running 18 again brings them back).
+- **The function's code:** like `analytics`, it doesn't publish with the website. After changing `supabase/functions/notify/index.ts`, paste it into the function's editor in Supabase again and **Deploy**.
+- **If the Brevo key leaks:** Brevo → **SMTP & API → API Keys** → delete it, make a new one (step 2) and replace `BREVO_API_KEY`.
+- **Another Supabase project:** the function's address is written in `18_notifications.sql` (`notify_function_url()`): change it there and run 18 again.
+
+**Limits:** Brevo's free plan sends 300 emails a day. The function sends at most 100 back-in-stock emails per check; any more go at the next hourly check. An order older than 3 days is never announced (so a late catch-up can't send old orders).
+
+**Sign-in emails (optional, separate):** the same Brevo account can also send Supabase's own sign-in emails (confirm email, reset password), which [customer accounts](#customer-accounts-and-wishlists) need. Brevo → **SMTP & API → SMTP** shows the server (`smtp-relay.brevo.com`, port 587), the login and an SMTP key; type them into Supabase → **Authentication → Emails → SMTP Settings** (sender `hello@curvanaco.lk`). They're stored in Supabase's settings, not in the website. This isn't needed for the emails above.
 
 ---
 
@@ -966,6 +1125,8 @@ How it works:
 16. Then `supabase/15_order_tools.sql` (courier tracking, the order timeline and payment slips). Its check at the bottom should be all `true`.
 17. Then `supabase/16_product_tools.sql` (launch times, cost prices and profit, "Notify me when back in stock"). Its check at the bottom should be all `true`.
 18. Then `supabase/17_team_and_activity.sql` (staff accounts and the activity log). Its check at the bottom should be all `true`.
+19. Then `supabase/18_notifications.sql`, as part of [Emails and phone notifications: setting it up](#emails-and-phone-notifications-setting-it-up). Its check at the bottom should be all `true`.
+20. Then `supabase/19_delete_orders.sql` (owners can delete cancelled test orders). Its check at the bottom should be all `true`.
 
 All these files are safe to run again. They don't delete anything, and the seed never overwrites rows that already exist.
 
@@ -1026,7 +1187,7 @@ where schemaname = 'public'
 order by tablename;
 ```
 
-Every row must say `rowsecurity = true`: `admins`, `cart_items`, `order_admin_notes`, `order_events` (after 15), `order_costs`, `product_costs`, `stock_alerts` and `stock_alert_attempts` (after 16), `staff`, `staff_invites` and `activity_log` (after 17), `order_attempt_secret`, `order_attempts`, `newsletter_attempts`, `newsletter_secret`, `newsletter_subscribers`, `order_payments`, `orders`, `products`, `profiles`, `site_settings` and `wishlists`. **Advisors → Security Advisor** should show no "RLS disabled" errors.
+Every row must say `rowsecurity = true`: `admins`, `cart_items`, `order_admin_notes`, `order_events` (after 15), `order_costs`, `product_costs`, `stock_alerts` and `stock_alert_attempts` (after 16), `staff`, `staff_invites` and `activity_log` (after 17), `notify_settings`, `notify_sent`, `push_subscriptions` and `email_suppressions` (after 18), `order_attempt_secret`, `order_attempts`, `newsletter_attempts`, `newsletter_secret`, `newsletter_subscribers`, `order_payments`, `orders`, `products`, `profiles`, `site_settings` and `wishlists`. **Advisors → Security Advisor** should show no "RLS disabled" errors.
 
 ### What the rules are
 
@@ -1040,12 +1201,12 @@ Every row must say `rowsecurity = true`: `admins`, `cart_items`, `order_admin_no
 | `site_settings` | read (including the `customer_accounts` switch and the checkout settings) | read | read | read, edit |
 | `profiles` | none | read and edit own name, phone and address; delete own account (`delete_my_account()`, which deletes the profile and wishlist too) | read all | read all |
 | `wishlists` | none | read, add and remove own | none (their own only) | none (their own only, like customers) |
-| `orders` | none directly; place one only through `place_order()`, see its summary through `get_order_receipt()` with the private link | the same, plus read own (My orders) | the same as owners | read all; update progress, payment, the message to customer, details and "seen"; create. Nobody deletes |
+| `orders` | none directly; place one only through `place_order()`, see its summary through `get_order_receipt()` with the private link | the same, plus read own (My orders) | the same as owners | read all; update progress, payment, the message to customer, details and "seen"; create; delete **cancelled** orders only through `delete_cancelled_orders()` (after 19), never directly |
 | `cart_items` (bag) | none (the bag stays in the browser) | read, add, change and remove own (up to 30 lines) | none (their own only) | none (their own only) |
 | `order_payments` | none | none | read | read (only the payment company's Edge Function will write here, later) |
 | `order_attempts`, `order_attempt_secret` (anti-spam) | none | none | none | none (only `place_order()` uses them) |
 | `order_admin_notes` (private notes) | none | none, not even on their own orders | read, add, edit, delete | read, add, edit, delete |
-| `order_events` (the order timeline, after 15) | none | none, not even on their own orders | read; add notes | read; add notes. Nobody changes or deletes a line; progress, payment and courier lines are written by the database |
+| `order_events` (the order timeline, after 15) | none | none, not even on their own orders | read; add notes | read; add notes. Nobody changes or deletes a line (they only go with the whole order when an owner deletes a cancelled order, after 19); progress, payment and courier lines are written by the database |
 | `admins` | none | none | none | read |
 | `promo_codes` | none (check one code through `check_promo()`; never list them) | the same | none | read, add, edit, delete |
 | `promo_attempts` (wrong-code counter) | none | none | none | none (only `check_promo()` uses it) |
@@ -1053,12 +1214,15 @@ Every row must say `rowsecurity = true`: `admins`, `cart_items`, `order_admin_no
 | `newsletter_attempts`, `newsletter_secret` (sign-up limits) | none | none | none | none (only `subscribe_newsletter()` uses them) |
 | `staff`, `staff_invites` (after 17) | none | none | none | read. Changed only through `add_staff()` and `remove_staff()` (owners) |
 | `activity_log` (after 17) | none | none | none | read. Written only by the database; nobody changes or deletes a line from the website |
+| `notify_settings` (after 18) | none | none | none | read; change the email address and the switches. Nobody adds or deletes the row |
+| `push_subscriptions` (phones, after 18) | none | none | none | read their own; add or remove their own only through `push_subscribe()` and `push_unsubscribe()` |
+| `notify_sent`, `email_suppressions` (after 18) | none | none | none | none (only the `notify` function uses them; unsubscribing goes through its checked link) |
 | Storage `product-photos` | view photos by link | view photos by link | view photos by link | list, upload, replace, delete (images only, 5 MB each) |
 | Storage `payment-slips` (PRIVATE, after 15) | add a slip to their own order only (needs the order's private link; unpaid, not cash on delivery, not cancelled, at most 5; JPG, PNG or PDF, 5 MB each). Never list, open, replace or delete | the same | list, open. Not delete | list, open (with links that work for an hour), delete. Nobody replaces a slip |
 
 The admin dashboard relies on these rules. It never has more power than the signed-in person: someone who is neither an owner nor staff gets "You don't have access", staff see only their four pages, and even if anyone bypassed the page with their own code, the database would refuse everything their role doesn't allow. The dashboard also checks that each save really changed a row, and only saves a product or the settings if nobody else changed them since they were opened.
 
-Orders: see [How orders are kept safe](#how-orders-are-kept-safe). A customer can't change a price or a status. Nobody can delete orders from the website; cancel them instead.
+Orders: see [How orders are kept safe](#how-orders-are-kept-safe). A customer can't change a price or a status. Nobody can delete orders from the website; cancel them instead. The one exception (after 19): an owner can delete **cancelled** orders through `delete_cancelled_orders()`, with the order number typed to confirm (see [Deleting test orders](#orders)). Staff, customers and visitors can't.
 
 Each order can have two kinds of notes:
 
@@ -1075,7 +1239,10 @@ In `index.html`, `product.html`, `wishlist.html`, `account.html`, `privacy.html`
 
 | File | What it is |
 |---|---|
-| `admin/index.html`, `admin/admin.js`, `admin/admin.css` | The admin dashboard at `/admin` (sign in, the Overview page with the new-order alert, orders with invoices, courier tracking, timeline and payment slips, customers, reports, the team and activity log, products and stock counts, sale prices, photos, categories, promo codes, site photos & home page, site settings and checkout settings, orders, newsletter, visitors, backup) |
+| `admin/index.html`, `admin/admin.js`, `admin/admin.css` | The admin dashboard at `/admin` (sign in, the Overview page with the new-order alert, orders with invoices, courier tracking, timeline and payment slips, customers, reports, notifications, the team and activity log, products and stock counts, sale prices, photos, categories, promo codes, site photos & home page, site settings and checkout settings, orders, newsletter, visitors, backup) |
+| `supabase/functions/notify/index.ts` | The Supabase Edge Function that sends the emails (through Brevo's API) and phone notifications: each new order, the 8:00 am summary, back-in-stock emails, the unsubscribe link, and the dashboard's test buttons. Its secrets: `BREVO_API_KEY`, `MAIL_FROM`, `UNSUBSCRIBE_SECRET`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` (optional: `MAIL_FROM_NAME`, `MAIL_REPLY_TO`, `VAPID_SUBJECT`, `CF_…`) (see "Emails and phone notifications: setting it up") |
+| `admin/sw.js`, `admin/manifest.webmanifest` | The dashboard's notification helper (shows a new-order notification, and opens the order when it's tapped; nothing else, no offline copy) and the "Add to Home Screen" details (needed for notifications on iPhone) |
+| `unsubscribe.html`, `js/unsubscribe.js` | The unsubscribe page (`/unsubscribe`), the link at the bottom of every email to a customer |
 | `supabase/functions/analytics/index.ts` | The Supabase Edge Function behind the dashboard's **Visitors** tab: asks Cloudflare Web Analytics for the numbers, only for admins, kept 10 minutes. Its secrets: `CF_API_TOKEN`, `CF_ACCOUNT_ID`, `CF_SITE_TAG` (see "Visitors: setting it up") |
 | `bag.html` | The bag |
 | `checkout.html` | Checkout (no account needed) |
@@ -1086,7 +1253,7 @@ In `index.html`, `product.html`, `wishlist.html`, `account.html`, `privacy.html`
 | `privacy.html` | Privacy policy, with the **[To confirm: …]** gaps to fill in |
 | `js/account.js` | The wishlist (browser or account), Sign in and the name menu in the header, and everything on `account.html` |
 | `js/supabase-config.js` | Supabase project address and **publishable** key, used by the shop and the dashboard |
-| `supabase/01_schema.sql`, `supabase/02_seed.sql`, `supabase/03_customer_accounts.sql`, `supabase/04_cart_checkout_orders.sql`, `supabase/05_colour_variants.sql`, `supabase/06_homepage.sql`, `supabase/07_discounts.sql`, `supabase/08_new_arrival_tile.sql`, `supabase/09_newsletter.sql`, `supabase/10_our_story_text.sql`, `supabase/11_colour_note.sql`, `supabase/12_product_details.sql`, `supabase/13_clean_product_urls.sql`, `supabase/14_whatsapp_templates.sql`, `supabase/15_order_tools.sql`, `supabase/16_product_tools.sql`, `supabase/17_team_and_activity.sql` | The database tables, security rules and starting data, then the customer accounts switch and "delete my account", the cart, checkout and orders, the colours, the categories and home page, sale prices and promo codes, the New arrival tile photo, the newsletter list, the Our story sentence, the colour note, the product Occasion and ✓ lines, the clean product addresses with their old ones, the dashboard's WhatsApp message wording, the order tools: courier tracking, the order timeline and private payment slips, the product tools: launch times, private cost prices and profit, and "Notify me when back in stock", and staff accounts with the activity log (see "Supabase setup") |
+| `supabase/01_schema.sql`, `supabase/02_seed.sql`, `supabase/03_customer_accounts.sql`, `supabase/04_cart_checkout_orders.sql`, `supabase/05_colour_variants.sql`, `supabase/06_homepage.sql`, `supabase/07_discounts.sql`, `supabase/08_new_arrival_tile.sql`, `supabase/09_newsletter.sql`, `supabase/10_our_story_text.sql`, `supabase/11_colour_note.sql`, `supabase/12_product_details.sql`, `supabase/13_clean_product_urls.sql`, `supabase/14_whatsapp_templates.sql`, `supabase/15_order_tools.sql`, `supabase/16_product_tools.sql`, `supabase/17_team_and_activity.sql`, `supabase/18_notifications.sql`, `supabase/19_delete_orders.sql` | The database tables, security rules and starting data, then the customer accounts switch and "delete my account", the cart, checkout and orders, the colours, the categories and home page, sale prices and promo codes, the New arrival tile photo, the newsletter list, the Our story sentence, the colour note, the product Occasion and ✓ lines, the clean product addresses with their old ones, the dashboard's WhatsApp message wording, the order tools: courier tracking, the order timeline and private payment slips, the product tools: launch times, private cost prices and profit, and "Notify me when back in stock", staff accounts with the activity log, the emails and phone notifications, and deleting cancelled test orders (see "Supabase setup") |
 | `index.html` | Home page: hero slider, Just landed, shop by category, our story, the WhatsApp and email section |
 | `shop.html` | Every piece, with category filters and search. Also the category pages `/shop/dresses` and `/shop/new` (through `worker.js`); `shop.html?sale=1` and `shop.html?q=…` for Sale and search |
 | `worker.js` | Cloudflare code for the category pages (`/shop/dresses`) and product pages (`/product/<address>`): their title, description and details for Google; sending old links (`?category=`, `product.html?id=`, old addresses) on to them; and making `/sitemap.xml` from the categories and products. Not published as a file (see `.assetsignore`) |
@@ -1102,7 +1269,7 @@ In `index.html`, `product.html`, `wishlist.html`, `account.html`, `privacy.html`
 | `404.html` | "Page not found". Every link in it starts with `/`, because it can appear at any address |
 | `robots.txt`, `sitemap.xml` | For search engines (`sitemap.xml` is the spare; the live one is made by `worker.js`) |
 | `netlify.toml` | Netlify settings, only for the old address `curvanaco.netlify.app`: no build step, and (once switched on) the redirect to curvanaco.lk |
-| `_headers` | Headers (Cloudflare, and Netlify until the move): keep `/admin`, `account.html`, `wishlist.html`, `bag.html`, `checkout.html` and `order.html` out of Google; don't allow `/admin`, `account.html`, `checkout.html` or `order.html` inside other websites' frames; never send the order page's private link on to other websites |
+| `_headers` | Headers (Cloudflare, and Netlify until the move): keep `/admin`, `account.html`, `wishlist.html`, `bag.html`, `checkout.html`, `order.html` and `unsubscribe.html` out of Google; don't allow `/admin`, `account.html`, `checkout.html`, `order.html` or `unsubscribe.html` inside other websites' frames; never send the order page's or the unsubscribe page's private link on to other websites |
 | `favicon.svg`, `favicon-32.png`, `apple-touch-icon.png` | The "C&" icon in the browser tab and on phone home screens: black letters (#141414) on a white square, so it shows on dark and light tabs, made from the logo's own letters. The two PNGs are drawn from `favicon.svg` |
 | `og-image.png` | Picture shown when the link is shared on WhatsApp or Instagram |
 

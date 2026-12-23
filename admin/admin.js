@@ -206,24 +206,45 @@
 
   var dlg = $("[data-confirm]");
   /* returns a promise: true if the person clicked the OK button */
+  /* o.typed: the person must type this (e.g. "CUR-0003") before OK works (capitals and extra spaces don't matter) */
+  function typedSame(a, b) { return String(a || "").trim().replace(/\s+/g, " ").toUpperCase() === String(b || "").trim().replace(/\s+/g, " ").toUpperCase(); }
   function confirmBox(o) {
     if (!dlg.showModal) {
+      if (o.typed) return Promise.resolve(typedSame(window.prompt(o.title + "\n\n" + (o.plain || "") + "\n\nType " + o.typed + " to confirm:"), o.typed));
       return Promise.resolve(window.confirm(o.title + "\n\n" + (o.plain || "")));
     }
     $("#confirm-title").textContent = o.title;
     $("#confirm-text").innerHTML = o.html || "";
-    var ok = $("[data-confirm-ok]", dlg), cancel = $("[data-confirm-cancel]", dlg);
+    var ok = $("[data-confirm-ok]", dlg), cancel = $("[data-confirm-cancel]", dlg), input = null;
     ok.textContent = o.ok || "OK";
     ok.className = "btn " + (o.danger ? "btn--danger" : "btn--solid");
     cancel.textContent = o.cancel || "Cancel";
+    ok.disabled = false;
+    if (o.typed) {
+      var box = document.createElement("div");
+      box.className = "field confirm__typed";
+      box.innerHTML = '<label for="confirm-typed">Type <strong>' + esc(o.typed) + "</strong> to confirm</label>" +
+        '<input id="confirm-typed" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40" data-confirm-typed>';
+      $("#confirm-text").appendChild(box);
+      input = $("[data-confirm-typed]", box);
+      ok.disabled = true;
+      input.addEventListener("input", function () { ok.disabled = !typedSame(input.value, o.typed); });
+      input.addEventListener("keydown", function (e) {
+        if (e.key !== "Enter") return;
+        e.preventDefault();                                // (Enter would press Cancel, the form's first button)
+        if (!ok.disabled) dlg.close("ok");
+      });
+    }
     dlg.returnValue = "cancel";
     return new Promise(function (resolve) {
       dlg.addEventListener("close", function done() {
         dlg.removeEventListener("close", done);
-        resolve(dlg.returnValue === "ok");
+        var yes = dlg.returnValue === "ok" && (!o.typed || (input && typedSame(input.value, o.typed)));
+        ok.disabled = false;
+        resolve(yes);
       });
       dlg.showModal();
-      cancel.focus();   // the safe choice is the default
+      (input || cancel).focus();   // the safe choice is the default
     });
   }
   function confirmDiscard() {
@@ -436,6 +457,7 @@
     access = null;
     applyAccess();
     teamReset();
+    ntfReset();
     stockEd = null;
     discardEditors();
     data.products = []; data.settings = null; data.categories = null; data.promos = null; data.promoUsage = null; data.loaded = false;
@@ -539,14 +561,14 @@
   var wideScreen = window.matchMedia ? window.matchMedia("(min-width: 64em)") : { matches: true };
 
   /* show one section. focusHeading: move the keyboard to its heading (after a click in the menu) */
-  var SETTINGS_PAGES = ["settings", "team", "activity"];
+  var SETTINGS_PAGES = ["settings", "notifications", "team", "activity"];
   function selectTab(name, focusHeading) {
     if (isStaff() && STAFF_TABS.indexOf(name) < 0) name = "overview";
     activeTab = name;
     var inSettings = SETTINGS_PAGES.indexOf(name) >= 0;
     tabs.forEach(function (t) {
       var tn = t.getAttribute("data-tab");
-      // (the menu's Settings stays marked on Team and Activity)
+      // (the menu's Settings stays marked on Notifications, Team and Activity)
       if (tn === name || (inSettings && tn === "settings" && t.classList.contains("sidenav__item"))) t.setAttribute("aria-current", "page");
       else t.removeAttribute("aria-current");
     });
@@ -591,6 +613,7 @@
     selectTab(name, true);
     if (name === "team") loadTeam();
     if (name === "activity") loadActivity(true);
+    if (name === "notifications") loadNotify();
     if (!data.loaded) return;
     if (name === "orders" && !orderEd) loadOrders(orders.loaded);
     if (name === "discounts" && !promoEd) loadPromoUsage(true);    // the counts change as orders come in
@@ -4504,7 +4527,9 @@
           '<div class="obulk__group">' + paperPick("ob-paper") +
             '<button class="btn btn--outline btn--sm" type="button" data-oact="bulk-print">' + icon("i-print") + "Print invoices</button>" +
           "</div>" +
+          (isStaff() ? "" : '<button class="btn btn--outline btn--sm obulk__delete" type="button" data-oact="bulk-delete" aria-describedby="ob-delete-why">Delete…</button>') +
           '<button class="text-btn" type="button" data-oact="bulk-clear">Clear selection</button>' +
+          (isStaff() ? "" : '<p class="obulk__why" id="ob-delete-why" data-obulk-why></p>') +
         "</div>" +
       "</div>" +
       '<ul class="olist" data-orows></ul>';
@@ -4585,6 +4610,14 @@
     var acts = $("[data-obulk-actions]", box);
     if (!n && acts.contains(document.activeElement)) all.focus();
     acts.hidden = !n;
+    // Delete: owners, cancelled orders only
+    var del = $("[data-oact=bulk-delete]", box), why = $("[data-obulk-why]", box);
+    if (del) {
+      var notCancelled = selectedList().filter(function (o) { return o.status !== "cancelled"; });
+      del.textContent = n > 1 ? "Delete " + n + " orders…" : "Delete order…";
+      del.setAttribute("aria-disabled", notCancelled.length ? "true" : "false");
+      why.textContent = notCancelled.length ? "Only cancelled orders can be deleted (" + notCancelled.slice(0, 5).map(function (o) { return o.order_number; }).join(", ") + (notCancelled.length > 5 ? " …" : "") + " " + (notCancelled.length === 1 ? "isn’t" : "aren’t") + ")." : "";
+    }
   }
   function selectedList() {
     return orders.list.filter(function (o) { return selectedOrders.has(o.id); });
@@ -4628,6 +4661,69 @@
     renderOrderRows();
     $("[data-osel-all]", ordersPanel).focus();
     toast("Changed " + plural((r.data || []).length, "order") + " to " + label.toLowerCase() + ".");
+    if (activeTab === "overview") renderOverview();
+  }
+
+  /* ---------- delete cancelled orders (owners; test orders). supabase/19_delete_orders.sql ----------
+     The database checks everything again (owner, cancelled, the typed words) in delete_cancelled_orders().
+     Payment-slip files are removed here through Storage first (Supabase doesn't let SQL delete files). */
+  async function deleteOrders(list, btn) {
+    if (isStaff() || !list.length) return;
+    var notCancelled = list.filter(function (o) { return o.status !== "cancelled"; });
+    if (notCancelled.length) { toast("Only cancelled orders can be deleted.", "error"); return; }
+    var n = list.length, typed = n === 1 ? list[0].order_number : "DELETE " + n + " ORDERS";
+    var total = list.reduce(function (t, o) { return t + (o.total || 0); }, 0);
+    var names = list.map(function (o) { return o.order_number; });
+    var ok = await confirmBox({
+      title: n === 1 ? "Delete order " + list[0].order_number + "?" : "Delete " + n + " cancelled orders?",
+      html: (n === 1
+        ? "<p><strong>" + esc(list[0].order_number) + "</strong> · " + esc(list[0].customer_name || "") + " · " + esc(money(list[0].total)) + "</p>"
+        : "<p><strong>" + names.slice(0, 12).map(esc).join(", ") + (n > 12 ? " and " + (n - 12) + " more" : "") + "</strong> (" + esc(money(total)) + " together)</p>") +
+        "<p><strong>This can’t be undone.</strong> " + (n === 1 ? "The order is" : "The orders are") + " deleted with " + (n === 1 ? "its" : "their") + " private notes, timeline, payment slips and costs, and " + (n === 1 ? "its" : "their") +
+        " promo code use. The customer’s order link stops working. Only the line in the activity log stays. Use this for test orders; for a real order that won’t go ahead, keep it as Cancelled.</p>",
+      plain: names.join(", ") + ". This can't be undone.",
+      typed: typed,
+      ok: n === 1 ? "Delete order" : "Delete " + n + " orders", cancel: "Keep", danger: true
+    });
+    if (!ok) { if (btn && document.body.contains(btn)) btn.focus(); return; }
+    var ids = list.map(function (o) { return o.id; });
+    var stop = busyButton(btn, "Deleting…"), r;
+    var done = function () { stop(); if (btn && document.body.contains(btn)) btn.focus(); };
+    try { r = await withSignal(sb.rpc("delete_cancelled_orders", { p_ids: ids, p_confirm: typed, p_dry_run: true })); } catch (e) { r = { error: e }; }
+    var fail = function (err) {
+      done();
+      if (noSuchFunction(err)) toast("Deleting orders needs supabase/19_delete_orders.sql (see the README).", "error");
+      else toast("Nothing was deleted: " + (String(err.code || "") === "CUDEL" || String(err.code || "") === "42501" ? errText(err) : friendly(err, "the orders are still there")), "error");
+    };
+    if (r.error) { fail(r.error); return; }
+    var slips = (r.data && r.data.slips) || [];
+    if (slips.length) {
+      var rm;
+      try { rm = await timeout(sb.storage.from("payment-slips").remove(slips), REQUEST_TIMEOUT_MS); } catch (e) { rm = { error: e }; }
+      if (rm.error) { done(); toast("Nothing was deleted: the payment slips couldn’t be removed (" + errText(rm.error) + "). Try again.", "error"); return; }
+    }
+    try { r = await withSignal(sb.rpc("delete_cancelled_orders", { p_ids: ids, p_confirm: typed })); } catch (e) { r = { error: e }; }
+    if (r.error) { fail(r.error); return; }
+    var left = (r.data && r.data.slips_left) || [];
+    if (left.length) { try { await timeout(sb.storage.from("payment-slips").remove(left), REQUEST_TIMEOUT_MS); } catch (e) { /* the files stay private; harmless */ } }
+    done();
+    var gone = {};
+    ((r.data && r.data.deleted) || []).forEach(function (d) { gone[d.id] = true; });
+    orders.list = orders.list.filter(function (o) { return !gone[o.id]; });
+    Object.keys(gone).forEach(function (id) { selectedOrders.delete(id); if (orders.slips) delete orders.slips[id]; });
+    updateNewCount();
+    toast(n === 1 ? "Order " + names[0] + " deleted." : n + " orders deleted.");
+    if (orderEd && gone[orderEd.id]) {
+      orderEd.closed = true;
+      orderEd = null;
+      renderOrderList();
+      var h = $("[data-olist-title]", ordersPanel) || $("h1", ordersPanel);
+      if (h) { if (!h.hasAttribute("tabindex")) h.setAttribute("tabindex", "-1"); h.focus(); }
+    } else {
+      renderOrderRows();
+      var a = $("[data-osel-all]", ordersPanel) || $("h1", ordersPanel);
+      if (a) a.focus();
+    }
     if (activeTab === "overview") renderOverview();
   }
 
@@ -4738,6 +4834,11 @@
     if (act === "bulk-status") { bulkStatus(b); return; }
     if (act === "bulk-print") { printOrders(selectedList()); return; }
     if (act === "bulk-clear") { selectedOrders.clear(); renderOrderRows(); $("[data-osel-all]", ordersPanel).focus(); return; }
+    if (act === "bulk-delete") {
+      if (b.getAttribute("aria-disabled") === "true") { toast($("[data-obulk-why]", ordersPanel).textContent, "error"); return; }
+      deleteOrders(selectedList(), b);
+      return;
+    }
     var row = b.closest("[data-oid]"), o = row && findOrder(row.getAttribute("data-oid"));
     if (o && act === "open") openOrder(o);
   });
@@ -4806,6 +4907,7 @@
             (o.public_token ? '<a class="mini-btn" href="/order.html?t=' + encodeURIComponent(o.public_token) + '" target="_blank" rel="noopener noreferrer">Customer’s page</a>' : "") +
             '<span class="print-pick">' + paperPick("od-paper") +
               '<button class="mini-btn" type="button" data-od="print">' + icon("i-print") + "Print invoice</button></span>" +
+            (!isStaff() && o.status === "cancelled" ? '<button class="mini-btn mini-btn--danger" type="button" data-od="delete">Delete order</button>' : "") +
           "</div>" +
           '<h1 class="editor-title" tabindex="-1" data-otitle>Order ' + esc(o.order_number) + "</h1>" +
           '<p class="order-sub">Placed ' + esc(when(o.created_at, true)) + (o.source === "admin" ? " (added by an admin)" : " on the website") +
@@ -5055,6 +5157,7 @@
     var act = b.getAttribute("data-od");
     if (act === "back") closeOrder();
     if (act === "print") printOrders([orderEd.original]);
+    if (act === "delete") deleteOrders([orderEd.original], b);
     if (act === "addnote") addNote(b);
     if (act === "markpaid" && orderEd.form && orderEd.form.payment_status) {
       orderEd.form.payment_status.value = "paid";
@@ -7247,6 +7350,313 @@
         });
       }
       if (k === "order") { var o = findOrder(b.getAttribute("data-id")); if (o) goToOrder(o); }
+    });
+  }
+
+  /* ---------- Settings → Notifications (owners): emails and phone notifications ---------- */
+  var ntfPanel = $("[data-panel=notifications]");
+  var ntf = { s: null, loading: false, error: null, noDb: false, setup: null, setupProblem: null, mine: [], msg: "", pushMsg: "", keys: null, busy: false };
+  function ntfReset() {
+    ntf = { s: null, loading: false, error: null, noDb: false, setup: null, setupProblem: null, mine: [], msg: "", pushMsg: "", keys: null, busy: false };
+    if (ntfPanel) ntfPanel.innerHTML = "";
+  }
+  /* the "notify" Edge Function, with the owner's own sign-in: { status, body } or { status: 0 } offline */
+  async function notifyCall(action, method) {
+    try {
+      var s = await sb.auth.getSession();
+      var token = s && s.data && s.data.session && s.data.session.access_token;
+      var ctl = window.AbortController ? new AbortController() : null;
+      var timer = setTimeout(function () { if (ctl) ctl.abort(); }, REQUEST_TIMEOUT_MS);
+      var url = CFG.url.replace(/\/+$/, "") + "/functions/v1/notify";
+      var r = method === "GET"
+        ? await fetch(url + "?action=" + encodeURIComponent(action), { headers: { apikey: CFG.publishableKey }, signal: ctl ? ctl.signal : undefined })
+        : await fetch(url, {
+          method: "POST",
+          headers: { Authorization: "Bearer " + (token || ""), apikey: CFG.publishableKey, "Content-Type": "application/json" },
+          body: JSON.stringify({ action: action }), signal: ctl ? ctl.signal : undefined
+        });
+      clearTimeout(timer);
+      var body = null;
+      try { body = await r.json(); } catch (e) { /* not JSON */ }
+      return { status: r.status, body: body || {} };
+    } catch (e) {
+      return { status: 0, body: {} };
+    }
+  }
+  function pushSupport() {
+    var ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    var standalone = (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
+    var ok = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window && window.isSecureContext;
+    return { ok: ok, ios: ios, standalone: standalone };
+  }
+  function deviceLabel() {
+    var ua = navigator.userAgent;
+    var what = /iPad/.test(ua) ? "iPad" : /iPhone/.test(ua) ? "iPhone" : /Android/.test(ua) ? "Android phone" : /Windows/.test(ua) ? "Windows computer" : /Mac/.test(ua) ? "Mac" : "Computer";
+    var app = /Edg\//.test(ua) ? "Edge" : /SamsungBrowser/.test(ua) ? "Samsung Internet" : /Firefox\//.test(ua) ? "Firefox" : /CriOS|Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "";
+    return what + (app ? " · " + app : "");
+  }
+  async function currentPushSub() {
+    if (!pushSupport().ok) return null;
+    try {
+      var reg = await navigator.serviceWorker.getRegistration("/admin/");
+      return reg ? await reg.pushManager.getSubscription() : null;
+    } catch (e) { return null; }
+  }
+  async function loadNotify() {
+    if (!sb || isStaff() || ntf.loading) return;
+    ntf.loading = true;
+    if (!ntf.s && !ntf.noDb) ntfPanel.innerHTML = subHead("Notifications") + '<p class="loading-block" role="status">Loading…</p>';
+    var r, mine, setup;
+    try {
+      var got = await Promise.all([
+        withSignal(sb.from("notify_settings").select("owner_email, daily_summary, new_order_email, new_order_push, back_in_stock_email").maybeSingle()),
+        withSignal(sb.from("push_subscriptions").select("id, endpoint, label, created_at, last_used_at").eq("user_id", currentUser.id).order("created_at")),
+        notifyCall("status")
+      ]);
+      r = got[0]; mine = got[1]; setup = got[2];
+    } catch (e) { r = { error: e }; mine = { data: [] }; setup = { status: 0, body: {} }; }
+    ntf.loading = false;
+    if (!currentUser) return;
+    var missingTable = r.error && (r.error.code === "PGRST205" || r.error.code === "42P01" || /notify_settings/.test(r.error.message || "") && /exist|find/i.test(r.error.message || ""));
+    ntf.noDb = !!missingTable;
+    ntf.error = r.error && !missingTable ? r.error : null;
+    ntf.s = r.error ? null : (r.data || { owner_email: "", daily_summary: true, new_order_email: true, new_order_push: true, back_in_stock_email: true });
+    ntf.mine = (mine && mine.data) || [];
+    ntf.setup = setup.status === 200 ? setup.body : null;
+    ntf.setupProblem = setup.status === 200 ? null : setup.status === 404 ? "deploy" : setup.status === 403 || setup.status === 401 ? "denied" : setup.status === 0 ? "offline" : "error";
+    ntf.thisDevice = await currentPushSub();
+    if (activeTab === "notifications") renderNotify();
+  }
+  function setupLine(ok, title, detail, optional) {
+    return '<li class="ntf-setup__row"><span class="ochip ochip--' + (ok ? "green" : optional ? "plain" : "amber") + '">' + (ok ? "Ready" : optional ? "Optional" : "Not set up") + "</span>" +
+      '<span class="ntf-setup__text"><strong>' + title + "</strong>" + (detail ? "<br>" + detail : "") + "</span></li>";
+  }
+  function secretNames(list) { return (list || []).map(function (n) { return "<code>" + esc(n) + "</code>"; }).join(", "); }
+  function renderNotify(focusSel) {
+    if (!ntfPanel) return;
+    var head = subHead("Notifications", "Emails to you (each new order, and a summary of yesterday every morning at 8:00 Sri Lanka time), back-in-stock emails to customers, and notifications on your phone. Emails are sent through Brevo.");
+    if (ntf.noDb) {
+      ntfPanel.innerHTML = head + '<div class="notice"><p>Notifications appear once <code>supabase/18_notifications.sql</code> has been run (see the README: <strong>Emails and phone notifications</strong>).</p></div>';
+      return;
+    }
+    if (ntf.error) {
+      ntfPanel.innerHTML = head + '<div class="notice"><p>' + esc(capital(friendly(ntf.error, "the notification settings didn't load"))) + '</p><p><button class="text-btn" type="button" data-ntf="reload">Try again</button></p></div>';
+      return;
+    }
+    if (!ntf.s) return;
+    var s = ntf.s, st = ntf.setup, sup = pushSupport();
+    var owner = currentUser && currentUser.email ? currentUser.email : "";
+
+    // 1. is everything set up in Supabase?
+    var setupHtml;
+    if (ntf.setupProblem === "deploy") setupHtml = '<div class="notice"><p>The <strong>notify</strong> function isn’t in Supabase yet, so nothing is sent. See the README: <strong>Emails and phone notifications</strong>, step 4.</p></div>';
+    else if (ntf.setupProblem) setupHtml = '<div class="notice"><p>Couldn’t check the setup (' + (ntf.setupProblem === "offline" ? "no connection" : ntf.setupProblem === "denied" ? "not allowed" : "the function had a problem") + '). <button class="text-btn" type="button" data-ntf="reload">Try again</button></p></div>';
+    else setupHtml = '<ul class="ntf-setup">' +
+      setupLine(st.email.ready, "Emails (Brevo)", st.email.ready ? "" : "Add " + secretNames(st.email.missing) + " in Supabase → Edge Functions → Secrets.") +
+      setupLine(st.unsubscribe.ready, "Unsubscribe links (needed for back-in-stock emails)", st.unsubscribe.ready ? "" : "Add " + secretNames(st.unsubscribe.missing) + ".") +
+      setupLine(st.push.ready, "Phone notifications", st.push.ready ? "" : "Add " + secretNames(st.push.missing) + " (the button below makes them).") +
+      setupLine(st.visitors.ready, "Visitors in the morning email", st.visitors.ready ? "" : "Not set up: the email says so. To add them, use the same Cloudflare secrets as the Visitors page.", true) +
+      "</ul>";
+
+    // 2. the settings
+    var sw = function (name, on, text, hint) {
+      return '<div class="ntf-switch"><label class="switch"><input type="checkbox" name="' + name + '"' + (on ? " checked" : "") + (hint ? ' aria-describedby="ntf-' + name + '-hint"' : "") + '><span class="switch__text">' + text + "</span></label>" +
+        (hint ? '<p class="field__hint" id="ntf-' + name + '-hint">' + hint + "</p>" : "") + "</div>";
+    };
+    var form = '<form class="ntf-form" data-ntf-form novalidate>' +
+      '<div class="field ntf-email"><label for="ntf-email">Send my emails to</label>' +
+        '<input id="ntf-email" name="owner_email" type="email" autocomplete="email" spellcheck="false" maxlength="254" value="' + esc(s.owner_email || "") + '" placeholder="' + esc(owner || "your email") + '" aria-describedby="ntf-email-hint">' +
+        '<p class="field__hint" id="ntf-email-hint">Leave it empty to use every owner’s login email' + (owner ? " (yours is " + esc(owner) + ")" : "") + ". Staff never get these.</p></div>" +
+      sw("daily_summary", s.daily_summary, "Morning summary at 8:00", "Yesterday’s orders and sales, visitors, orders awaiting payment and low stock.") +
+      sw("new_order_email", s.new_order_email, "Email me each new order", "") +
+      sw("new_order_push", s.new_order_push, "Notify my phones about each new order", "For the phones and computers that turned notifications on below.") +
+      sw("back_in_stock_email", s.back_in_stock_email, "Back-in-stock emails to customers", "When a size someone asked about (“Notify me”) is in stock again, they get one email with a link to the piece. Each email has an unsubscribe link.") +
+      '<div class="ntf-actions"><button class="btn btn--solid" type="submit" data-ntf-save>Save</button>' +
+        '<button class="btn btn--outline" type="button" data-ntf="test-email"' + (st && !st.email.ready ? " disabled" : "") + ">Send a test email</button></div>" +
+      '<p class="team-add__msg" data-ntf-msg role="status" aria-live="polite">' + esc(ntf.msg) + "</p>" +
+      "</form>";
+
+    // 3. this device
+    var on = !!(ntf.thisDevice && ntf.mine.some(function (m) { return m.endpoint === ntf.thisDevice.endpoint; }));
+    var perm = "Notification" in window ? Notification.permission : "default";
+    var device;
+    if (!sup.ok && sup.ios && !sup.standalone) {
+      device = '<p class="ntf-state">On iPhone and iPad, notifications work from the Home Screen only.</p>' +
+        '<ol class="ntf-steps"><li>In Safari, tap the <strong>Share</strong> button, then <strong>Add to Home Screen</strong>.</li><li>Open the dashboard from the new icon and sign in.</li><li>Come back here and tap <strong>Turn on notifications</strong>.</li></ol>' +
+        '<p class="field__hint">Needs iOS 16.4 or newer.</p>';
+    } else if (!sup.ok) {
+      device = '<p class="ntf-state">This browser can’t show notifications. On Android use Chrome; on a computer, Chrome, Edge, Firefox or Safari.</p>';
+    } else if (perm === "denied") {
+      device = '<p class="ntf-state">Notifications are blocked for this site in this browser. Allow them in the browser’s site settings (the icon next to the address), then reload this page.</p>';
+    } else {
+      device = '<p class="ntf-state">' + (on ? '<span class="ochip ochip--green">On</span> This device gets a notification for each new order.'
+        : '<span class="ochip ochip--plain">Off</span> This device doesn’t get notifications.') + "</p>" +
+        '<div class="ntf-actions">' + (on
+          ? '<button class="btn btn--outline" type="button" data-ntf="test-push">Send a test notification</button><button class="btn btn--outline" type="button" data-ntf="push-off">Turn off</button>'
+          : '<button class="btn btn--solid" type="button" data-ntf="push-on"' + (st && !st.push.ready ? " disabled" : "") + ">Turn on notifications</button>") + "</div>";
+    }
+    var list = ntf.mine.length ? '<h3 class="ntf-sub">Your devices with notifications on</h3><ul class="ntf-devices">' + ntf.mine.map(function (m) {
+      var here = ntf.thisDevice && m.endpoint === ntf.thisDevice.endpoint;
+      return "<li><span>" + esc(m.label || "Device") + (here ? " <strong>(this one)</strong>" : "") + '<br><span class="field__hint">Since ' + esc(when(m.created_at, false)) + (m.last_used_at ? " · last notified " + esc(when(m.last_used_at, true)) : "") + "</span></span>" +
+        (here ? "" : '<button class="mini-btn mini-btn--danger" type="button" data-ntf="forget" data-endpoint="' + esc(m.endpoint) + '">Remove</button>') + "</li>";
+    }).join("") + "</ul>" : "";
+
+    // 4. making the two push keys (only while they're missing)
+    var keys = "";
+    if (st && !st.push.ready) {
+      keys = '<details class="team-help ntf-keys"' + (ntf.keys ? " open" : "") + "><summary>Make the two keys for phone notifications</summary>" +
+        "<p>Phone notifications need a pair of keys, saved as Supabase secrets. This button makes a new pair <strong>in this browser</strong>: it isn’t saved or sent anywhere, so copy both into Supabase straight away (README → Emails and phone notifications, step 3).</p>" +
+        (ntf.keys
+          ? '<div class="field"><label for="ntf-k-pub">VAPID_PUBLIC_KEY</label><div class="ntf-copy"><input id="ntf-k-pub" readonly value="' + esc(ntf.keys.pub) + '"><button class="btn btn--outline btn--sm" type="button" data-ntf-copy="ntf-k-pub">Copy</button></div></div>' +
+            '<div class="field"><label for="ntf-k-priv">VAPID_PRIVATE_KEY</label><div class="ntf-copy"><input id="ntf-k-priv" readonly value="' + esc(ntf.keys.priv) + '"><button class="btn btn--outline btn--sm" type="button" data-ntf-copy="ntf-k-priv">Copy</button></div></div>' +
+            "<p>After saving both secrets in Supabase, reload this page.</p>"
+          : '<p><button class="btn btn--outline" type="button" data-ntf="make-keys">Make the keys</button></p>') +
+        "</details>";
+    }
+
+    ntfPanel.innerHTML = head +
+      '<section class="card ntf-card" aria-labelledby="ntf-setup-t"><div class="card__head"><h2 class="card__title" id="ntf-setup-t">Setup</h2></div><div class="card__body">' + setupHtml + "</div></section>" +
+      '<section class="card ntf-card" aria-labelledby="ntf-mail-t"><div class="card__head"><h2 class="card__title" id="ntf-mail-t">What’s sent</h2></div><div class="card__body">' + form + "</div></section>" +
+      '<section class="card ntf-card" aria-labelledby="ntf-push-t"><div class="card__head"><h2 class="card__title" id="ntf-push-t">Notifications on this device</h2></div><div class="card__body">' + device +
+        '<p class="team-add__msg" data-ntf-push-msg role="status" aria-live="polite">' + esc(ntf.pushMsg) + "</p>" + list + keys + "</div></section>";
+    if (focusSel) { var el = $(focusSel, ntfPanel); if (el) el.focus(); }
+  }
+  function ntfSay(sel, text) { var el = $(sel, ntfPanel); if (el) el.textContent = text; }
+  var NTF_SETUP_WORDS = { not_configured: "not set up yet in Supabase", nobody: "there’s no email address to send to", send_failed: "Brevo didn’t accept it", no_phones: "this device has no notifications turned on" };
+  function ntfProblem(r, doing) {
+    if (r.status === 0) return doing + ": no connection.";
+    if (r.status === 404) return doing + ": the notify function isn’t in Supabase yet (README → Emails and phone notifications).";
+    var b = r.body || {};
+    var why = NTF_SETUP_WORDS[b.error] || "something went wrong";
+    return doing + ": " + why + (b.missing && b.missing.length ? " (" + b.missing.join(", ") + ")" : "") + (b.message ? " (" + b.message + ")" : "") + ".";
+  }
+  function b64uBytes(s) {
+    s = String(s).replace(/-/g, "+").replace(/_/g, "/");
+    var bin = atob(s + "===".slice((s.length + 3) % 4)), out = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+  function bytesB64u(bytes) {
+    var s = "";
+    for (var i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+    return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+  async function pushOn() {
+    var key = await notifyCall("vapid-key", "GET");
+    if (key.status !== 200 || !key.body.key) { ntf.pushMsg = ntfProblem(key, "Not turned on"); renderNotify("[data-ntf=push-on]"); return; }
+    var perm = await Notification.requestPermission();
+    if (perm !== "granted") { ntf.pushMsg = perm === "denied" ? "Not turned on: notifications are blocked for this site. Allow them in the browser’s site settings, then try again." : "Not turned on: the browser didn’t get a yes."; renderNotify("[data-ntf=push-on]"); return; }
+    var sub;
+    try {
+      var reg = await navigator.serviceWorker.register("/admin/sw.js", { scope: "/admin/" });
+      await navigator.serviceWorker.ready;
+      sub = await reg.pushManager.getSubscription();
+      var want = b64uBytes(key.body.key);
+      var have = sub && sub.options && sub.options.applicationServerKey ? new Uint8Array(sub.options.applicationServerKey) : null;
+      if (sub && have && bytesB64u(have) !== bytesB64u(want)) { await sub.unsubscribe(); sub = null; }    // made with old keys
+      if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: want });
+    } catch (e) {
+      ntf.pushMsg = "Not turned on: the browser said “" + (e && e.message ? e.message : "no") + "”.";
+      renderNotify("[data-ntf=push-on]");
+      return;
+    }
+    var j = sub.toJSON ? sub.toJSON() : {};
+    var r;
+    try { r = await withSignal(sb.rpc("push_subscribe", { p_endpoint: sub.endpoint, p_p256dh: j.keys && j.keys.p256dh, p_auth: j.keys && j.keys.auth, p_label: deviceLabel() })); } catch (e) { r = { error: e }; }
+    if (r.error || r.data !== "ok") {
+      ntf.pushMsg = "Not turned on: " + (r.error ? capital(friendly(r.error, "it wasn't saved")) : r.data === "full" ? "you have 20 devices already; remove one first." : "it wasn’t saved (" + r.data + ").");
+      renderNotify("[data-ntf=push-on]");
+      return;
+    }
+    ntf.pushMsg = "";
+    toast("Notifications are on for this device.");
+    await loadNotify();
+    var t = $("[data-ntf=test-push]", ntfPanel); if (t) t.focus();
+  }
+  async function pushOff(endpoint) {
+    var sub = await currentPushSub();
+    var target = endpoint || (sub && sub.endpoint);
+    if (target) { try { await withSignal(sb.rpc("push_unsubscribe", { p_endpoint: target })); } catch (e) { /* still turn it off here */ } }
+    if (sub && (!endpoint || endpoint === sub.endpoint)) { try { await sub.unsubscribe(); } catch (e) { /* already gone */ } }
+    ntf.pushMsg = "";
+    toast(endpoint ? "That device won’t get notifications any more." : "Notifications are off for this device.");
+    await loadNotify();
+    var b = $("[data-ntf=push-on]", ntfPanel) || $("[data-ntf-push-msg]", ntfPanel); if (b) b.focus();
+  }
+  async function makeKeys() {
+    try {
+      var kp = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+      var jwk = await crypto.subtle.exportKey("jwk", kp.privateKey);
+      var x = b64uBytes(jwk.x), y = b64uBytes(jwk.y), pub = new Uint8Array(65);
+      pub[0] = 4; pub.set(x, 1); pub.set(y, 33);
+      ntf.keys = { pub: bytesB64u(pub), priv: jwk.d };
+    } catch (e) {
+      ntf.keys = null;
+      toast("This browser can’t make the keys. Try Chrome or Edge on a computer.", "error");
+    }
+    renderNotify("#ntf-k-pub");
+  }
+  if (ntfPanel) {
+    ntfPanel.addEventListener("submit", async function (e) {
+      if (!e.target.matches("[data-ntf-form]")) return;
+      e.preventDefault();
+      if (ntf.busy) return;
+      var f = e.target, email = f.owner_email.value.trim().toLowerCase();
+      if (email && !/^[^\s@]+@[^\s@]+\.[^\s@.]{2,}$/.test(email)) {
+        f.owner_email.setAttribute("aria-invalid", "true");
+        ntfSay("[data-ntf-msg]", "That doesn’t look like an email address.");
+        f.owner_email.focus();
+        return;
+      }
+      f.owner_email.removeAttribute("aria-invalid");
+      var patch = { owner_email: email, daily_summary: f.daily_summary.checked, new_order_email: f.new_order_email.checked, new_order_push: f.new_order_push.checked, back_in_stock_email: f.back_in_stock_email.checked };
+      ntf.busy = true;
+      var btn = $("[data-ntf-save]", ntfPanel); btn.disabled = true;
+      ntfSay("[data-ntf-msg]", "Saving…");
+      var r;
+      try { r = await withSignal(sb.from("notify_settings").update(patch).eq("id", true).select("owner_email, daily_summary, new_order_email, new_order_push, back_in_stock_email")); } catch (er) { r = { error: er }; }
+      ntf.busy = false; btn.disabled = false;
+      if (r.error || !r.data || !r.data.length) { ntfSay("[data-ntf-msg]", "Not saved: " + capital(friendly(r.error || { message: "not allowed" }, "the settings didn't change"))); return; }
+      ntf.s = r.data[0];
+      ntf.msg = "Saved.";
+      toast("Notification settings saved.");
+      renderNotify("[data-ntf-save]");
+    });
+    ntfPanel.addEventListener("click", async function (e) {
+      var c = e.target.closest("[data-ntf-copy]");
+      if (c) {
+        var input = $("#" + c.getAttribute("data-ntf-copy"), ntfPanel);
+        input.select();
+        try { await navigator.clipboard.writeText(input.value); toast("Copied."); } catch (er) { document.execCommand && document.execCommand("copy"); toast("Copied."); }
+        return;
+      }
+      var b = e.target.closest("[data-ntf]");
+      if (!b || b.disabled) return;
+      var what = b.getAttribute("data-ntf");
+      if (what === "reload") { loadNotify(); return; }
+      if (what === "make-keys") { makeKeys(); return; }
+      b.disabled = true;
+      if (what === "test-email") {
+        ntfSay("[data-ntf-msg]", "Sending…");
+        var r = await notifyCall("test-email");
+        b.disabled = false;
+        ntf.msg = r.status === 200 ? "Sent to " + (r.body.to || []).join(", ") + ". It can take a minute; check the spam folder too." : ntfProblem(r, "Not sent");
+        ntfSay("[data-ntf-msg]", ntf.msg);
+        if (r.status === 200) toast("Test email sent.");
+        return;
+      }
+      if (what === "test-push") {
+        ntfSay("[data-ntf-push-msg]", "Sending…");
+        var p = await notifyCall("test-push");
+        b.disabled = false;
+        ntf.pushMsg = p.status === 200 ? "Sent. It should appear in a few seconds." : ntfProblem(p, "Not sent");
+        ntfSay("[data-ntf-push-msg]", ntf.pushMsg);
+        return;
+      }
+      if (what === "push-on") { ntfSay("[data-ntf-push-msg]", "Turning on…"); await pushOn(); return; }
+      if (what === "push-off") { await pushOff(null); return; }
+      if (what === "forget") { await pushOff(b.getAttribute("data-endpoint")); return; }
+      b.disabled = false;
     });
   }
 

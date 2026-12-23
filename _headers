@@ -70,3 +70,16 @@
   Content-Security-Policy: frame-ancestors 'none'
   Referrer-Policy: no-referrer
   Cache-Control: no-cache
+
+# The unsubscribe page (the link in customer emails): its address holds the
+# email address and a private code, so never send it on, and keep it out of Google.
+/unsubscribe.html
+  X-Robots-Tag: noindex, nofollow
+  X-Frame-Options: DENY
+  Content-Security-Policy: frame-ancestors 'none'
+  Referrer-Policy: no-referrer
+/unsubscribe
+  X-Robots-Tag: noindex, nofollow
+  X-Frame-Options: DENY
+  Content-Security-Policy: frame-ancestors 'none'
+  Referrer-Policy: no-referrer

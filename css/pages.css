@@ -286,3 +286,7 @@
   color: var(--text-primary);
   font: inherit; font-size: var(--font-size-sm); letter-spacing: 0; text-transform: none;
 }
+
+/* the unsubscribe page */
+.unsub__msg:empty { display: none; }
+.unsub strong { color: var(--text-primary); overflow-wrap: anywhere; }

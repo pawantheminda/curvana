@@ -11,6 +11,11 @@
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<!-- "Add to Home Screen" opens the dashboard as an app (needed for notifications on iPhone) -->
+<link rel="manifest" href="/admin/manifest.webmanifest">
+<meta name="apple-mobile-web-app-title" content="Curvana admin">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
 
 <link rel="preconnect" href="https://tiiwkceozoyyauiozzky.supabase.co" crossorigin>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
@@ -223,10 +228,12 @@
       <div class="dash-panel" id="panel-home" data-panel="home" hidden></div>
       <nav class="subnav" aria-label="Settings pages" data-subnav hidden>
         <button class="subnav__item" type="button" data-tab="settings">Site settings</button>
+        <button class="subnav__item" type="button" data-tab="notifications">Notifications</button>
         <button class="subnav__item" type="button" data-tab="team">Team</button>
         <button class="subnav__item" type="button" data-tab="activity">Activity</button>
       </nav>
       <div class="dash-panel" id="panel-settings" data-panel="settings" hidden></div>
+      <div class="dash-panel" id="panel-notifications" data-panel="notifications" hidden></div>
       <div class="dash-panel" id="panel-team" data-panel="team" hidden></div>
       <div class="dash-panel" id="panel-activity" data-panel="activity" hidden></div>
 
