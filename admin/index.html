@@ -156,6 +156,7 @@
           <button class="dash-tabs__tab" type="button" role="tab" id="tab-settings" aria-controls="panel-settings" data-tab="settings" aria-selected="false" tabindex="-1">Site settings</button>
           <button class="dash-tabs__tab" type="button" role="tab" id="tab-orders" aria-controls="panel-orders" data-tab="orders" aria-selected="false" tabindex="-1">Orders<span class="tab-count" data-new-orders hidden></span></button>
           <button class="dash-tabs__tab" type="button" role="tab" id="tab-newsletter" aria-controls="panel-newsletter" data-tab="newsletter" aria-selected="false" tabindex="-1">Newsletter</button>
+          <button class="dash-tabs__tab" type="button" role="tab" id="tab-visitors" aria-controls="panel-visitors" data-tab="visitors" aria-selected="false" tabindex="-1">Visitors</button>
           <button class="dash-tabs__tab" type="button" role="tab" id="tab-backup" aria-controls="panel-backup" data-tab="backup" aria-selected="false" tabindex="-1">Backup</button>
         </div>
       </nav>
@@ -169,6 +170,9 @@
       <div class="dash-panel" role="tabpanel" id="panel-orders" aria-labelledby="tab-orders" data-panel="orders" hidden></div>
 
       <div class="dash-panel" role="tabpanel" id="panel-newsletter" aria-labelledby="tab-newsletter" data-panel="newsletter" hidden></div>
+
+      <!-- Visitors: Cloudflare Web Analytics, through the "analytics" Edge Function (admin/admin.js → Visitors) -->
+      <div class="dash-panel" role="tabpanel" id="panel-visitors" aria-labelledby="tab-visitors" data-panel="visitors" hidden></div>
 
       <div class="dash-panel" role="tabpanel" id="panel-backup" aria-labelledby="tab-backup" data-panel="backup" hidden>
         <div class="panel-head">

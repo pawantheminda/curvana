@@ -166,6 +166,17 @@ The **Newsletter** tab lists the people who joined **the Curvana list** at the b
 - **Download CSV:** everyone who's subscribed now (email, date joined, page), to import into an email service. Keep it private.
 - **Nothing sends emails yet.** The website only collects addresses.
 
+### Visitors
+
+The **Visitors** tab shows how many people visit the website, from **Cloudflare Web Analytics**, so you don't have to sign in to Cloudflare. (It needs a one-time setup: see [Visitors: setting it up](#visitors-setting-it-up). Until then, the tab says what's missing.)
+
+- **Today / Last 7 days / Last 30 days** at the top.
+- **Visits** and **Page views**, the two big numbers. A *visit* is someone arriving from another website (Instagram, Google …) or typing the address; one visit can have several *page views*. Click a number to show it on the chart and in the cards below.
+- **The chart:** by hour for Today, by day otherwise. Point at it (or click it and use the arrow keys) to read each hour or day. **Show as a table** lists them all.
+- **The cards:** the top 5 **Referrers** (where visitors came from: Instagram, Facebook, Google, WhatsApp, Direct = typed the address or used a bookmark, or another website's name), **Pages** (products by name, categories like "Dresses"), **Device types**, **Operating systems**, **Browsers** and **Countries**. The grey bar behind each row shows how it compares with the top one. **Show more** shows the top 20.
+- Bots are left out, and so is this dashboard (/admin) and links from our own site. Times are Sri Lanka time.
+- The numbers are refreshed **at most every 10 minutes** (to stay within Cloudflare's limits), so **Refresh** right after a visit may show the same numbers. Cloudflare's figures are close estimates, not exact counts.
+
 ### Backing up
 
 Open the **Backup** tab and click the buttons to download:
@@ -407,6 +418,69 @@ What the visitor sees after **Subscribe**: "Thank you! You're on the list." (als
 - **Visitors can't read, change or delete the list.** The only way in from the website is `subscribe_newsletter(email, page)`, which checks the address, keeps it in small letters without spaces (each address only once), and answers with one word only: `ok`, `invalid` or `busy`. It says `ok` whether the address is new, back on the list or already on it, so nobody can use it to find out who's on the list.
 - **Limits:** at most 5 tries from one internet connection in 10 minutes, and 300 sign-ups in total in 10 minutes ("busy"). Only a scrambled code of the internet address is kept, and deleted after a day.
 - **Admins** can read the list and switch "unsubscribed" on or off, nothing else: no adding, changing addresses or deleting from the website.
+
+---
+
+## Visitors: setting it up
+
+The dashboard's **Visitors** tab asks a small Supabase **Edge Function** called `analytics` (`supabase/functions/analytics/index.ts`). That function asks Cloudflare, with a read-only Cloudflare key that's kept **only in Supabase's secrets**: never in the website's files, the repository or the browser. It answers **only signed-in admins** (it checks `is_admin()` with your own sign-in); anyone else gets "403 forbidden". It keeps each answer for 10 minutes.
+
+**The three secrets** (names only; the values go in Supabase, nowhere else):
+
+| Secret name | What it is |
+|---|---|
+| `CF_API_TOKEN` | A Cloudflare API token that can only **read analytics** |
+| `CF_ACCOUNT_ID` | Your Cloudflare account ID (32 letters and numbers) |
+| `CF_SITE_TAG` | The Web Analytics "site tag" of curvanaco.lk (32 letters and numbers) |
+
+*For Pawan, once.* About 15 minutes. You need to be signed in to both Cloudflare and Supabase.
+
+**Step 1: make the Cloudflare API token** (a key that can only read the visitor numbers)
+
+1. Go to https://dash.cloudflare.com and sign in.
+2. Click the **person icon** at the top right → **My Profile** → **API Tokens** (on the left).
+3. Click **Create Token**. Scroll down to **Create Custom Token** and click **Get started**.
+4. **Token name:** `Curvana dashboard visitors (read only)`.
+5. **Permissions:** choose **Account** in the first box, **Account Analytics** in the second, **Read** in the third. Add nothing else.
+6. **Account Resources:** **Include** → your account (the one with curvanaco.lk).
+7. Leave the rest as it is. Click **Continue to summary** → **Create Token**.
+8. Cloudflare shows the token **once**. Click **Copy** and keep the page open until step 3 (or paste it somewhere private for a few minutes). Don't send it by WhatsApp or email.
+
+**Step 2: find the account ID and the site tag**
+
+- **Account ID:** in the Cloudflare dashboard, click your account. The address in the browser bar is `https://dash.cloudflare.com/` followed by **32 letters and numbers**: that's the account ID. (It's also on the right of **Workers & Pages**, under **Account details → Account ID**, with a copy button.)
+- **Site tag:** in the Cloudflare dashboard, go to **Analytics & Logs → Web Analytics** (it may be called **Web Analytics** on the left). Click **curvanaco.lk** to open its numbers. The address in the browser bar now contains `siteTag~in=` followed by **32 letters and numbers**: that's the site tag. Copy just those 32 characters (not the `&` or anything after it).
+
+**Step 3: add the three secrets to Supabase**
+
+1. Go to https://supabase.com/dashboard → the Curvana project.
+2. On the left: **Edge Functions** → **Secrets** (in some versions: **Project Settings → Edge Functions**).
+3. Add each one (name on the left, value on the right) and click **Save**:
+   - `CF_API_TOKEN` = the token from step 1
+   - `CF_ACCOUNT_ID` = the account ID
+   - `CF_SITE_TAG` = the site tag
+   Type the names exactly like that (capitals and underscores). No spaces or quotes around the values.
+
+**Step 4: add the Edge Function**
+
+1. Still in Supabase: **Edge Functions** → **Deploy a new function** → **Via Editor**.
+2. **Function name:** `analytics` (exactly that, small letters).
+3. Delete the example code in the editor, then paste **everything** from `supabase/functions/analytics/index.ts` (open it in VS Code, Ctrl+A, Ctrl+C).
+4. Click **Deploy function**.
+5. Open the function's **Details** (or **Settings**) and switch **Verify JWT** (also called "Enforce JWT verification") **off**, then **Save**. That's safe: the function checks for itself that the caller is a signed-in admin, and refuses everyone else.
+
+*(With the Supabase command line instead: `supabase functions deploy analytics --no-verify-jwt --project-ref tiiwkceozoyyauiozzky`, and the secrets with `supabase secrets set CF_API_TOKEN=… CF_ACCOUNT_ID=… CF_SITE_TAG=…`.)*
+
+**Step 5: check it:** open the dashboard → **Visitors**. You should see the numbers within a few seconds. If not, the tab says what's wrong:
+
+- *"Visitors isn't switched on yet"*: the function isn't there, or isn't called exactly `analytics` (step 4).
+- *"Visitors isn't set up yet (missing: …)"*: that secret is missing or mistyped (step 3). The account ID and site tag must be 32 letters and numbers.
+- *"Cloudflare didn't answer"*, with Cloudflare's own words underneath: try again in a few minutes. If it says something about authentication or permissions, make the token again (step 1) and replace `CF_API_TOKEN`. If it says "No account found", check `CF_ACCOUNT_ID`.
+- *"The visitor numbers couldn't be loaded"*: check the internet connection, then that the function is deployed (step 4) with **Verify JWT** off.
+
+**Changing the code later:** the function doesn't publish with the website (Cloudflare doesn't touch it, and `supabase/` isn't published). After changing `supabase/functions/analytics/index.ts`, paste it into the function's editor in Supabase again and **Deploy**.
+
+**If the token ever leaks:** Cloudflare → **My Profile → API Tokens** → **⋯ → Delete** next to it, then make a new one (step 1) and replace `CF_API_TOKEN`. It can only read visitor numbers, so it can't change anything on the website or in Cloudflare.
 
 ---
 
@@ -742,7 +816,8 @@ In `index.html`, `product.html`, `wishlist.html`, `account.html`, `privacy.html`
 
 | File | What it is |
 |---|---|
-| `admin/index.html`, `admin/admin.js`, `admin/admin.css` | The admin dashboard at `/admin` (sign in, products and stock counts, sale prices, photos, categories, promo codes, site photos & home page, site settings and checkout settings, orders, backup) |
+| `admin/index.html`, `admin/admin.js`, `admin/admin.css` | The admin dashboard at `/admin` (sign in, products and stock counts, sale prices, photos, categories, promo codes, site photos & home page, site settings and checkout settings, orders, newsletter, visitors, backup) |
+| `supabase/functions/analytics/index.ts` | The Supabase Edge Function behind the dashboard's **Visitors** tab: asks Cloudflare Web Analytics for the numbers, only for admins, kept 10 minutes. Its secrets: `CF_API_TOKEN`, `CF_ACCOUNT_ID`, `CF_SITE_TAG` (see "Visitors: setting it up") |
 | `bag.html` | The bag |
 | `checkout.html` | Checkout (no account needed) |
 | `order.html` | The order page customers get after ordering: `order.html?t=<private code>` |

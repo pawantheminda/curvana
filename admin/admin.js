@@ -411,6 +411,7 @@
     signingOut = false;
     discardEditors();
     data.products = []; data.settings = null; data.categories = null; data.promos = null; data.promoUsage = null; data.loaded = false;
+    visReset();
     orders.list = []; orders.loaded = false; orders.error = null;
     subs.list = []; subs.loaded = false; subs.error = null; subs.missing = false; subFilter.q = ""; subFilter.show = "active";
     updateNewCount();
@@ -518,6 +519,7 @@
       if (t.getAttribute("data-tab") === "orders" && data.loaded && !orderEd) loadOrders(orders.loaded);
       if (t.getAttribute("data-tab") === "discounts" && data.loaded && !promoEd) loadPromoUsage(true);    // the counts change as orders come in
       if (t.getAttribute("data-tab") === "newsletter" && data.loaded) loadSubs(subs.loaded);
+      if (t.getAttribute("data-tab") === "visitors" && data.loaded) loadVisitors(false);
     });
     t.addEventListener("keydown", function (e) {
       var d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
@@ -4107,6 +4109,322 @@
   setInterval(function () {
     if (currentUser && entered && data.loaded && !orderEd && document.visibilityState === "visible") loadOrders(true);
   }, ORDERS_REFRESH_MS);
+
+  /* ------------------------------------------------------------------
+     VISITORS: Cloudflare Web Analytics (bots left out, /admin left out),
+     read by the "analytics" Supabase Edge Function
+     (supabase/functions/analytics). The Cloudflare token stays in that
+     function's secrets: this page only sends your own sign-in.
+     The function keeps each answer for 10 minutes; so does this page.
+     ------------------------------------------------------------------ */
+  var visPanel = $("[data-panel=visitors]");
+  var VIS_KEEP_MS = 10 * 60 * 1000;
+  var VIS_PERIODS = [["today", "Today"], ["7d", "Last 7 days"], ["30d", "Last 30 days"]];
+  var VIS_CARDS = [
+    ["referrers", "Referrers"], ["pages", "Pages"], ["devices", "Device types"],
+    ["os", "Operating systems"], ["browsers", "Browsers"], ["countries", "Countries"]
+  ];
+  var vis = { period: "7d", metric: "visits", got: {}, loading: false, problem: null, more: {}, point: -1 };
+
+  function visReset() { vis.got = {}; vis.problem = null; vis.more = {}; vis.point = -1; vis.refocus = null; if (visPanel) visPanel.innerHTML = ""; }
+
+  async function loadVisitors(force) {
+    if (!visPanel || !sb || vis.loading) return;
+    var have = vis.got[vis.period];
+    if (!force && have && Date.now() - have.at < VIS_KEEP_MS) { renderVisitors(); return; }
+    vis.loading = true;
+    vis.problem = null;
+    if (!have) renderVisitors();
+    else { var b = $("[data-vact=refresh]", visPanel); if (b) { b.setAttribute("aria-disabled", "true"); b.lastChild.textContent = "Refreshing…"; } }
+    var period = vis.period, res = null, problem = null;
+    try {
+      var s = await sb.auth.getSession();
+      var token = s && s.data && s.data.session && s.data.session.access_token;
+      if (!token) throw new Error("signed out");
+      var ctl = window.AbortController ? new AbortController() : null;
+      var timer = setTimeout(function () { if (ctl) ctl.abort(); }, REQUEST_TIMEOUT_MS);
+      var r = await fetch(CFG.url.replace(/\/+$/, "") + "/functions/v1/analytics?period=" + encodeURIComponent(period), {
+        headers: { Authorization: "Bearer " + token, apikey: CFG.publishableKey },
+        signal: ctl ? ctl.signal : undefined
+      });
+      clearTimeout(timer);
+      var body = null;
+      try { body = await r.json(); } catch (e) { /* not JSON */ }
+      if (r.ok && body && body.totals) res = body;
+      else if (r.status === 503 && body && body.error === "not_configured") problem = { kind: "setup", missing: body.missing || [] };
+      else if (r.status === 404) problem = { kind: "deploy" };
+      else if (r.status === 403 || r.status === 401) problem = { kind: "denied" };
+      else if (r.status === 502 && body && body.error === "cloudflare") problem = { kind: "cloudflare", detail: body.message || "" };
+      else problem = { kind: "error", detail: "HTTP " + r.status };
+    } catch (e) {
+      problem = { kind: "offline" };
+    }
+    vis.loading = false;
+    if (!currentUser) return;
+    if (res) vis.got[period] = { at: Date.now(), d: res };
+    else vis.problem = problem;
+    if (period === vis.period) renderVisitors();
+  }
+
+  /* ---------- names ---------- */
+  function visNum(n) { return Number(n || 0).toLocaleString("en-GB"); }
+  var VIS_PAGES = {
+    "/": "Home page", "/index": "Home page", "/shop": "Shop (everything)", "/shop/new": "New in",
+    "/product": "Product pages", "/size-guide": "Size guide", "/privacy": "Privacy policy",
+    "/bag": "Bag", "/checkout": "Checkout", "/order": "Order page", "/wishlist": "Wishlist",
+    "/account": "My account", "/404": "Page not found"
+  };
+  /* "/product?id=wrap-midi" → the product's name; "/shop/dresses" → "Dresses" */
+  function visPageName(raw) {
+    var path = String(raw || "/"), query = "";
+    var q = path.indexOf("?");
+    if (q >= 0) { query = path.slice(q + 1); path = path.slice(0, q); }
+    path = path.toLowerCase().replace(/\.html$/, "").replace(/\/+$/, "") || "/";
+    if (path === "/product" && query) {
+      var id = new URLSearchParams(query).get("id");
+      var p = id && data.products.filter(function (x) { return x.slug === id || x.id === id; })[0];
+      if (p) return p.name;
+      if (id) return "Product: " + id;
+    }
+    var m = /^\/shop\/([^\/]+)$/.exec(path);
+    if (m && m[1] !== "new") {
+      var slugName = decodeURIComponent(m[1]);
+      var c = (data.categories || []).filter(function (x) { return x.slug === slugName; })[0];
+      return c ? c.name : capital(slugName.replace(/-/g, " "));
+    }
+    return VIS_PAGES[path] || path;
+  }
+  var visRegion = null;
+  try { visRegion = new Intl.DisplayNames(["en"], { type: "region" }); } catch (e) { /* old browser: codes */ }
+  function visCountry(code) {
+    code = String(code || "");
+    if (/^[A-Z]{2}$/.test(code) && code !== "XX" && code !== "T1" && visRegion) {
+      try { return visRegion.of(code) || code; } catch (e) { return code; }
+    }
+    return code === "XX" || code === "T1" ? "Unknown" : code;
+  }
+  function visDevice(t) { t = String(t || ""); return t === "Unknown" ? t : capital(t.toLowerCase()); }
+
+  /* a card's rows: named, the same names added together, biggest first */
+  function visRows(key, d) {
+    var name = key === "pages" ? visPageName : key === "countries" ? visCountry : key === "devices" ? visDevice : function (n) { return n; };
+    var by = {}, list = [];
+    (d[key] || []).forEach(function (r) {
+      var n = name(r.name);
+      if (!by[n]) { by[n] = { name: n, visits: 0, views: 0 }; list.push(by[n]); }
+      by[n].visits += Number(r.visits || 0); by[n].views += Number(r.views || 0);
+    });
+    var m = vis.metric, o = m === "visits" ? "views" : "visits";
+    return list.filter(function (r) { return r[m] > 0; })
+      .sort(function (a, b) { return b[m] - a[m] || b[o] - a[o] || a.name.localeCompare(b.name); });
+  }
+
+  /* ---------- times ---------- */
+  var VIS_TZ = "Asia/Colombo";
+  function visWhen(point, bucket, long) {
+    if (bucket === "hour") {
+      var dt = new Date(point.t);
+      return dt.toLocaleTimeString("en-GB", { timeZone: VIS_TZ, hour: "numeric", hour12: true }).replace(/^0/, "12")
+        .replace(/\s/g, " ") + (long ? " (Sri Lanka time)" : "");
+    }
+    var day = new Date(point.t + "T12:00:00Z");
+    return day.toLocaleDateString("en-GB", long ? { weekday: "short", day: "numeric", month: "long", timeZone: "UTC" } : { day: "numeric", month: "short", timeZone: "UTC" });
+  }
+
+  /* ---------- the chart (one line: visits or page views) ---------- */
+  function visChart(d) {
+    var box = $("[data-vchart]", visPanel);
+    if (!box) return;
+    var pts = d.series || [], m = vis.metric, word = m === "visits" ? "visits" : "page views";
+    var W = Math.max(260, Math.round(box.clientWidth || 600)), H = W < 500 ? 180 : 230;
+    var L = 44, R = 12, T = 12, B = 28, iw = W - L - R, ih = H - T - B;
+    var max = 0;
+    pts.forEach(function (p) { if (p[m] > max) max = p[m]; });
+    // round lines on the scale: steps of 1, 2, 5, 10, 20, 50 …, about four of them
+    var raw = Math.max(1, max / 4), pow = Math.pow(10, Math.floor(Math.log(raw) / Math.LN10)), f = raw / pow;
+    var step = Math.max(1, (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * pow);
+    var top = Math.max(4 * step, Math.ceil(max / step) * step);
+    var x = function (i) { return L + (pts.length < 2 ? iw / 2 : (i * iw) / (pts.length - 1)); };
+    var y = function (v) { return T + ih - (v / top) * ih; };
+    var svg = '<svg class="vis-chart__svg" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + " " + H + '" aria-hidden="true" focusable="false">';
+    for (var g = 0; g <= top + 0.0001; g += step) {
+      var gy = Math.round(y(g)) + 0.5;
+      svg += '<line class="vis-chart__grid" x1="' + L + '" x2="' + (W - R) + '" y1="' + gy + '" y2="' + gy + '"/>' +
+        '<text class="vis-chart__tick" x="' + (L - 8) + '" y="' + (gy + 4) + '" text-anchor="end">' + visNum(g) + "</text>";
+    }
+    // x labels: a few, never crowded
+    // about one label per 64px, at a round step (every 1, 2, 3, 6 hours; 1, 2, 5, 7 days)
+    var fit = Math.max(2, Math.floor(iw / 64)), steps = d.bucket === "hour" ? [1, 2, 3, 6, 12] : [1, 2, 5, 7, 10, 15];
+    var every = steps.filter(function (n) { return Math.ceil(pts.length / n) <= fit; })[0] || steps[steps.length - 1];
+    pts.forEach(function (p, i) {
+      if (i % every !== 0) return;
+      var anchor = i === 0 ? "start" : (i === pts.length - 1 ? "end" : "middle");
+      svg += '<text class="vis-chart__tick" x="' + x(i) + '" y="' + (H - 8) + '" text-anchor="' + anchor + '">' + esc(visWhen(p, d.bucket)) + "</text>";
+    });
+    if (pts.length) {
+      svg += '<path class="vis-chart__line" d="' + pts.map(function (p, i) { return (i ? "L" : "M") + x(i).toFixed(1) + " " + y(p[m]).toFixed(1); }).join(" ") + '"/>';
+      if (pts.length === 1) svg += '<circle class="vis-chart__dot" cx="' + x(0) + '" cy="' + y(pts[0][m]) + '" r="4"/>';
+    }
+    svg += '<line class="vis-chart__cross" data-vcross x1="0" x2="0" y1="' + T + '" y2="' + (T + ih) + '" hidden/>' +
+      '<circle class="vis-chart__dot" data-vdot r="4.5" cx="0" cy="0" hidden/></svg>';
+    var total = pts.reduce(function (s, p) { return s + p[m]; }, 0);
+    box.innerHTML = svg + '<div class="vis-chart__tip" data-vtip hidden></div>';
+    box.onpointerleave = function () { if (document.activeElement !== box) visPoint(-1); };
+    box.setAttribute("aria-label", capital(word) + " " + (d.bucket === "hour" ? "by hour today" : "by day") + ": " + visNum(total) + " in all, the most " + visNum(max) +
+      ". Use the left and right arrow keys to read each " + (d.bucket === "hour" ? "hour" : "day") + ", or open “Show as a table”.");
+    box._vis = { pts: pts, x: x, y: y, m: m, word: word, bucket: d.bucket, W: W };
+    if (vis.point >= pts.length) vis.point = -1;
+    if (vis.point >= 0) visPoint(vis.point);
+  }
+  function visPoint(i) {
+    var box = $("[data-vchart]", visPanel), c = box && box._vis;
+    if (!c) return;
+    var cross = $("[data-vcross]", box), dot = $("[data-vdot]", box), tip = $("[data-vtip]", box), live = $("[data-vlive]", visPanel);
+    if (i < 0 || !c.pts.length) { cross.setAttribute("hidden", ""); dot.setAttribute("hidden", ""); tip.hidden = true; vis.point = -1; return; }
+    i = Math.max(0, Math.min(c.pts.length - 1, i));
+    vis.point = i;
+    var p = c.pts[i], px = c.x(i), py = c.y(p[c.m]);
+    cross.setAttribute("x1", px); cross.setAttribute("x2", px); cross.removeAttribute("hidden");
+    dot.setAttribute("cx", px); dot.setAttribute("cy", py); dot.removeAttribute("hidden");
+    var text = visWhen(p, c.bucket, true) + ": " + visNum(p[c.m]) + " " + (p[c.m] === 1 ? c.word.replace(/s$/, "") : c.word);
+    tip.innerHTML = "<span>" + esc(visWhen(p, c.bucket, true)) + "</span><strong>" + visNum(p[c.m]) + "</strong> " + esc(c.word);
+    tip.hidden = false;
+    var tw = tip.offsetWidth || 140;
+    tip.style.left = Math.max(0, Math.min(c.W - tw, px - tw / 2)) + "px";
+    tip.style.top = Math.max(0, py - 58) + "px";
+    if (live) live.textContent = text;
+  }
+
+  /* ---------- the panel ---------- */
+  function visProblemHTML(p) {
+    var t;
+    if (p.kind === "setup") {
+      t = "<p><strong>Visitors isn’t set up yet.</strong> The Cloudflare details still need to be added to Supabase" +
+        (p.missing && p.missing.length ? " (missing: " + p.missing.map(function (n) { return "<code>" + esc(n) + "</code>"; }).join(", ") + ")" : "") +
+        ". Follow README → Visitors, steps 1 to 4, then click Try again.</p>";
+    } else if (p.kind === "deploy") {
+      t = "<p><strong>Visitors isn’t switched on yet.</strong> The “analytics” Edge Function hasn’t been added to Supabase. Follow README → Visitors, then click Try again.</p>";
+    } else if (p.kind === "denied") {
+      t = "<p>Only admins can see the visitor numbers. Sign out and back in, then try again.</p>";
+    } else if (p.kind === "cloudflare") {
+      t = "<p><strong>Cloudflare didn’t answer just now,</strong> so there are no numbers to show. Try again in a few minutes. If it keeps happening, check the token and IDs in README → Visitors.</p>" +
+        (p.detail ? '<p class="vis-detail">Cloudflare said: ' + esc(p.detail) + "</p>" : "");
+    } else if (p.kind === "offline") {
+      t = "<p><strong>The visitor numbers couldn’t be loaded.</strong> Check your internet connection. If you’ve only just set this up, check the “analytics” Edge Function is deployed (README → Visitors).</p>";
+    } else {
+      t = "<p>The visitor numbers couldn’t be loaded (" + esc(p.detail || "unknown problem") + "). Try again in a few minutes.</p>";
+    }
+    return '<div class="notice" role="status">' + t + '<p><button class="text-btn" type="button" data-vact="retry">Try again</button></p></div>';
+  }
+
+  function renderVisitors() {
+    if (!visPanel) return;
+    var got = vis.got[vis.period], d = got && got.d;
+    var head = '<div class="panel-head"><div><p class="eyebrow">Website</p><h1 class="panel-title" tabindex="-1">Visitors</h1></div>' +
+      '<div class="panel-actions"><button class="btn btn--outline" type="button" data-vact="refresh"' + (vis.loading ? ' aria-disabled="true"' : "") + ">" + icon("i-refresh") + "<span>" + (vis.loading && d ? "Refreshing…" : "Refresh") + "</span></button></div></div>";
+    var periods = '<fieldset class="vis-period"><legend class="visually-hidden">Period</legend>' + VIS_PERIODS.map(function (p) {
+      return '<label class="vis-period__opt"><input type="radio" name="vis-period" value="' + p[0] + '"' + (vis.period === p[0] ? " checked" : "") + "><span>" + p[1] + "</span></label>";
+    }).join("") + "</fieldset>";
+    var body;
+    if (!d && vis.problem) body = visProblemHTML(vis.problem);
+    else if (!d) body = '<p class="loading-block" role="status">Loading the visitor numbers…</p>';
+    else {
+      var stat = function (key, label, n) {
+        return '<button class="vis-stat" type="button" data-vmetric="' + key + '" aria-pressed="' + (vis.metric === key) + '">' +
+          '<span class="vis-stat__label">' + label + '</span><span class="vis-stat__num">' + visNum(n) + "</span></button>";
+      };
+      var tableRows = (d.series || []).map(function (p) {
+        return "<tr><th scope=\"row\">" + esc(d.bucket === "hour" ? visWhen(p, d.bucket) : visWhen(p, d.bucket, true)) + "</th><td>" + visNum(p.visits) + "</td><td>" + visNum(p.views) + "</td></tr>";
+      }).join("");
+      var updated = new Date(d.generatedAt || Date.now()).toLocaleTimeString("en-GB", { timeZone: VIS_TZ, hour: "numeric", minute: "2-digit", hour12: true });
+      body =
+        (vis.problem ? visProblemHTML(vis.problem) : "") +
+        '<div class="vis-stats" role="group" aria-label="Totals (click one to see it on the chart)">' + stat("visits", "Visits", d.totals.visits) + stat("views", "Page views", d.totals.views) + "</div>" +
+        '<div class="vis-chart" data-vchart tabindex="0" role="group" aria-roledescription="chart"></div>' +
+        '<p class="visually-hidden" aria-live="polite" data-vlive></p>' +
+        '<details class="vis-table"><summary>Show as a table</summary><div class="table-scroll"><table><thead><tr><th scope="col">' + (d.bucket === "hour" ? "Hour (Sri Lanka time)" : "Day") +
+          '</th><th scope="col">Visits</th><th scope="col">Page views</th></tr></thead><tbody>' + tableRows + "</tbody></table></div></details>" +
+        '<div class="vis-grid">' + VIS_CARDS.map(function (c) { return visCardHTML(c[0], c[1], d); }).join("") + "</div>" +
+        '<p class="field__hint vis-foot">From Cloudflare Web Analytics, without bots and without the dashboard (/admin). A <strong>visit</strong> is someone arriving from another website or typing the address; one visit can have several <strong>page views</strong>. ' +
+        "Sri Lanka time. Updated " + esc(updated) + "; the numbers are refreshed at most every 10 minutes.</p>";
+    }
+    // keep the keyboard where it was (also across "Loading…", until the button is back)
+    var want = (document.activeElement && visPanel.contains(document.activeElement) ? focusKey(document.activeElement) : null) || vis.refocus;
+    visPanel.innerHTML = head + periods + body;
+    if (d) visChart(d);
+    var el = want && ($(want, visPanel) || (/data-vact/.test(want) && $("[data-vact]", visPanel)));
+    if (el) { el.focus(); vis.refocus = null; } else vis.refocus = want || null;
+  }
+  function focusKey(el) {
+    if (el.name === "vis-period") return 'input[name="vis-period"][value="' + el.value + '"]';
+    if (el.hasAttribute("data-vmetric")) return '[data-vmetric="' + el.getAttribute("data-vmetric") + '"]';
+    if (el.hasAttribute("data-vmore")) return '[data-vmore="' + el.getAttribute("data-vmore") + '"]';
+    if (el.hasAttribute("data-vchart")) return "[data-vchart]";
+    if (el.hasAttribute("data-vact")) return '[data-vact="' + el.getAttribute("data-vact") + '"]';
+    return null;
+  }
+
+  function visCardHTML(key, title, d) {
+    var rows = visRows(key, d), m = vis.metric;
+    var open = !!vis.more[key], shown = rows.slice(0, open ? 20 : 5);
+    var topN = rows.length ? rows[0][m] : 0;
+    var id = "vis-" + key;
+    var list = shown.length
+      ? '<ol class="vis-list" id="' + id + '-list">' + shown.map(function (r, i) {
+          var w = topN ? Math.max(1, Math.round((r[m] / topN) * 100)) : 0;
+          return '<li class="vis-row" style="--w:' + w + '%"><span class="vis-row__rank">' + (i + 1) + '</span><span class="vis-row__name" title="' + esc(r.name) + '">' + esc(r.name) +
+            '</span><span class="vis-row__num">' + visNum(r[m]) + "</span></li>";
+        }).join("") + "</ol>"
+      : '<p class="vis-empty">' + (m === "visits" ? "No visits" : "No page views") + " in this period yet.</p>";
+    var more = rows.length > 5
+      ? '<button class="text-btn vis-more" type="button" data-vmore="' + key + '" aria-expanded="' + open + '" aria-controls="' + id + '-list">' + (open ? "Show less" : "Show more") + "</button>"
+      : "";
+    return '<section class="vis-card" aria-labelledby="' + id + '-title"><div class="vis-card__head"><h2 class="vis-card__title" id="' + id + '-title">' + title + '</h2><span class="vis-card__unit">' + (m === "visits" ? "Visits" : "Page views") + "</span></div>" + list + more + "</section>";
+  }
+
+  if (visPanel) {
+    visPanel.addEventListener("change", function (e) {
+      if (e.target.name !== "vis-period") return;
+      vis.period = e.target.value; vis.problem = null; vis.point = -1;
+      loadVisitors(false);
+    });
+    visPanel.addEventListener("click", function (e) {
+      var t = e.target.closest("[data-vact], [data-vmetric], [data-vmore]");
+      if (!t) return;
+      if (t.hasAttribute("data-vmetric")) { vis.metric = t.getAttribute("data-vmetric"); renderVisitors(); return; }
+      if (t.hasAttribute("data-vmore")) { var k = t.getAttribute("data-vmore"); vis.more[k] = !vis.more[k]; renderVisitors(); return; }
+      if (vis.loading) return;
+      if (document.activeElement === t) vis.refocus = '[data-vact="' + t.getAttribute("data-vact") + '"]';
+      loadVisitors(true);
+    });
+    // the chart: pointer → nearest point; arrow keys from the keyboard
+    visPanel.addEventListener("pointermove", function (e) {
+      var box = e.target.closest("[data-vchart]");
+      if (!box || !box._vis || !box._vis.pts.length) return;
+      var c = box._vis, rect = box.getBoundingClientRect(), px = e.clientX - rect.left, best = 0, bd = Infinity;
+      c.pts.forEach(function (p, i) { var dd = Math.abs(c.x(i) - px); if (dd < bd) { bd = dd; best = i; } });
+      if (best !== vis.point) visPoint(best);
+    });
+    visPanel.addEventListener("keydown", function (e) {
+      var box = e.target.closest("[data-vchart]");
+      if (!box || !box._vis) return;
+      var n = box._vis.pts.length, i = vis.point;
+      if (e.key === "ArrowRight") i = i < 0 ? 0 : i + 1;
+      else if (e.key === "ArrowLeft") i = i < 0 ? n - 1 : i - 1;
+      else if (e.key === "Home") i = 0;
+      else if (e.key === "End") i = n - 1;
+      else if (e.key === "Escape") i = -1;
+      else return;
+      e.preventDefault();
+      visPoint(i);
+    });
+    visPanel.addEventListener("focusout", function (e) { if (e.target.hasAttribute && e.target.hasAttribute("data-vchart")) visPoint(-1); });
+    var visResize = null;
+    window.addEventListener("resize", function () {
+      clearTimeout(visResize);
+      visResize = setTimeout(function () { var g = vis.got[vis.period]; if (!visPanel.hidden && g) visChart(g.d); }, 150);
+    });
+  }
 
   /* ------------------------------------------------------------------
      NEWSLETTER (09_newsletter.sql): the people who joined "the Curvana

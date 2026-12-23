@@ -722,3 +722,82 @@ input[aria-invalid="true"], select[aria-invalid="true"], textarea[aria-invalid="
 .nl-row__main { flex: 1 1 16rem; min-width: 0; }
 .nl-row__email { font-size: var(--font-size-md); line-height: 1.35; overflow-wrap: anywhere; }
 .nl-row.is-off .nl-row__email { color: var(--text-secondary); }
+
+/* ---------- Visitors (Cloudflare Web Analytics) ----------
+   Square corners, hairlines and black, like the rest of the dashboard.
+   The chart is one 2px black line; the two big numbers choose what it shows. */
+.vis-period { display: inline-flex; flex-wrap: wrap; margin: 0 0 var(--space-5); padding: 0; border: 0; }
+.vis-period__opt { position: relative; }
+.vis-period__opt input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.vis-period__opt span {
+  display: block; min-height: 2.75rem; padding: var(--space-3) var(--space-4);
+  border: var(--border-width-hairline) solid var(--text-primary); border-radius: 0;
+  margin-left: -1px; font-size: var(--font-size-xs); letter-spacing: var(--letter-spacing-wide); text-transform: uppercase;
+  background: var(--surface-page); color: var(--text-primary);
+}
+.vis-period__opt:first-of-type span { margin-left: 0; }
+.vis-period__opt input:checked + span { background: var(--color-ink); color: var(--text-inverse); }
+.vis-period__opt input:focus-visible + span { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+
+.vis-stats { display: grid; grid-template-columns: 1fr 1fr; border-top: var(--border-width-hairline) solid var(--border-strong); }
+.vis-stat {
+  display: grid; gap: var(--space-2); padding: var(--space-4) var(--space-4) var(--space-4) 0; text-align: left;
+  border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--text-secondary); cursor: pointer;
+}
+.vis-stat + .vis-stat { padding-left: var(--space-5); border-left: var(--border-width-hairline) solid var(--border-subtle); }
+.vis-stat[aria-pressed="true"] { color: var(--text-primary); border-bottom-color: var(--color-ink); }
+.vis-stat:hover { color: var(--text-primary); }
+.vis-stat:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.vis-stat__label { font-size: var(--font-size-2xs); letter-spacing: var(--letter-spacing-wider); text-transform: uppercase; }
+.vis-stat__num { font-size: clamp(2rem, 1.5rem + 2vw, 3rem); line-height: 1; font-variant-numeric: tabular-nums; }
+
+.vis-chart { position: relative; margin-top: var(--space-5); outline: none; }
+.vis-chart:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 4px; }
+.vis-chart__svg { display: block; max-width: 100%; overflow: visible; }
+.vis-chart__grid { stroke: var(--border-subtle); stroke-width: 1; }
+.vis-chart__tick { fill: var(--text-secondary); font: 11px/1 var(--font-body); font-variant-numeric: tabular-nums; }
+.vis-chart__line { fill: none; stroke: var(--color-ink); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.vis-chart__cross { stroke: var(--text-secondary); stroke-width: 1; stroke-dasharray: 3 3; }
+.vis-chart__dot { fill: var(--color-ink); stroke: var(--surface-page); stroke-width: 2; }
+.vis-chart__tip {
+  position: absolute; z-index: 1; pointer-events: none; white-space: nowrap;
+  padding: var(--space-2) var(--space-3); border-radius: 0; background: var(--color-ink); color: var(--text-inverse);
+  font-size: var(--font-size-xs); line-height: 1.4;
+}
+.vis-chart__tip span { display: block; opacity: 0.75; }
+.vis-chart__tip strong { font-weight: 500; }
+
+.vis-table { margin-top: var(--space-3); font-size: var(--font-size-xs); }
+.vis-table summary { display: inline-block; min-height: 2.75rem; padding-block: var(--space-3); cursor: pointer; color: var(--text-secondary); text-decoration: underline; text-underline-offset: 3px; }
+.vis-table summary:hover { color: var(--text-primary); }
+.vis-table .table-scroll { max-height: 22rem; overflow: auto; border-top: var(--border-width-hairline) solid var(--border-strong); }
+.vis-table table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.vis-table th, .vis-table td { padding: var(--space-2) var(--space-3) var(--space-2) 0; border-bottom: var(--border-width-hairline) solid var(--border-subtle); text-align: right; font-weight: 400; }
+.vis-table th:first-child { text-align: left; }
+.vis-table thead th { color: var(--text-secondary); font-size: var(--font-size-2xs); letter-spacing: var(--letter-spacing-wide); text-transform: uppercase; }
+
+.vis-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-5); margin-top: var(--space-6); }
+@media (max-width: 60rem) { .vis-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 40rem) { .vis-grid { grid-template-columns: minmax(0, 1fr); } }
+.vis-card { min-width: 0; padding: var(--space-4) var(--space-4) var(--space-3); border: var(--border-width-hairline) solid var(--border-subtle); border-radius: 0; background: var(--surface-card, var(--surface-page)); }
+.vis-card__head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); margin-bottom: var(--space-3); }
+.vis-card__title { font-size: var(--font-size-2xs); font-weight: 500; letter-spacing: var(--letter-spacing-wider); text-transform: uppercase; }
+.vis-card__unit { font-size: var(--font-size-2xs); color: var(--text-secondary); }
+.vis-list { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.vis-row {
+  position: relative; display: grid; grid-template-columns: 1.5rem minmax(0, 1fr) auto; align-items: center; gap: var(--space-2);
+  min-height: 2.25rem; padding: var(--space-1) var(--space-2); font-size: var(--font-size-sm); isolation: isolate;
+}
+/* the light bar behind each row: its width = its share of the top row */
+.vis-row::before { content: ""; position: absolute; z-index: -1; inset: 0 auto 0 0; width: var(--w, 0%); background: var(--color-panel); }
+.vis-row__rank { color: var(--text-secondary); font-size: var(--font-size-xs); font-variant-numeric: tabular-nums; }
+.vis-row__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vis-row__num { font-variant-numeric: tabular-nums; }
+.vis-empty { padding-block: var(--space-4); font-size: var(--font-size-sm); color: var(--text-secondary); }
+.vis-more { min-height: 2.75rem; margin-top: var(--space-1); padding-block: var(--space-3); border-bottom: 0; text-decoration: underline; text-underline-offset: 3px; }
+.vis-foot { margin-top: var(--space-5); max-width: 48rem; }
+.vis-detail { margin-top: var(--space-2); font-size: var(--font-size-xs); color: var(--text-secondary); word-break: break-word; }
+@media (forced-colors: active) {
+  .vis-row::before { background: Highlight; opacity: 0.25; }
+  .vis-chart__line { stroke: CanvasText; }
+}
