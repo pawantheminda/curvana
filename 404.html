@@ -43,7 +43,7 @@
 
 <a class="skip-link" href="#main">Skip to content</a>
 
-<!-- The header, menu drawer and footer are the same on every page (index, shop, size-guide, product, wishlist, bag, checkout, order, account, privacy, 404). If you change one, change them all (in 404.html every link starts with "/"). -->
+<!-- The header, menu drawer and footer are the same on every page (index, shop, size-guide, product, wishlist, bag, checkout, order, account, privacy, terms, returns, 404). If you change one, change them all (in 404.html every link starts with "/"). -->
 <!-- ===================== Header and menu (the same on every page) ===================== -->
 <header class="site-header" data-header>
   <div class="site-header__inner">
@@ -183,16 +183,20 @@
         <ul>
           <li><a href="/size-guide.html">Size guide</a></li>
           <li><a href="/size-guide.html#delivery">Delivery</a></li>
+          <li><a href="/returns.html">Returns</a></li>
+          <li><a href="/terms.html">Terms</a></li>
           <li><a href="/privacy.html">Privacy</a></li>
         </ul>
       </nav>
       <div class="site-footer__col">
         <h2 class="site-footer__label">Contact</h2>
         <ul>
-          <li><a class="wa-general" href="https://wa.me/94703699555" target="_blank" rel="noopener">WhatsApp<span class="visually-hidden">: <span class="wa-num">070 369 9555</span></span></a></li>
+          <li><a class="wa-general" href="https://wa.me/94703699555" target="_blank" rel="noopener">WhatsApp <span class="site-footer__num wa-num">070 369 9555</span></a></li>
           <li><a href="mailto:hello@curvanaco.lk" data-email><span data-email-text>hello@curvanaco.lk</span></a></li>
           <li><a href="https://www.instagram.com/curvana.co" target="_blank" rel="noopener" data-instagram><span data-instagram-handle>@curvana.co</span></a></li>
         </ul>
+        <!-- the business name as registered, and its address (Site settings → Contact; hidden while it's empty) -->
+        <address class="site-footer__business"><span class="site-footer__legal">CURVANA AND CO</span><span data-business-address hidden></span></address>
       </div>
     </div>
   </div>

@@ -2691,8 +2691,12 @@
           '<div class="grid-2">' +
             input("st-email", "email", "Email address", s.email || "", { type: "email", max: 120, inputmode: "email", placeholder: "hello@curvanaco.lk" }) +
             input("st-instagram", "instagram", "Instagram username", s.instagram || "", { max: 60, placeholder: "curvana.co", hint: "Without the @." }) +
-          "</div>") +
-        section("s2", "Delivery &amp; exchanges", "Shown under “Delivery &amp; exchanges” on the size guide page and on every product page. While the delivery time is empty, the size guide says “We confirm it on WhatsApp”; while the charge is empty, it uses the delivery options below.",
+          "</div>" +
+          (Object.prototype.hasOwnProperty.call(s, "business_address")
+            ? textarea("st-address", "business_address", "Business address", s.business_address || "",
+                "Shown to everyone, in the footer of every page and on the Terms and Returns pages. Write it as on your business registration. Empty: no address is shown.", 3).replace('maxlength="4000"', 'maxlength="300"')
+            : '<div class="notice"><p>To add your business address, first run <strong>supabase/21_business_address.sql</strong> in Supabase → SQL Editor (see README → Business address), then reload this page.</p></div>')) +
+        section("s2", "Delivery &amp; exchanges", "Shown under “Delivery &amp; exchanges” on the size guide page and on every product page. The exchange policy is also on the Returns page. While the delivery time is empty, the size guide says “We confirm it on WhatsApp”; while the charge is empty, it uses the delivery options below.",
           '<div class="grid-2">' +
             input("st-dtime", "delivery_time", "Delivery time", s.delivery_time || "", { max: 120, placeholder: "e.g. 2–4 working days" }) +
             input("st-dcharge", "delivery_charge", "Delivery charge", s.delivery_charge || "", { max: 120, placeholder: "e.g. LKR 400" }) +
@@ -2923,6 +2927,7 @@
       })
     };
     if (f.tagline) { out.tagline = f.tagline.value.trim().replace(/[<>{}]/g, ""); out.size_range_text = f.size_range_text.value.trim().replace(/[<>{}]/g, ""); }
+    if (f.business_address) out.business_address = f.business_address.value.trim();
     if (f.customer_accounts) out.customer_accounts = f.customer_accounts.checked;
     if (f.koko_enabled) out.koko_enabled = f.koko_enabled.checked;
     if (f.colour_note) out.colour_note = f.colour_note.value.trim();
@@ -6001,7 +6006,7 @@
   function visNum(n) { return Number(n || 0).toLocaleString("en-GB"); }
   var VIS_PAGES = {
     "/": "Home page", "/index": "Home page", "/shop": "Shop (everything)", "/shop/new": "New in",
-    "/product": "Product pages", "/size-guide": "Size guide", "/privacy": "Privacy policy",
+    "/product": "Product pages", "/size-guide": "Size guide", "/privacy": "Privacy policy", "/terms": "Terms", "/returns": "Returns policy",
     "/bag": "Bag", "/checkout": "Checkout", "/order": "Order page", "/wishlist": "Wishlist",
     "/account": "My account", "/404": "Page not found"
   };

@@ -54,6 +54,12 @@
     whatsapp: { label: "Agree on WhatsApp", text: "Not sure yet? We'll sort out payment together when we confirm your order." }
   };
   var PAY_ORDER = ["cod", "bank", "whatsapp"];
+  /* the bag's "Bank transfer" line: only the ways that are on */
+  function payLine() {
+    var on = Array.isArray(settings().payment_methods) ? settings().payment_methods : ["bank"];
+    var t = ["cod", "bank"].filter(function (k) { return on.indexOf(k) > -1; }).map(function (k, i) { return i ? PAY[k].label.toLowerCase() : PAY[k].label; }).join(" or ");
+    return t ? "<li>" + t + "</li>" : "";
+  }
   /* order progress, as customers see it */
   var STATUS = { requested: "Received", confirmed: "Confirmed", shipped: "On its way", delivered: "Delivered", cancelled: "Cancelled" };
   var PAY_STATUS = { unpaid: "Not paid yet", paid: "Paid", refunded: "Refunded" };
@@ -584,7 +590,7 @@
           (blocked ? '<p class="bag-summary__warn" role="status">Please sort out the pieces marked above before checking out.</p>' : "") +
           '<a class="btn btn--solid btn--lg btn--block' + (blocked || !s.ok.length ? ' is-disabled" aria-disabled="true' : "") + '" href="checkout.html" data-checkout-link>Checkout</a>' +
           (s.ok.length ? '<a class="text-link bag-summary__wa" href="' + esc(waUrl(bagMessage(s))) + '" target="_blank" rel="noopener">' + icon("wa") + "Or send my bag on WhatsApp</a>" : "") +
-          '<ul class="assure"><li>Cash on delivery or bank transfer</li><li>Islandwide delivery across Sri Lanka</li><li>We confirm every order with you on WhatsApp</li></ul>' +
+          '<ul class="assure">' + payLine() + '<li>Islandwide delivery across Sri Lanka</li><li>We confirm every order with you on WhatsApp</li></ul>' +
         "</aside>" +
       "</div>";
       root.innerHTML = html;

@@ -989,6 +989,19 @@ img.swap-photo {
 /* the email address and the Instagram handle stay lower case */
 .site-footer__col a[data-email],
 .site-footer__col a[data-instagram] { text-transform: none; }
+.site-footer__num { white-space: nowrap; }
+/* the registered business name and address, under the contact links */
+.site-footer__business {
+  margin-top: var(--space-3);
+  font-size: var(--font-size-xs);
+  font-style: normal;
+  line-height: 1.6;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+.site-footer__legal { display: block; letter-spacing: 0.04em; color: var(--color-ink); }
+.site-footer__business [data-business-address] { display: block; white-space: pre-line; }
+.site-footer__business [data-business-address][hidden] { display: none; }
 .site-footer__col a:focus-visible { color: var(--color-ink); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.25em; }
 @media (hover: hover) and (pointer: fine) {
   .site-footer__col a:hover { color: var(--color-ink); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.25em; }

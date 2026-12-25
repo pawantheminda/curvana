@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Refund &amp; Return Policy — Curvana &amp; Co</title>
+<meta name="description" content="How exchanges, returns and refunds work at Curvana &amp; Co: what can be exchanged, damaged or incorrect items, and when we refund.">
+<meta name="theme-color" content="#F7F4EF">
+<link rel="canonical" href="https://curvanaco.lk/returns">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Curvana &amp; Co">
+<meta property="og:title" content="Refund &amp; Return Policy — Curvana &amp; Co">
+<meta property="og:description" content="How exchanges, returns and refunds work at Curvana &amp; Co: what can be exchanged, damaged or incorrect items, and when we refund.">
+<meta property="og:url" content="https://curvanaco.lk/returns">
+<meta property="og:image" content="https://curvanaco.lk/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+
+
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+
+<!-- Start connecting early to where the shop data comes from (Supabase) and its code (jsDelivr) -->
+<link rel="preconnect" href="https://tiiwkceozoyyauiozzky.supabase.co" crossorigin>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/components.css">
+<link rel="stylesheet" href="css/pages.css">
+</head>
+<body>
+<!-- Icons, used below with <use href="#i-…"> -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="i-wa" viewBox="0 0 24 24"><path fill="currentColor" d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38a9.9 9.9 0 0 0 4.74 1.21h.01c5.46 0 9.91-4.45 9.91-9.91A9.85 9.85 0 0 0 12.04 2Zm0 18.15h-.01a8.2 8.2 0 0 1-4.19-1.15l-.3-.18-3.12.82.83-3.04-.2-.31a8.22 8.22 0 0 1-1.26-4.38c0-4.54 3.7-8.24 8.25-8.24a8.2 8.2 0 0 1 8.24 8.25c0 4.54-3.7 8.23-8.24 8.23Zm4.52-6.16c-.25-.12-1.47-.72-1.69-.8-.23-.09-.39-.13-.56.12-.16.25-.64.81-.79.97-.14.17-.29.19-.54.06-.25-.12-1.05-.39-1.99-1.23-.74-.66-1.23-1.47-1.38-1.72-.14-.25-.01-.38.11-.51.11-.11.25-.29.37-.43.13-.15.17-.25.25-.42.08-.17.04-.31-.02-.43-.06-.12-.56-1.34-.76-1.84-.2-.48-.41-.42-.56-.43h-.48a.92.92 0 0 0-.67.31c-.23.25-.87.85-.87 2.07 0 1.22.89 2.4 1.02 2.57.12.17 1.75 2.67 4.23 3.74.59.26 1.05.41 1.41.52.59.19 1.13.16 1.56.1.48-.07 1.47-.6 1.67-1.18.21-.58.21-1.07.15-1.18-.06-.1-.23-.17-.48-.29Z"/></symbol>
+  <symbol id="i-arrow-r" viewBox="0 0 24 24"><path d="M3 12h17M14 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square"/></symbol>
+  <symbol id="i-arrow-l" viewBox="0 0 24 24"><path d="M21 12H4M10 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16" fill="none" stroke="currentColor" stroke-width="1.5"/></symbol>
+  <symbol id="i-insta" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4.2"/></g><circle cx="17.4" cy="6.6" r="0.9" fill="currentColor"/></symbol>
+  <symbol id="i-mail" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="5" width="18" height="14"/><path d="M3 6l9 7 9-7"/></g></symbol>
+  <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></g></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="1.5"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5"><rect x="6.5" y="2.5" width="11" height="19" rx="1.5"/><path d="M10.5 18.5h3"/></g></symbol>
+  <symbol id="i-bag" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M5 8h14l-1 12H6L5 8z"/><path d="M9 8a3 3 0 0 1 6 0"/></g></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></g></symbol>
+  <symbol id="i-chev-l" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-chev-r" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+</svg>
+
+<a class="skip-link" href="#main">Skip to content</a>
+
+<!-- The header, menu drawer and footer are the same on every page (index, shop, size-guide, product, wishlist, bag, checkout, order, account, privacy, terms, returns, 404). If you change one, change them all (in 404.html every link starts with "/"). -->
+<!-- ===================== Header and menu (the same on every page) ===================== -->
+<header class="site-header" data-header>
+  <div class="site-header__inner">
+    <div class="site-header__start">
+      <button class="header-icon" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="site-drawer" data-drawer-open>
+        <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-menu"/></svg><span class="visually-hidden">Menu</span>
+      </button>
+      <button class="header-icon" type="button" aria-expanded="false" aria-controls="site-search" data-search-toggle>
+        <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-search"/></svg><span class="visually-hidden">Search</span>
+      </button>
+    </div>
+    <a class="logo" href="./"><picture><source srcset="images/curvana-logo.svg" type="image/svg+xml"><img class="logo__img" src="images/curvana-logo.png" width="1200" height="135" alt="Curvana &amp; Co"></picture></a>
+    <!-- Sign in / account menu (only when customer accounts are on: js/account.js), wishlist and bag (always) -->
+    <div class="site-header__tools">
+      <div class="account-slot" data-account-slot hidden></div>
+      <a class="header-icon" href="wishlist.html" aria-label="My wishlist" data-wishlist-link>
+        <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-heart"/></svg>
+        <span class="header-icon__count" data-wishlist-count hidden></span>
+      </a>
+      <a class="header-icon" href="bag.html" aria-label="My bag" data-bag-link>
+        <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-bag"/></svg>
+        <span class="header-icon__count" data-bag-count hidden></span>
+      </a>
+    </div>
+  </div>
+  <form class="site-search" id="site-search" role="search" action="shop.html" method="get" hidden data-search>
+    <div class="site-search__inner">
+      <label class="visually-hidden" for="site-search-q">Search the shop</label>
+      <input class="search-input" id="site-search-q" name="q" type="search" placeholder="Search dresses, tops, colours…" autocomplete="off" enterkeyhint="search">
+      <button class="btn btn--solid" type="submit">Search</button>
+    </div>
+  </form>
+</header>
+
+<dialog class="drawer" id="site-drawer" aria-label="Curvana &amp; Co, menu" data-drawer>
+  <div class="drawer__inner">
+    <div class="drawer__head">
+      <h2 class="logo" id="drawer-title"><picture><source srcset="images/curvana-logo.svg" type="image/svg+xml"><img class="logo__img" src="images/curvana-logo.png" width="1200" height="135" alt="Curvana &amp; Co"></picture></h2>
+      <button class="header-icon drawer__close" type="button" data-drawer-close>
+        <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-close"/></svg><span class="visually-hidden">Close the menu</span>
+      </button>
+    </div>
+    <nav class="drawer__nav" aria-label="Main">
+      <ul class="drawer__list">
+        <li><a href="./">Home</a></li>
+        <li>
+          <a href="shop.html">Shop</a>
+          <div class="drawer__cat-block">
+            <p class="drawer__label" id="drawer-cats">Categories</p>
+            <!-- filled in from the categories in the database (js: app.js) -->
+            <ul class="drawer__cats" aria-labelledby="drawer-cats" data-category-links="drawer">
+              <li><a href="shop/dresses">Dresses</a></li>
+              <li><a href="shop/tops">Tops</a></li>
+              <li><a href="shop/co-ord-sets">Co-ord sets</a></li>
+              <li><a href="shop/pants">Pants</a></li>
+              <li><a href="shop/skirts">Skirts</a></li>
+            </ul>
+          </div>
+        </li>
+        <li><a href="./#about">About</a></li>
+        <li><a href="./#contact">Contact</a></li>
+        <li><a href="size-guide.html">Size guide</a></li>
+      </ul>
+    </nav>
+    <div class="drawer__foot">
+      <a class="drawer__cta wa-general" href="https://wa.me/94703699555" target="_blank" rel="noopener">
+        <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-wa"/></svg>Order on WhatsApp
+      </a>
+      <ul class="drawer__contact">
+        <li><a href="mailto:hello@curvanaco.lk" data-email><span data-email-text>hello@curvanaco.lk</span></a></li>
+        <li><a href="https://www.instagram.com/curvana.co" target="_blank" rel="noopener" data-instagram><span data-instagram-handle>@curvana.co</span></a></li>
+      </ul>
+    </div>
+  </div>
+</dialog>
+
+<!-- Refund & Return Policy. The exchange conditions come from the dashboard: Site settings →
+     Delivery & exchanges → Exchange policy (app.js initDelivery), so change them there.
+     The refund rules are written here. -->
+<main id="main" class="page">
+  <div class="container">
+    <header class="page__head">
+      <p class="eyebrow">Returns</p>
+      <h1 class="page__title">Refund &amp; Return Policy.</h1>
+      <p class="page__lead">How exchanges, returns and refunds work. Last updated: 25 December 2026.</p>
+    </header>
+
+    <div class="prose">
+      <p>If something isn't right, we'll exchange it where we can, under the <a href="#exchanges">exchange policy</a> below. We give a refund only when an exchange isn't possible. Please message us before you send anything back.</p>
+
+      <h2 id="refunds">When we give a refund</h2>
+      <ul>
+        <li><strong>Your item arrived damaged, defective or incorrect</strong>, you told us in time, and we can't replace it with the same piece.</li>
+        <li><strong>Your item qualifies for an exchange</strong>, but the size you want is out of stock and nothing else suits you. We refund your money; we don't give store credit instead.</li>
+        <li><strong>We can't supply something you've paid for.</strong></li>
+      </ul>
+      <h2 id="sale">Sale and final-sale items</h2>
+      <p>We don't exchange or refund sale or final-sale items for size or preference. But if a sale item arrives damaged, defective or incorrect, tell us within 48 hours of delivery and we'll exchange it or refund it, as we would any other item.</p>
+
+      <h2 id="change-of-mind">Change of mind</h2>
+      <p>We don't refund for a change of mind. This doesn't affect any rights you have under Sri Lankan consumer law.</p>
+
+      <h2 id="how-refunds">How refunds are paid</h2>
+      <ul>
+        <li>If you need to return the item, we check it first and then tell you whether the refund is approved.</li>
+        <li><strong>Paid by card (PayHere):</strong> we refund the same card. Your bank decides how long it takes to show on your statement.</li>
+        <li><strong>Paid by bank transfer:</strong> we refund a bank account in your name. We'll ask you for the details.</li>
+        <li>We send refunds within 3 working days of approving them.</li>
+        <li>We refund the full price you paid for the item. Once your order has been sent, the original delivery charge isn't refunded.</li>
+      </ul>
+
+      <h2 id="delivery-costs">Delivery costs for exchanges</h2>
+      <p>If you exchange for size or preference, you pay the return and redelivery charges. If we made a mistake (a wrong, damaged or defective item), we pay the delivery costs of the exchange.</p>
+
+      <h2 id="cancelling">Cancelling before we send your order</h2>
+      <p>Message us on WhatsApp with your order number before your order is sent. If you've already paid, we refund you in full, including the delivery charge.</p>
+
+      <h2 id="exchanges">Exchange policy</h2>
+      <div data-delivery="exchange"><p>Our exchange policy should appear here. If you can't see it, message us on WhatsApp and we'll send it to you.</p></div>
+
+      <h2 id="contact">Contact us</h2>
+      <ul>
+        <li><strong>Business name:</strong> CURVANA AND CO</li>
+        <li><strong>WhatsApp:</strong> <a class="wa-general wa-num" href="https://wa.me/94703699555" target="_blank" rel="noopener">070 369 9555</a></li>
+        <li><strong>Email:</strong> <a href="mailto:hello@curvanaco.lk" data-email><span data-email-text>hello@curvanaco.lk</span></a></li>
+        <li data-business-row hidden><strong>Address:</strong> <span data-business-address hidden></span></li>
+      </ul>
+    </div>
+  </div>
+</main>
+
+<!-- ===================== Footer (the same on every page) =====================
+     Left: "Join the Curvana list" (app.js sends the address to the database:
+     subscribe_newsletter, supabase/09_newsletter.sql; no emails are sent).
+     Right: Shop / Help / Contact (the Shop links come from the categories).
+     Under a line: the logo and © (the year is filled in by app.js). -->
+<footer class="site-footer">
+  <div class="site-footer__inner">
+    <section class="newsletter" aria-labelledby="newsletter-title">
+      <div class="newsletter__inner">
+        <h2 class="newsletter__title" id="newsletter-title">Join the Curvana list</h2>
+        <p class="newsletter__text">Be the first to hear about new arrivals, restocks and <span class="newsletter__nowrap">member-only</span> offers.</p>
+        <form class="newsletter__form" data-newsletter novalidate>
+          <label class="visually-hidden" for="newsletter-email">Email address</label>
+          <input class="newsletter__input" id="newsletter-email" name="email" type="email" placeholder="E-MAIL" autocomplete="email" autocapitalize="off" spellcheck="false" maxlength="254" required aria-describedby="newsletter-msg">
+          <!-- left empty by people; bots that fill in every box are ignored -->
+          <div class="newsletter__trap" aria-hidden="true"><label for="newsletter-company">Company</label><input id="newsletter-company" name="company" type="text" tabindex="-1" autocomplete="off"></div>
+          <button class="newsletter__btn" type="submit">Subscribe</button>
+        </form>
+        <p class="newsletter__msg" id="newsletter-msg" role="status" aria-live="polite"></p>
+        <noscript><p class="newsletter__msg">Please turn on JavaScript to sign up.</p></noscript>
+        <p class="newsletter__note">No spam. Unsubscribe any time. <a href="privacy.html#newsletter">Privacy policy</a></p>
+      </div>
+    </section>
+    <div class="site-footer__links">
+      <nav class="site-footer__col" aria-labelledby="footer-shop">
+        <h2 class="site-footer__label" id="footer-shop">Shop</h2>
+        <ul data-category-links="footer">
+          <li><a href="shop/new">New in</a></li>
+          <li><a href="shop/dresses">Dresses</a></li>
+          <li><a href="shop/tops">Tops</a></li>
+          <li><a href="shop/co-ord-sets">Co-ord sets</a></li>
+          <li><a href="shop/pants">Pants</a></li>
+          <li><a href="shop/skirts">Skirts</a></li>
+        </ul>
+      </nav>
+      <nav class="site-footer__col" aria-labelledby="footer-help">
+        <h2 class="site-footer__label" id="footer-help">Help</h2>
+        <ul>
+          <li><a href="size-guide.html">Size guide</a></li>
+          <li><a href="size-guide.html#delivery">Delivery</a></li>
+          <li><a href="returns.html">Returns</a></li>
+          <li><a href="terms.html">Terms</a></li>
+          <li><a href="privacy.html">Privacy</a></li>
+        </ul>
+      </nav>
+      <div class="site-footer__col">
+        <h2 class="site-footer__label">Contact</h2>
+        <ul>
+          <li><a class="wa-general" href="https://wa.me/94703699555" target="_blank" rel="noopener">WhatsApp <span class="site-footer__num wa-num">070 369 9555</span></a></li>
+          <li><a href="mailto:hello@curvanaco.lk" data-email><span data-email-text>hello@curvanaco.lk</span></a></li>
+          <li><a href="https://www.instagram.com/curvana.co" target="_blank" rel="noopener" data-instagram><span data-instagram-handle>@curvana.co</span></a></li>
+        </ul>
+        <!-- the business name as registered, and its address (Site settings → Contact; hidden while it's empty) -->
+        <address class="site-footer__business"><span class="site-footer__legal">CURVANA AND CO</span><span data-business-address hidden></span></address>
+      </div>
+    </div>
+  </div>
+  <div class="site-footer__base">
+    <a class="site-footer__logo" href="./"><picture><source srcset="images/curvana-logo.svg" type="image/svg+xml"><img src="images/curvana-logo.png" width="1200" height="135" alt="Curvana &amp; Co, home" loading="lazy" decoding="async"></picture></a>
+    <p class="site-footer__copy">&copy; <span data-year>2026</span> Curvana &amp; Co · Sizes <span data-size-range>L–4XL</span> · Made in Sri Lanka</p>
+  </div>
+</footer>
+
+<!-- Data: products and site settings come from Supabase (js/supabase-config.js).
+     supabase-js is pinned to one version; "integrity" makes the browser refuse the file if the CDN ever changes it.
+     To upgrade: change the version in the address AND the integrity value (see README, "Supabase setup"). -->
+<script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js" integrity="sha384-FwcSWLQVADltHPNUvAcFYVAWQOxfo21+ooyn1d4/w2k41CctUzs4Fn9o3nO11RE7" crossorigin="anonymous"></script>
+<script src="js/supabase-config.js"></script>
+<script src="js/account.js"></script>
+<script src="js/cart.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

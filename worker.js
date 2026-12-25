@@ -30,7 +30,7 @@
         → the pages for Google, with every category that's switched on and
           every product on the shop, read from the database. If the
           database can't be reached, the sitemap.xml file is sent instead.
-     /, /size-guide, /privacy (and every page above)
+     /, /size-guide, /privacy, /terms, /returns (and every page above)
         → the page with the shop's size range and tagline as they are now
           (Settings → Sizes and Site settings, supabase/20_sizes.sql)
           written into its title, descriptions, link preview and text:
@@ -55,9 +55,10 @@ const PRODUCT_CACHE_SECONDS = 60;
 /* old category addresses → where those pieces are now (the same as OLD_CATEGORY_SLUGS in app.js) */
 const OLD_SLUGS = { shirts: "tops", "co-ords": "co-ord-sets", coords: "co-ord-sets" };
 /* the main pages, for the sitemap (the same as sitemap.xml) */
-const PAGES = ["/", "/shop", "/shop/new", "/size-guide", "/privacy"];
+const PAGES = ["/", "/shop", "/shop/new", "/size-guide", "/terms", "/returns", "/privacy"];
 /* the pages that only need the size range and tagline written in (wrangler.jsonc sends these here) */
-const BRAND_PAGES = new Set(["/", "/index.html", "/size-guide", "/size-guide.html", "/privacy", "/privacy.html"]);
+const BRAND_PAGES = new Set(["/", "/index.html", "/size-guide", "/size-guide.html", "/privacy", "/privacy.html",
+  "/terms", "/terms.html", "/returns", "/returns.html"]);
 const SLUG_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -68,7 +69,7 @@ export default {
 
     if (path === "/sitemap.xml") return sitemap(request, env);
 
-    // the pages with the size range in them: the home page, size guide, privacy
+    // the pages with the size range in them: the home page, size guide, privacy, terms, returns
     if (BRAND_PAGES.has(path)) return brandPage(request, env);
 
     // /shop and /shop.html: old category links move to the clean address
@@ -538,7 +539,7 @@ function withBrand(rw, b, title, descriptions) {
   if (b.sizesLive) rw = rw.on("#sizeTable", { element(e) { e.setInnerContent(sizeTableHTML(b), { html: true }); } });
   return rw;
 }
-/* /, /size-guide, /privacy: the file, with the brand words written in */
+/* /, /size-guide, /privacy, /terms, /returns: the file, with the brand words written in */
 async function brandPage(request, env) {
   const url = new URL(request.url);
   // (without "has it changed?" headers: the words can change while the file doesn't)

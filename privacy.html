@@ -44,7 +44,7 @@
 
 <a class="skip-link" href="#main">Skip to content</a>
 
-<!-- The header, menu drawer and footer are the same on every page (index, shop, size-guide, product, wishlist, bag, checkout, order, account, privacy, 404). If you change one, change them all (in 404.html every link starts with "/"). -->
+<!-- The header, menu drawer and footer are the same on every page (index, shop, size-guide, product, wishlist, bag, checkout, order, account, privacy, terms, returns, 404). If you change one, change them all (in 404.html every link starts with "/"). -->
 <!-- ===================== Header and menu (the same on every page) ===================== -->
 <header class="site-header" data-header>
   <div class="site-header__inner">
@@ -121,22 +121,21 @@
   </div>
 </dialog>
 
-<!-- Privacy policy.
-     Anything in [To confirm: …] still needs a decision from the shop. Search this file for
-     "To confirm", change the text, and remove the brackets. See README → Customer accounts. -->
+<!-- Privacy policy. -->
 <main id="main" class="page">
   <div class="container">
     <header class="page__head">
       <p class="eyebrow">Privacy</p>
       <h1 class="page__title">Privacy policy.</h1>
-      <p class="page__lead">How Curvana &amp; Co looks after your personal information. Last updated: 21 December 2026.</p>
+      <p class="page__lead">How Curvana &amp; Co looks after your personal information. Last updated: 25 December 2026.</p>
     </header>
 
     <div class="prose">
       <p>We keep this short and plain. If anything isn't clear, email us at <a href="mailto:hello@curvanaco.lk">hello@curvanaco.lk</a> and we'll explain.</p>
 
       <h2 id="who">Who we are</h2>
-      <p>Curvana &amp; Co is a plus-size clothing shop in Sri Lanka. We sell through this website and on WhatsApp. We're responsible for the information described here. <span class="placeholder">[To confirm: the business's registered name and address, if you'd like to show them here.]</span></p>
+      <p>Curvana &amp; Co is a plus-size clothing shop in Sri Lanka. We sell through this website and on WhatsApp. The business is registered as <strong>CURVANA AND CO</strong>, and it's responsible for the information described here.</p>
+      <p data-business-row hidden>Our address: <span data-business-address hidden></span></p>
 
       <h2 id="what">What we store</h2>
       <h3>If you just browse</h3>
@@ -147,11 +146,14 @@
       <ul>
         <li><strong>The order</strong>: its number, the pieces, sizes, quantities and prices, the delivery option and charge, the way you chose to pay, and whether it has been paid.</li>
         <li><strong>Your contact and delivery details</strong>: your name, mobile number, delivery address, city, district and postal code, your email address if you give it, and any note you add.</li>
+        <li><strong>Your payment slip</strong>, if you pay by bank transfer and upload it on your order page. Only we can see it. We keep it with your order for 6 years.</li>
         <li><strong>Its progress</strong>, and any message we send you about it.</li>
         <li><strong>A scrambled code made from your internet (IP) address</strong> (not the address itself), only to stop people sending lots of fake orders. It's deleted after 2 days.</li>
       </ul>
       <p>After you order, you get a private link to your order page. Anyone who has that link can see the order's number, pieces, totals, progress, and the name and city on it (never your phone number, email or street address), so please don't share it. The link stops working after 90 days.</p>
       <p>When you send your order to us on WhatsApp, WhatsApp handles that message like any other.</p>
+
+      <p>If you pay by card (once card payments are available), you enter your card details with <strong>PayHere</strong>, not with us. We never see or store your card number.</p>
 
       <h3>If you create an account</h3>
       <ul>
@@ -165,46 +167,54 @@
       <h3>If you join our list</h3>
       <p>If you sign up to the Curvana list at the bottom of any page, we store <strong>your email address</strong>, the date you signed up and which page you signed up on. More in <a href="#newsletter">Our email list</a> below.</p>
 
+      <h3>If you ask us to tell you when a piece is back in stock</h3>
+      <p>We store <strong>your email address</strong>, the piece, colour and size you asked about, the date you asked, and whether we've emailed you. To stop fake requests, we also keep a scrambled code made from your internet (IP) address (not the address itself) for about 1 day.</p>
+
       <h3>Small technical details</h3>
-      <p>Like every website, the companies that host ours keep short technical logs (for example your IP address and browser type) to keep the website running and secure. This website keeps a few things in your browser: your wishlist and bag, a copy of your last order while you're on its page, and a sign-in key if you have an account. We don't use advertising or tracking cookies, and we don't use analytics. <span class="placeholder">[To confirm: if you ever add Google Analytics, a Meta Pixel or similar, this section must change.]</span></p>
+      <p>Like every website, the companies that host ours keep short technical logs (for example your IP address and browser type) to keep the website running and secure. This website keeps a few things in your browser: your wishlist and bag, a copy of your last order while you're on its page, and a sign-in key if you have an account. We don't use advertising or tracking cookies.</p>
+      <p>To see how many people visit and which pages they look at, we use <strong>Cloudflare Web Analytics</strong>. It doesn't use cookies or store anything in your browser. It gives us totals, such as visits per page, the website people came from, their country and type of browser, and how fast pages load. We don't use it to identify you.</p>
 
       <h2 id="why">Why we use it</h2>
       <ul>
         <li>To run your account and keep you signed in.</li>
         <li>To keep your wishlist and bag on all your devices.</li>
         <li>To prepare and deliver your orders, and to contact you about them.</li>
+        <li>To email you when a piece you asked about is back in stock.</li>
         <li>To answer your questions.</li>
+        <li>To see how the website is used, in totals, so we can improve it.</li>
         <li>To keep the website and your account secure, and to stop fake orders.</li>
       </ul>
-      <p>We never sell or rent your information. We only send news and offers by email if you join our list yourself.</p>
+      <p>We never sell or rent your information. We only send news and offers by email if you join our list yourself, and back-in-stock emails only if you ask for them.</p>
 
       <h2 id="newsletter">Our email list</h2>
       <p>The &ldquo;Join the Curvana list&rdquo; box at the bottom of every page is optional. If you sign up:</p>
       <ul>
         <li><strong>What we keep:</strong> your email address, the date you signed up and the page you signed up on. To stop people signing up lots of addresses, we also keep a scrambled code made from your internet (IP) address (not the address itself) for 1 day.</li>
-        <li><strong>What it&rsquo;s for:</strong> telling you about new arrivals, restocks and member-only offers. Nothing else. We haven&rsquo;t started sending these emails yet; for now we only keep your address for when we do.</li>
+        <li><strong>What it&rsquo;s for:</strong> telling you about new arrivals, restocks and member-only offers. Nothing else. We haven&rsquo;t started sending these emails yet; when we do, they&rsquo;ll be sent through Brevo, our email service.</li>
         <li><strong>We never sell, rent or share your email address</strong> with anyone for their own marketing.</li>
-        <li><strong>To unsubscribe:</strong> reply to any of our emails, or email <a href="mailto:hello@curvanaco.lk">hello@curvanaco.lk</a> and ask to be taken off the list. We&rsquo;ll stop emailing you straight away.</li>
+        <li><strong>To unsubscribe:</strong> use the unsubscribe link at the bottom of any of these emails, or email <a href="mailto:hello@curvanaco.lk">hello@curvanaco.lk</a> and ask to be taken off the list. The link also stops back-in-stock emails.</li>
       </ul>
 
       <h2 id="who-sees">Who can see it</h2>
       <ul>
         <li><strong>You</strong>, when you're signed in. Nobody else can see your account through the website. Orders placed without an account can't be seen through the website at all, except the short summary on the private order page described above.</li>
         <li><strong>The Curvana &amp; Co team</strong>, only to look after your account and orders.</li>
-        <li><strong>The delivery company</strong> we use for an order gets the name, phone number and address on it. <span class="placeholder">[To confirm: the name of your delivery or courier company.]</span></li>
-        <li><strong>The companies that run the website for us</strong>, only to provide their service: Supabase (our database, sign-in and account emails), Cloudflare (website hosting, and passing on emails sent to hello@curvanaco.lk) and jsDelivr (delivers part of the website's code). If you message us, WhatsApp (Meta) or Google (Gmail, where our emails arrive) also handle that message. <span class="placeholder">[To confirm: the region where your Supabase database is stored, from Supabase → Project Settings → General.]</span></li>
+        <li><strong>Koombiyo</strong>, our courier, gets your name, phone number and delivery address, to deliver your parcel.</li>
+        <li><strong>The companies that run the website for us</strong>, only to provide their service: <strong>Supabase</strong> (our database, sign-in and account emails), <strong>Cloudflare</strong> (website hosting, cookie-free Web Analytics, and passing on emails sent to hello@curvanaco.lk), <strong>Brevo</strong> (sends our emails: the message that tells us about your order, with your contact details, address and what you ordered; and back-in-stock and newsletter emails to customers, with an unsubscribe link in each) and <strong>jsDelivr</strong> (delivers part of the website's code). If you message us, WhatsApp (Meta) or Google (Gmail, where our emails arrive) also handle that message. Our Supabase database is stored in South Asia (Mumbai, India).</li>
       </ul>
+      <p>Once card payments are available, <strong>PayHere</strong>, a Sri Lankan payment service, will process them. It gets your card details directly from you, and the order and contact details it needs to take the payment. It tells us whether the payment went through, but never gives us your card number.</p>
       <p>We don't share your information with anyone else unless the law requires us to.</p>
       <p>Our database has security rules that let each customer see and change only their own account. Passwords are stored as a scrambled code, and the website always uses a secure (https) connection.</p>
 
       <h2 id="how-long">How long we keep it</h2>
       <ul>
         <li><strong>Your account, details and wishlist:</strong> until you delete your account, or ask us to.</li>
-        <li><strong>Orders:</strong> kept for our business records for <span class="placeholder">[To confirm: how long, e.g. 6 years for tax and accounting]</span>, then deleted. They stay even if you delete your account, but they're no longer linked to it.</li>
-        <li><strong>WhatsApp and email messages:</strong> <span class="placeholder">[To confirm: how long you keep chats and emails.]</span></li>
+        <li><strong>Orders and payment slips:</strong> kept for 6 years for our accounting records, then deleted. They stay even if you delete your account, but they're no longer linked to it.</li>
+        <li><strong>WhatsApp chats and emails:</strong> kept for up to 2 years.</li>
         <li><strong>The scrambled code used against fake orders:</strong> 2 days.</li>
         <li><strong>Your email address on our list:</strong> until you ask us to delete it. If you unsubscribe, we keep your address marked &ldquo;unsubscribed&rdquo; so we never email you by mistake; ask us and we&rsquo;ll delete it completely.</li>
-        <li><strong>The scrambled code used against fake sign-ups:</strong> 1 day.</li>
+        <li><strong>Back-in-stock requests:</strong> until you ask us to delete them. If you unsubscribe, requests we haven't emailed you about yet are deleted, and we keep your address on a &ldquo;don't email&rdquo; list so we don't email you by mistake.</li>
+        <li><strong>The scrambled code used against fake sign-ups and back-in-stock requests:</strong> about 1 day.</li>
         <li><strong>The wishlist and bag in your browser:</strong> until you remove the pieces or clear your browser's data. When you sign out, the copy of your account's bag is removed from that browser.</li>
       </ul>
 
@@ -212,18 +222,23 @@
       <ul>
         <li><strong>See or change your details:</strong> sign in and open <a href="account.html">My account</a>.</li>
         <li><strong>Delete your account:</strong> My account → <strong>Delete my account</strong>. Your sign-in, saved details, wishlist and bag are deleted straight away. Order records are kept as explained above.</li>
-        <li><strong>Anything else:</strong> email <a href="mailto:hello@curvanaco.lk">hello@curvanaco.lk</a> to ask for a copy of your information, to correct it, or to delete it (including order records we no longer need). We'll reply within <span class="placeholder">[To confirm: e.g. 30 days]</span>.</li>
+        <li><strong>Anything else:</strong> email <a href="mailto:hello@curvanaco.lk">hello@curvanaco.lk</a> to ask for a copy of your information, to correct it, or to delete it (including order records we no longer need). We'll reply within 30 days.</li>
       </ul>
-      <p><span class="placeholder">[To confirm: whether Sri Lanka's Personal Data Protection Act, No. 9 of 2022 needs anything more here, for example a named contact person. If you're unsure, ask a lawyer.]</span></p>
+      <p>We handle personal data in line with Sri Lanka's Personal Data Protection Act, No. 9 of 2022. For anything about your personal data, contact us at <a href="mailto:hello@curvanaco.lk">hello@curvanaco.lk</a>.</p>
 
       <h2 id="children">Children</h2>
-      <p>Accounts are for adults. Please don't create an account if you're under <span class="placeholder">[To confirm: 18]</span>.</p>
+      <p>There's no minimum age to order or to create an account. If you're under 18, please get a parent or guardian's permission first.</p>
 
       <h2 id="changes">Changes to this policy</h2>
       <p>If we change this policy, we'll update it here and change the date at the top.</p>
 
       <h2 id="contact">Contact us</h2>
-      <p>Email <a href="mailto:hello@curvanaco.lk">hello@curvanaco.lk</a>, or message us on WhatsApp at <a class="wa-general wa-num" href="https://wa.me/94703699555" target="_blank" rel="noopener">070 369 9555</a>.</p>
+      <ul>
+        <li><strong>Business name:</strong> CURVANA AND CO</li>
+        <li><strong>WhatsApp:</strong> <a class="wa-general wa-num" href="https://wa.me/94703699555" target="_blank" rel="noopener">070 369 9555</a></li>
+        <li><strong>Email:</strong> <a href="mailto:hello@curvanaco.lk" data-email><span data-email-text>hello@curvanaco.lk</span></a></li>
+        <li data-business-row hidden><strong>Address:</strong> <span data-business-address hidden></span></li>
+      </ul>
     </div>
   </div>
 </main>
@@ -268,16 +283,20 @@
         <ul>
           <li><a href="size-guide.html">Size guide</a></li>
           <li><a href="size-guide.html#delivery">Delivery</a></li>
+          <li><a href="returns.html">Returns</a></li>
+          <li><a href="terms.html">Terms</a></li>
           <li><a href="privacy.html">Privacy</a></li>
         </ul>
       </nav>
       <div class="site-footer__col">
         <h2 class="site-footer__label">Contact</h2>
         <ul>
-          <li><a class="wa-general" href="https://wa.me/94703699555" target="_blank" rel="noopener">WhatsApp<span class="visually-hidden">: <span class="wa-num">070 369 9555</span></span></a></li>
+          <li><a class="wa-general" href="https://wa.me/94703699555" target="_blank" rel="noopener">WhatsApp <span class="site-footer__num wa-num">070 369 9555</span></a></li>
           <li><a href="mailto:hello@curvanaco.lk" data-email><span data-email-text>hello@curvanaco.lk</span></a></li>
           <li><a href="https://www.instagram.com/curvana.co" target="_blank" rel="noopener" data-instagram><span data-instagram-handle>@curvana.co</span></a></li>
         </ul>
+        <!-- the business name as registered, and its address (Site settings → Contact; hidden while it's empty) -->
+        <address class="site-footer__business"><span class="site-footer__legal">CURVANA AND CO</span><span data-business-address hidden></span></address>
       </div>
     </div>
   </div>

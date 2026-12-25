@@ -1,6 +1,6 @@
 /* =========================================================
    Account, wishlist and privacy pages
-   (account.html, wishlist.html, privacy.html)
+   (account.html, wishlist.html, privacy.html, terms.html, returns.html)
    Uses the same tokens and components as the rest of the site.
    ========================================================= */
 
@@ -165,7 +165,7 @@
   .wish-head .btn { width: 100%; white-space: normal; }
 }
 
-/* ---------- Privacy policy ---------- */
+/* ---------- Privacy policy, terms, returns ---------- */
 .prose { max-width: var(--container-text); }
 .prose h2 { font-size: var(--font-size-xl); margin-top: var(--space-7); margin-bottom: var(--space-4); }
 .prose h3 { font-size: 1.25rem; margin-top: var(--space-5); margin-bottom: var(--space-2); }
@@ -180,6 +180,11 @@
 .prose li { position: relative; padding-left: calc(var(--space-4) + var(--space-3)); overflow-wrap: break-word; }
 .prose li::before { content: ""; position: absolute; left: 0; top: 0.8em; width: var(--space-4); height: var(--border-width-hairline); background: var(--color-line); }
 .prose strong { font-weight: var(--font-weight-regular); color: var(--text-primary); }
+/* the exchange policy from Site settings (returns.html) keeps its own bullets and bold */
+.prose .policy li { padding-left: 0; }
+.prose .policy li::before { content: none; }
+.prose .policy strong { font-weight: var(--font-weight-bold); }
+.prose [data-business-address] { white-space: pre-line; }
 .prose .table-box { margin-block: var(--space-4); }
 .prose .size-table td { white-space: normal; vertical-align: top; }
 .prose .size-table td:first-child { white-space: nowrap; }

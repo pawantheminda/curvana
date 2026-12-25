@@ -9,7 +9,7 @@
 //    old category links (/shop?category=… → 301 to /shop/…), the product
 //    pages (/product/<slug>), old product links (/product?id=…,
 //    product.html?id=… → 301 to /product/<slug>), /sitemap.xml, and the
-//    home page, size guide and privacy page (it writes the size range and
+//    home page, size guide, privacy, terms and returns pages (it writes the size range and
 //    tagline from the dashboard into them, see worker.js).
 //    Every other address is served straight from the files.
 //  - assets.binding: lets worker.js read the files (env.ASSETS).
@@ -31,7 +31,7 @@
     "binding": "ASSETS",
     "html_handling": "auto-trailing-slash",
     "not_found_handling": "404-page",
-    "run_worker_first": ["/shop", "/shop.html", "/shop/*", "/product", "/product.html", "/product/*", "/sitemap.xml", "/", "/index.html", "/size-guide", "/size-guide.html", "/privacy", "/privacy.html"]
+    "run_worker_first": ["/shop", "/shop.html", "/shop/*", "/product", "/product.html", "/product/*", "/sitemap.xml", "/", "/index.html", "/size-guide", "/size-guide.html", "/privacy", "/privacy.html", "/terms", "/terms.html", "/returns", "/returns.html"]
   },
   "observability": {
     "enabled": true

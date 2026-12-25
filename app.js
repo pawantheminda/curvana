@@ -21,8 +21,9 @@
    wishlist.html → the pieces saved with the heart (see js/account.js).
    bag.html, checkout.html, order.html → the bag, checkout and order
                   confirmation (see js/cart.js).
-   account.html, privacy.html → only the header, footer and contact
-                  details come from here; js/account.js does the rest.
+   account.html, privacy.html, terms.html → only the header, footer and
+                  contact details come from here; js/account.js does the rest.
+   returns.html → the same, and the exchange policy from the settings.
 
    While the data loads, the pages show grey placeholder shapes. If the
    database can't be reached, they show a short message with a WhatsApp
@@ -98,10 +99,16 @@
   function acc(title, body, open) {
     return '<details class="acc"' + (open ? " open" : "") + "><summary>" + title + icon("plus") + '</summary><div class="acc-body">' + body + "</div></details>";
   }
+  /* "Pay by bank transfer.": only the ways that are on (Site settings → Checkout) */
+  function payWords() {
+    var on = SITE.paymentMethods || ["bank"];
+    var ways = [["cod", "cash on delivery"], ["bank", "bank transfer"]].filter(function (w) { return on.indexOf(w[0]) > -1; }).map(function (w) { return w[1]; });
+    return ways.length ? "Pay by " + ways.join(" or ") + "." : "We agree payment with you on WhatsApp.";
+  }
   /* "Delivery, payment & exchanges" (product page and quick view), from Site settings */
   function deliveryAcc() {
     return acc(has(SITE.exchangePolicy) ? "Delivery, payment &amp; exchanges" : "Delivery &amp; payment",
-      "<p>We deliver islandwide across Sri Lanka. Pay by cash on delivery or bank transfer.</p>" +
+      "<p>We deliver islandwide across Sri Lanka. " + payWords() + "</p>" +
       (has(SITE.deliveryCharge) ? "<p><b>Delivery charge:</b> " + esc(SITE.deliveryCharge) + "</p>" : "") +
       (has(SITE.deliveryTime) ? "<p><b>Delivery time:</b> " + esc(SITE.deliveryTime) + "</p>" : "") +
       "<p>After you message us, we'll confirm availability, the delivery charge and your address before anything is sent.</p>" +
@@ -117,7 +124,9 @@
      (Site settings → Product page ticks, supabase/12_product_details.sql) */
   var TICK_LINES_DEFAULT = ["Islandwide delivery across Sri Lanka", "Easy ordering and quick replies on WhatsApp"];
   function tickLinesHTML() {
-    var lines = SITE.tickLines || [];
+    // a line that offers cash on delivery while it's switched off (Site settings → Checkout) shows the ways that are on
+    var codOn = (SITE.paymentMethods || []).indexOf("cod") > -1;
+    var lines = (SITE.tickLines || []).map(function (t) { return !codOn && /cash on delivery|\bCOD\b/i.test(t) ? payWords().replace(/\.$/, "") : t; });
     if (!lines.length) return "";
     var tick = '<svg class="ticks__icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3 8.4l3.1 3.1L13 4.6" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
     return '<ul class="ticks">' + lines.map(function (t) { return "<li>" + tick + "<span>" + esc(t) + "</span></li>"; }).join("") + "</ul>";
@@ -372,6 +381,7 @@
     r = r || {};
     return {
       whatsapp: r.whatsapp, email: r.email, instagram: r.instagram,
+      businessAddress: r.business_address,      // (21); undefined before 21 is run
       deliveryCharge: r.delivery_charge, deliveryTime: r.delivery_time, exchangePolicy: r.exchange_policy,
       /* Our story's sentence, key words between *stars* (10); undefined before 10 is run */
       storyStatement: r.story_statement,
@@ -893,6 +903,11 @@
     if (SHOP.instagram) {
       $$("[data-instagram]").forEach(function (a) { a.href = instagramUrl(); });
       $$("[data-instagram-handle]").forEach(function (el) { el.textContent = "@" + SHOP.instagram; });
+    }
+    // the business address (footer, terms, returns): hidden while it's empty
+    if (has(SITE.businessAddress)) {
+      $$("[data-business-address]").forEach(function (el) { el.textContent = String(SITE.businessAddress).trim(); el.hidden = false; });
+      $$("[data-business-row]").forEach(function (el) { el.hidden = false; });
     }
     renderCategoryLinks();
   }
@@ -1525,7 +1540,7 @@
     var set = function (k, v) { var el = $('[data-delivery="' + k + '"]'); if (el) el.textContent = v; };
     set("time", has(SITE.deliveryTime) ? SITE.deliveryTime : "We confirm it on WhatsApp");
     set("charge", deliveryChargeText());
-    var pay = (SITE.paymentMethods || ["cod", "bank"]).map(function (k) { return PAY_LABELS[k]; }).filter(Boolean);
+    var pay = (SITE.paymentMethods || ["bank"]).map(function (k) { return PAY_LABELS[k]; }).filter(Boolean);
     set("payment", pay.length ? pay.join(" · ") : "We agree it on WhatsApp");
     var ex = $('[data-delivery="exchange"]');
     if (ex && has(SITE.exchangePolicy)) ex.innerHTML = policyHTML(SITE.exchangePolicy);

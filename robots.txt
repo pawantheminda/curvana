@@ -1,5 +1,5 @@
 # Every search engine may visit the public pages (home, shop, products,
-# size guide, privacy). The admin dashboard is off limits. The customer pages
+# size guide, privacy, terms, returns). The admin dashboard is off limits. The customer pages
 # (account, wishlist, bag, checkout, order) tell search engines not to list them
 # (a noindex tag in the page and in _headers).
 User-agent: *
