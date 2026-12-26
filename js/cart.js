@@ -33,6 +33,7 @@
   var ACC = window.CurvanaAccount || null;
   var BAG_KEY = "curvana-bag";
   var LAST_ORDER_KEY = "curvana-last-order";
+  var GIFT_KEY = "curvana-gift";       // the gift card being bought, until its order is placed (this browser tab only)
   /* a size's name (Settings → Sizes, supabase/20_sizes.sql): which sizes are on
      the shop comes with the products from app.js, so a size that's switched
      off shows as sold out in the bag, and the database refuses it too */
@@ -53,6 +54,7 @@
     bank: { label: "Bank transfer", text: "Pay into our bank account. You'll see our bank details as soon as you've placed your order." },
     whatsapp: { label: "Agree on WhatsApp", text: "Not sure yet? We'll sort out payment together when we confirm your order." }
   };
+  PAY.gift = { label: "Gift card", text: "Paid in full with your gift card." };       // set by the database, never a choice
   var PAY_ORDER = ["cod", "bank", "whatsapp"];
   /* the bag's "Bank transfer" line: only the ways that are on */
   function payLine() {
@@ -458,6 +460,16 @@
      SHARED PIECES
      ================================================================== */
   function settings() { return (shop && shop.settings) || {}; }
+  /* gift cards (supabase/23_gift_cards.sql): on sale? and can one be used at checkout? */
+  function giftSale() { var s = settings(); return s.gift_cards_on === true && Array.isArray(s.payment_methods) && s.payment_methods.indexOf("bank") > -1; }
+  function giftUsable() { return settings().gift_cards_on !== undefined; }
+  function giftDay(iso) {              // "2027-01-14" → "14 January 2027"
+    var d = new Date(String(iso) + "T12:00:00");
+    return isNaN(d) ? "" : d.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+  }
+  function giftThumb() { return '<span class="gift-thumb">Gift<br>card</span>'; }
+  /* what's left to pay after the gift card (null = the total isn't known yet) */
+  function dueOf(o) { return o.total === null || o.total === undefined ? null : Math.max(0, o.total - (o.gift_used || 0)); }
   function checkoutReady() { return Array.isArray(settings().delivery_options) && Array.isArray(settings().payment_methods); }
   function waNumber() { return (shop && shop.whatsapp) || ""; }
   function waUrl(text) { return "https://wa.me/" + waNumber() + "?text=" + encodeURIComponent(text); }
@@ -503,7 +515,8 @@
 
   function totalsHTML(o) {
     // o: {subtotal, unknownItems, deliveryLabel, fee (null = to confirm; undefined = not chosen), total,
-    //     promo (the code), promoKind, promoText ("10% off"), discount (LKR off the pieces)}
+    //     promo (the code), promoKind, promoText ("10% off"), discount (LKR off the pieces),
+    //     giftUsed (LKR paid by a gift card), giftEnd (its last 4 letters)}
     var rows = '<div class="totals__row"><dt>Subtotal</dt><dd>' + (o.subtotal === null ? "To be confirmed" : money(o.subtotal)) + "</dd></div>";
     var freeByCode = has(o.promo) && o.promoKind === "free_delivery";
     if (has(o.promo) && !freeByCode) {
@@ -521,6 +534,10 @@
     }
     var total = o.fee === undefined ? null : o.total;
     rows += '<div class="totals__row totals__row--total"><dt>Total</dt><dd>' + (total === null || total === undefined ? (o.fee === undefined ? "—" : "To be confirmed") : money(total)) + "</dd></div>";
+    if (o.giftUsed) {
+      rows += '<div class="totals__row totals__row--discount"><dt>Gift card <span class="nowrap">…' + esc(o.giftEnd || "") + "</span></dt><dd>−" + money(o.giftUsed) + "</dd></div>" +
+        '<div class="totals__row totals__row--total"><dt>To pay</dt><dd>' + (total === null || total === undefined ? "To be confirmed" : money(Math.max(0, total - o.giftUsed))) + "</dd></div>";
+    }
     var note = o.subtotal === null ? "Some pieces are price on request. We'll confirm the total on WhatsApp before anything is sent."
       : o.fee === null ? "We'll confirm the delivery charge on WhatsApp before anything is sent." : "";
     return '<dl class="totals">' + rows + "</dl>" + (note ? '<p class="totals__note">' + note + "</p>" : "");
@@ -645,9 +662,29 @@
        worked out again here when the bag changes, the same way the database does it,
        and the database checks it once more when the order is placed. */
     var promo = null, promoBusy = false;
+    /* the gift card used to pay, once "Apply" has checked it (check_gift_card, 23): {code, code_end, balance,
+       expires_on}. Only the code is sent with the order: the database checks it again and takes the money off. */
+    var gcard = null, gcardBusy = false;
+    /* buying a gift card (checkout.html?gift=1, from gift-cards.html): the same page, without the bag,
+       the delivery address and the codes */
+    var buying = new URLSearchParams(location.search).get("gift") === "1", giftBuy = buying ? readGift() : null;
     var promoBox = $("[data-co-promo]", form), promoInput = form.elements.promo;
     var promoStatus = $("[data-promo-status]", form), promoBtn = $("[data-promo-apply]", form);
-    if (promoBox) promoBox.hidden = !(shop && shop.discounts);
+    if (promoBox) promoBox.hidden = buying || !(shop && shop.discounts);
+    var gcBox = $("[data-co-giftcard]", form), gcInput = form.elements.giftcode;
+    var gcStatus = $("[data-gc-status]", form), gcBtn = $("[data-gc-apply]", form);
+    if (gcBox) {
+      gcBox.hidden = buying || !giftUsable();
+      if (promoBox && promoBox.hidden) $(".co-section__num", gcBox).textContent = "5";
+    }
+    if (buying) {
+      $$("[data-co-not-gift]", form).forEach(function (el) { el.hidden = true; });
+      $("[data-co-pay-num]", form).textContent = "2";
+      $("[data-co-email-opt]", form).hidden = true;
+      $("[data-co-email-hint]", form).hidden = false;
+      form.email.required = true;
+      $("[data-co-lead]", root).textContent = "Tell us who you are, then send your order to us on WhatsApp. You pay by bank transfer, and the gift card is emailed once your payment is in.";
+    }
 
     function showState(html) {
       body.hidden = true;
@@ -658,7 +695,7 @@
     function options() { return Array.isArray(S.delivery_options) ? S.delivery_options : []; }
     function payMethods() {
       var on = Array.isArray(S.payment_methods) ? S.payment_methods : [];
-      return PAY_ORDER.filter(function (k) { return on.indexOf(k) > -1; });
+      return PAY_ORDER.filter(function (k) { return on.indexOf(k) > -1 && (!buying || k === "bank"); });
     }
     function district() { return form.district.value; }
     function allowed(opt) {
@@ -704,6 +741,7 @@
     function renderPayment() {
       var box = $("[data-co-payment]", form), cur = $("input[name=payment]:checked", form);
       var list = payMethods(), sel = cur ? cur.value : list.length === 1 ? list[0] : "";
+      if (paidByGift()) { box.innerHTML = '<p class="notice-box" data-paid-by-gift>Your gift card pays for the whole order. There’s nothing more to pay.</p>'; return; }
       box.innerHTML = list.map(function (k) {
         return '<label class="choice">' +
           '<input type="radio" name="payment" value="' + k + '"' + (sel === k ? " checked" : "") + ">" +
@@ -712,12 +750,34 @@
       }).join("");
     }
 
-    function renderSummary() {
-      var s = summary(), opt = chosenOption(), fee = feeFor(opt, s);
-      var pr = promoNow(s);
+    /* the order's sums as they are now; the database works them out again when the order is placed */
+    function sums() {
+      var s = summary(), opt = chosenOption(), fee = feeFor(opt, s), pr = promoNow(s);
       if (pr && pr.free_delivery && fee !== undefined) fee = 0;
       var disc = pr ? pr.discount : 0;
       var total = fee === undefined || fee === null || s.subtotal === null ? null : s.subtotal - disc + fee;
+      var used = gcard && s.subtotal !== null ? Math.min(gcard.balance, total === null ? s.subtotal - disc : total) : 0;
+      return { s: s, opt: opt, fee: fee, pr: pr, disc: disc, total: total, used: used };
+    }
+    function paidByGift() {
+      if (buying || !gcard) return false;
+      var x = sums();
+      return x.used > 0 && x.used === x.total;
+    }
+    function renderGiftBuy() {
+      sumBox.innerHTML =
+        '<div class="co-summary__head"><h2 class="co-summary__title">Your order</h2><a class="link-btn" href="gift-cards.html">Edit gift card</a></div>' +
+        '<ul class="co-items"><li class="co-item"><span class="co-item__media" aria-hidden="true">' + giftThumb() + "</span>" +
+          '<span class="co-item__body"><span class="co-item__name">Gift card for ' + esc(giftBuy.recipient_name) + '</span><span class="co-item__meta">' + esc(giftBuy.recipient_email) + "</span>" +
+            '<span class="co-item__meta">' + (giftBuy.send_on ? "Emailed on " + esc(giftDay(giftBuy.send_on)) : "Emailed as soon as it’s paid") + "</span></span>" +
+          '<span class="co-item__price">' + money(giftBuy.amount) + "</span></li></ul>" +
+        totalsHTML({ subtotal: giftBuy.amount, fee: 0, deliveryLabel: "Sent by email", total: giftBuy.amount });
+    }
+
+    function renderSummary() {
+      if (buying) { renderGiftBuy(); return; }
+      var x = sums(), s = x.s, opt = x.opt, fee = x.fee, pr = x.pr, disc = x.disc, total = x.total;
+      if (!!$("[data-paid-by-gift]", form) !== paidByGift()) renderPayment();     // the gift card covers it all now, or not any more
       var items = s.lines.map(function (l, i) {
         var p = l.product, cn = colourName(l), sp = serverProblems[lineKey(l.id, l.colour, l.size)];
         var bad = l.status !== "ok" || sp;
@@ -737,7 +797,69 @@
         '<div class="co-summary__head"><h2 class="co-summary__title">Your order</h2><a class="link-btn" href="bag.html">Edit bag</a></div>' +
         '<ul class="co-items">' + items + "</ul>" +
         totalsHTML({ subtotal: s.subtotal, fee: fee, deliveryLabel: opt ? opt.label : "", total: total,
-          promo: pr ? pr.code : "", promoKind: pr ? pr.kind : "", promoText: pr ? pr.label : "", discount: disc });
+          promo: pr ? pr.code : "", promoKind: pr ? pr.kind : "", promoText: pr ? pr.label : "", discount: disc,
+          giftUsed: x.used, giftEnd: gcard ? gcard.code_end : "" });
+    }
+
+    /* ---------- the gift card box ---------- */
+    function showGiftCard() {
+      if (!gcStatus) return;
+      gcStatus.innerHTML = gcard
+        ? '<span class="promo-status__ok">Gift card <strong>…' + esc(gcard.code_end) + "</strong> applied. Balance " + money(gcard.balance) + ", valid until " + esc(giftDay(gcard.expires_on)) + ".</span> " +
+          '<button class="link-btn" type="button" data-gc-remove>Remove<span class="visually-hidden"> the gift card</span></button>'
+        : "";
+      if (gcBtn) gcBtn.hidden = !!gcard;
+    }
+    function dropGiftCard(why) {
+      gcard = null;
+      if (why) fieldError("giftcode", why);
+      showGiftCard();
+      renderSummary();
+    }
+    /* letters and numbers only, so "curv 7kq2 mm4x" is the same as "CURV-7KQ2-MM4X" */
+    function plainCode(v) { return String(v || "").replace(/[^A-Za-z0-9]/g, "").toUpperCase().replace(/^CURV(?=.{8}$)/, ""); }
+    async function applyGiftCard() {
+      if (gcardBusy) return false;
+      fieldError("giftcode", "");
+      var code = gcInput.value.trim();
+      if (!code) { fieldError("giftcode", "Type your gift card code first."); gcInput.focus(); return false; }
+      if (summary().subtotal === null) { fieldError("giftcode", "A gift card can't be used while your bag has a piece with “price on request”. Message us on WhatsApp and we'll help."); return false; }
+      var c = db();
+      if (!c) { fieldError("giftcode", "This page didn't load properly. Please reload it and try again."); return false; }
+      gcardBusy = true;
+      var label = gcBtn.textContent, r;
+      gcBtn.disabled = true; gcBtn.textContent = "Checking…";
+      try { r = await limit(c.rpc("check_gift_card", { p_code: code })); } catch (err) { r = { error: err }; }
+      gcardBusy = false;
+      gcBtn.disabled = false; gcBtn.textContent = label;
+      if (r.error || !r.data || !r.data.ok) {
+        dropGiftCard(r.data && r.data.message ? r.data.message
+          : r.error && isNetwork(r.error) ? "We couldn't check the gift card. Check your internet connection and try again."
+          : "We couldn't check the gift card. Please try again.");
+        gcInput.focus();
+        return false;
+      }
+      gcard = r.data;
+      gcard.code = code;
+      showGiftCard();
+      renderSummary();
+      return true;
+    }
+    if (gcBtn && gcInput) {
+      gcBtn.addEventListener("click", function () { applyGiftCard(); });
+      gcInput.addEventListener("keydown", function (e) {
+        if (e.key === "Enter") { e.preventDefault(); if (!gcard) applyGiftCard(); }
+      });
+      gcInput.addEventListener("input", function () {
+        if (gcard && plainCode(gcInput.value) !== plainCode(gcard.code)) dropGiftCard("");     // a different code: the applied one no longer counts
+      });
+      gcBox.addEventListener("click", function (e) {
+        if (!e.target.closest("[data-gc-remove]")) return;
+        gcInput.value = "";
+        fieldError("giftcode", "");
+        dropGiftCard("");
+        gcInput.focus();
+      });
     }
 
     /* ---------- the promo code ---------- */
@@ -829,6 +951,18 @@
     });
 
     function render() {
+      if (buying) {
+        if (!giftBuy || !giftSale()) {
+          showState('<div class="wish-empty"><p>' + (giftSale() ? "Choose your gift card first, then come back to check out." : "Gift cards aren’t on sale on the website at the moment. Message us on WhatsApp and we’ll help.") + "</p>" +
+            (giftSale() ? '<a class="btn btn--solid" href="gift-cards.html">Choose a gift card</a>'
+              : '<a class="btn btn--solid" href="' + esc(waUrl("Hello Curvana & Co! I'd like to buy a gift card.")) + '" target="_blank" rel="noopener">' + icon("wa") + "Ask us on WhatsApp</a>") + "</div>");
+          return;
+        }
+        stateBox.hidden = true;
+        body.hidden = false;
+        renderSummary();
+        return;
+      }
       var s = summary();
       if (!s.lines.length) {
         showState('<div class="wish-empty"><p>Your bag is empty, so there’s nothing to check out yet.</p><a class="btn btn--solid" href="shop.html">Explore the collection</a></div>');
@@ -866,7 +1000,7 @@
       if (err) err.textContent = text || "";
     }
     function clearErrors() {
-      ["name", "phone", "email", "address", "city", "district", "postal_code", "note", "delivery", "payment", "promo"].forEach(function (n) { fieldError(n, ""); });
+      ["name", "phone", "email", "address", "city", "district", "postal_code", "note", "delivery", "payment", "promo", "giftcode"].forEach(function (n) { fieldError(n, ""); });
       msg("");
     }
     function msg(html) {
@@ -896,7 +1030,9 @@
       if (v.name.length < 2) bad.push(["name", "Please type your full name."]);
       else if (v.name.length > 120) bad.push(["name", "Please use at most 120 characters."]);
       if (!lkMobile(v.phone)) bad.push(["phone", "Please type a Sri Lankan mobile number, e.g. 077 123 4567."]);
-      if (v.email && (!EMAIL.test(v.email) || v.email.length > 254)) bad.push(["email", "That email address doesn't look right. You can also leave it empty."]);
+      if (buying && !EMAIL.test(v.email)) bad.push(["email", "Please type your email address: we send you a copy of the gift card."]);
+      else if (v.email && (!EMAIL.test(v.email) || v.email.length > 254)) bad.push(["email", "That email address doesn't look right. You can also leave it empty."]);
+      if (buying) return $("input[name=payment]:checked", form) ? bad : bad.concat([["payment", "Please choose how you'd like to pay."]]);
       if (v.address.length < 5) bad.push(["address", "Please type your house number and street."]);
       else if (v.address.length > 500) bad.push(["address", "Please use at most 500 characters."]);
       if (v.city.length < 2) bad.push(["city", "Please type your city or town."]);
@@ -904,7 +1040,7 @@
       if (!/^(\d{5})?$/.test(v.postal_code)) bad.push(["postal_code", "A postal code has 5 numbers, e.g. 10350. You can leave it empty."]);
       if (v.note.length > 500) bad.push(["note", "Please keep your notes under 500 characters."]);
       if (!chosenOption()) bad.push(["delivery", "Please choose how you'd like it delivered."]);
-      if (!$("input[name=payment]:checked", form)) bad.push(["payment", "Please choose how you'd like to pay."]);
+      if (!paidByGift() && !$("input[name=payment]:checked", form)) bad.push(["payment", "Please choose how you'd like to pay."]);
       return bad;
     }
 
@@ -944,13 +1080,18 @@
       if (placing) return;
       clearErrors();
       var s = summary();
-      if (!s.ok.length || s.problems.length) { render(); return; }
+      if (!buying && (!s.ok.length || s.problems.length)) { render(); return; }
       var v = values();
       var bad = validate(v);
       if (bad.length) {
         bad.forEach(function (b) { fieldError(b[0], b[1]); });
         msg(bad.length === 1 ? "Please check the box marked in red." : "Please check the " + bad.length + " boxes marked in red.");
         focusField(bad[0][0]);
+        return;
+      }
+      if (gcBox && !gcBox.hidden && plainCode(gcInput.value) && !gcard) {
+        msg(await applyGiftCard() ? "Your gift card is applied. Check the total, then tap “Place order via WhatsApp” again."
+          : "Please check the gift card code, or clear the box, then place your order.");
         return;
       }
       if (promoInput && promoBox && !promoBox.hidden && cleanCode(promoInput.value) && (!promo || cleanCode(promoInput.value) !== promo.code)) {
@@ -969,28 +1110,46 @@
       var btn = $("[data-co-submit]", form), label = btn.innerHTML;
       btn.disabled = true;
       btn.textContent = "Placing your order…";
-      var r, args = {
+      var pay = $("input[name=payment]:checked", form);
+      var r, args = buying ? {
+        p_gift: giftBuy,
+        p_customer: { name: v.name, phone: v.phone, email: v.email },
+        p_trap: form.website ? form.website.value : "",
+        p_ref: ref
+      } : {
         p_items: s.ok.map(function (l) { return { product_id: l.id, colour_id: l.colour, size: l.size, qty: l.qty }; }),
         p_customer: { name: v.name, phone: v.phone, email: v.email, address: v.address, city: v.city,
           district: v.district, postal_code: v.postal_code, note: v.note },
-        p_delivery_method: chosenOption().id,
-        p_payment_method: $("input[name=payment]:checked", form).value,
+        p_delivery_method: buying ? "" : chosenOption().id,
+        p_payment_method: pay ? pay.value : "bank",        // (not used when a gift card pays for it all)
         p_trap: form.website ? form.website.value : "",
         p_ref: ref
       };
       // only the code is sent: the database works out the discount itself
-      if (promo && promoNow(s)) args.p_promo = promo.code;
+      if (!buying && promo && promoNow(s)) args.p_promo = promo.code;
+      if (!buying && gcard) args.p_gift = gcard.code;
       try {
-        r = await limit(c.rpc("place_order", args));
+        r = await limit(c.rpc(buying ? "place_gift_order" : "place_order", args));
       } catch (err) { r = { error: err }; }
       placing = false;
       btn.disabled = false;
       btn.innerHTML = label;
       if (r.error || !r.data) { failed(r.error, s); return; }
+      if (r.data.gift_error) {
+        dropGiftCard(r.data.gift_error);
+        msg("Your order wasn't placed: " + esc(r.data.gift_error) + " Remove the gift card or try again, then place your order.");
+        focusField("giftcode");
+        return;
+      }
 
       var order = r.data;
       order.whatsapp = waNumber();
       ssSet(LAST_ORDER_KEY, JSON.stringify(order));
+      if (buying) {
+        ssSet(GIFT_KEY, "");
+        location.href = "order.html?t=" + encodeURIComponent(order.token) + "&new=1";
+        return;
+      }
       // the pieces just ordered come out of the bag
       bag.items = bag.items.filter(function (l) {
         return !order.items.some(function (it) {
@@ -1007,8 +1166,13 @@
 
     function failed(err, s) {
       var code = String((err && err.code) || ""), text = esc(errText(err));
-      var waBtn = ' <a class="text-link" href="' + esc(waUrl(bagMessage(s))) + '" target="_blank" rel="noopener">Send my bag on WhatsApp instead</a>.';
+      var waBtn = ' <a class="text-link" href="' + esc(waUrl(buying ? "Hello Curvana & Co! I'd like to buy a gift card of " + money(giftBuy.amount) + " for " + giftBuy.recipient_name + "." : bagMessage(s))) +
+        '" target="_blank" rel="noopener">' + (buying ? "Ask us on WhatsApp instead" : "Send my bag on WhatsApp instead") + "</a>.";
       if (!err) { msg("Something went wrong. Please try again." + waBtn); return; }
+      if (buying && code === "CUVAL" && /^(amount|recipient_|sender_|message|send_on)/.test(err.hint || "")) {
+        msg(text + ' <a class="text-link" href="gift-cards.html">Edit the gift card</a>');
+        return;
+      }
       if (code === "CUVAL" && err.hint && err.hint !== "items") {
         fieldError(err.hint, errText(err));
         msg("Please check the box marked in red.");
@@ -1059,6 +1223,7 @@
     if (ACC) ACC.onAuthChange(function () { prefill(); });
     listeners.push(function () { if (!placing) render(); });
     showPromo();
+    showGiftCard();
     renderDelivery();
     renderPayment();
     render();
@@ -1066,10 +1231,107 @@
   }
 
   /* ==================================================================
+     GIFT CARDS PAGE (gift-cards.html): choose one, then checkout.html?gift=1.
+     The choice stays in this browser tab until the order is placed.
+     ================================================================== */
+  var GIFT_AMOUNTS = [2500, 5000, 10000];
+  function readGift() {
+    var g = null;
+    try { g = JSON.parse(ssGet(GIFT_KEY) || "null"); } catch (e) { g = null; }
+    return g && typeof g === "object" && g.amount > 0 && has(g.recipient_email) ? g : null;
+  }
+  function initGiftPage() {
+    var root = $("#gift-cards");
+    if (!root) return;
+    var form = $("[data-gift-form]", root), state = $("[data-gift-state]", root);
+    var S = settings(), min = Number(S.gift_min) || 0, max = Number(S.gift_max) || 0;
+    if (!giftSale()) {
+      state.innerHTML = '<div class="wish-empty"><p>Gift cards aren’t on sale on the website at the moment. Message us on WhatsApp and we’ll help.</p>' +
+        '<a class="btn btn--solid" href="' + esc(waUrl("Hello Curvana & Co! I'd like to buy a gift card.")) + '" target="_blank" rel="noopener">' + icon("wa") + "Ask us on WhatsApp</a></div>";
+      return;
+    }
+    var picks = GIFT_AMOUNTS.filter(function (n) { return n >= min && n <= max; });
+    $("[data-gift-amounts]", root).innerHTML = picks.concat(["other"]).map(function (n) {
+      return '<label class="gift-amount"><input type="radio" name="amount" value="' + n + '"><span>' + (n === "other" ? "Other amount" : money(n)) + "</span></label>";
+    }).join("");
+    $("[data-gift-limits]", root).textContent = "From " + money(min) + " to " + money(max) + ".";
+    var f = form.elements, today = new Date(Date.now() + 330 * 60000);             // Sri Lanka's date
+    f.send_on.min = today.toISOString().slice(0, 10);
+    f.send_on.max = new Date(today.getTime() + 365 * 86400000).toISOString().slice(0, 10);
+
+    function picked() { var r = $("input[name=amount]:checked", form); return r ? r.value : ""; }
+    function amount() {
+      var v = picked();
+      if (v !== "other") return Number(v) || 0;
+      v = f.custom.value.replace(/[\s,]/g, "").replace(/^(rs\.?|lkr)/i, "");
+      return /^\d{1,7}$/.test(v) ? Number(v) : 0;
+    }
+    function show() {
+      $("[data-gift-custom]", root).hidden = picked() !== "other";
+      var n = amount(), to = f.recipient_name.value.trim(), from = f.sender_name.value.trim(), m = f.message.value.trim();
+      $("[data-gp-amount]", root).textContent = n ? money(n) : "LKR …";
+      $("[data-gp-names]", root).textContent = [to ? "For " + to : "", from ? "from " + from : ""].filter(Boolean).join(", ") || "For someone you love";
+      $("[data-gp-msg]", root).textContent = m;
+    }
+    function err(name, text) {
+      var el = document.getElementById("gc-" + name + "-err"), box = name === "amount" ? f.custom : f[name];
+      if (el) el.textContent = text || "";
+      if (text) box.setAttribute("aria-invalid", "true"); else box.removeAttribute("aria-invalid");
+    }
+    var was = readGift();
+    if (was) {
+      ["recipient_name", "recipient_email", "sender_name", "message", "send_on"].forEach(function (k) { f[k].value = was[k] || ""; });
+      if (picks.indexOf(was.amount) < 0) f.custom.value = was.amount;
+    }
+    var start = was ? (picks.indexOf(was.amount) < 0 ? "other" : was.amount) : picks.length ? picks[Math.min(1, picks.length - 1)] : "other";
+    $('input[name=amount][value="' + start + '"]', form).checked = true;
+    show();
+    $("[data-gift-body]", root).hidden = false;
+
+    form.addEventListener("input", function (e) {
+      if (e.target.name === "custom" || e.target.name === "amount") err("amount", ""); else if (e.target.getAttribute("aria-invalid")) err(e.target.name, "");
+      show();
+      if (!$("[aria-invalid=true]", form)) $("[data-gift-msg]", root).textContent = "";
+    });
+    form.addEventListener("change", function (e) {
+      if (e.target.name === "amount" && picked() === "other") { show(); f.custom.focus(); }
+    });
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      var g = {
+        amount: amount(),
+        recipient_name: f.recipient_name.value.trim().replace(/\s+/g, " "),
+        recipient_email: f.recipient_email.value.trim(),
+        sender_name: f.sender_name.value.trim().replace(/\s+/g, " "),
+        message: f.message.value.trim(),
+        send_on: f.send_on.value || null
+      }, bad = [];
+      ["amount", "recipient_name", "recipient_email", "sender_name", "message", "send_on"].forEach(function (n) { err(n, ""); });
+      if (!(g.amount >= min && g.amount <= max)) bad.push(["amount", "Please type an amount from " + money(min) + " to " + money(max) + ", without cents."]);
+      if (!g.recipient_name) bad.push(["recipient_name", "Please type the name of the person it’s for."]);
+      if (!EMAIL.test(g.recipient_email)) bad.push(["recipient_email", "Please type their email address: the gift card is sent there."]);
+      if (!g.sender_name) bad.push(["sender_name", "Please type who it’s from."]);
+      if (g.message.length > 300) bad.push(["message", "Please keep the message under 300 characters."]);
+      if (f.send_on.validity.badInput || (g.send_on && (g.send_on < f.send_on.min || g.send_on > f.send_on.max))) bad.push(["send_on", "Please choose a date from today up to a year ahead, or leave it empty."]);
+      if (bad.length) {
+        bad.forEach(function (b) { err(b[0], b[1]); });
+        $("[data-gift-msg]", root).textContent = bad.length === 1 ? "Please check the box marked in red." : "Please check the " + bad.length + " boxes marked in red.";
+        (bad[0][0] === "amount" ? f.custom : f[bad[0][0]]).focus();
+        return;
+      }
+      $("[data-gift-msg]", root).textContent = "";
+      ssSet(GIFT_KEY, JSON.stringify(g));
+      if (!readGift()) { $("[data-gift-msg]", root).textContent = "Your browser is blocking this page from remembering your choice. Please allow it to store data, or message us on WhatsApp."; return; }
+      location.href = "checkout.html?gift=1";
+    });
+  }
+
+  /* ==================================================================
      ORDER PAGE (order.html?t=<private code>&new=1)
      ================================================================== */
   function orderMessage(o) {
     var items = (o.items || []).map(function (it, i) {
+      if (it.kind === "gift_card") return (i + 1) + ". Gift card" + (o.gift ? " for " + o.gift.recipient_name + (o.gift.send_on ? ", to email on " + giftDay(o.gift.send_on) : "") : "") + " · " + money(it.price);
       return (i + 1) + ". " + it.name + (it.code ? " [" + it.code + "]" : "") + (it.colour ? ", colour " + it.colour : "") +
         ", size " + it.size + " × " + it.qty + " · " +
         (it.price === null || it.price === undefined ? "price on request"
@@ -1084,26 +1346,31 @@
       "Delivery (" + o.delivery_label + "): " + (o.delivery_fee === null ? "to be confirmed" : o.delivery_fee === 0 ? "free" : money(o.delivery_fee)) +
         (has(o.promo_code) && o.promo_kind === "free_delivery" ? " (promo code " + o.promo_code + ")" : "") + "\n" +
       "Total: " + (o.total === null ? "to be confirmed" : money(o.total)) + "\n" +
+      (o.gift_used ? "Gift card …" + o.gift_code_end + ": −" + money(o.gift_used) + "\nTo pay: " + (dueOf(o) === null ? "to be confirmed" : money(dueOf(o))) + "\n" : "") +
       "Payment: " + pay + "\n\n" +
       "Name: " + o.customer_name + "\n" +
-      "City: " + o.city + (o.district ? ", " + o.district + " district" : "") + "\n\n" +
+      (o.gift ? "" : "City: " + o.city + (o.district ? ", " + o.district + " district" : "") + "\n") + "\n" +
       "Please confirm my order. Thank you!";
   }
 
   function nextSteps(o, slipsOn) {
-    var bank = settings().bank_details;
+    var bank = settings().bank_details, due = dueOf(o);
     var steps = [];
     steps.push("<li><strong>Send your order on WhatsApp</strong> with the button above, so it reaches us straight away.</li>");
-    steps.push("<li><strong>We confirm.</strong> We'll reply on WhatsApp to confirm your pieces, sizes and address" +
+    steps.push("<li><strong>We confirm.</strong> We'll reply on WhatsApp to confirm " + (o.gift ? "your order" : "your pieces, sizes and address") +
       (o.total === null ? ", and the total" : "") + ".</li>");
     if (o.payment_method === "bank") {
-      steps.push("<li><strong>Pay by bank transfer</strong> once we've confirmed" + (o.total === null ? "" : ": " + money(o.total)) +
+      steps.push("<li><strong>Pay by bank transfer</strong> once we've confirmed" + (due === null ? "" : ": " + money(due)) +
         ". Use <strong>" + esc(o.order_number) + "</strong> as the reference, then " + (slipsOn ? "upload the payment slip on this page, or send us a photo of it on WhatsApp." : "send us a photo of the payment slip on WhatsApp.") +
         (has(bank) ? '<div class="bank-box"><p class="bank-box__title">Our bank details</p><p class="bank-box__text">' + esc(bank) + "</p></div>"
           : " We'll send you our bank details on WhatsApp.") + "</li>");
-      steps.push("<li><strong>We send it.</strong> Your parcel goes out once the payment is in.</li>");
+      steps.push(o.gift
+        ? "<li><strong>We email it.</strong> Once your payment is in, the gift card goes to " + esc(o.gift.recipient_name) + (o.gift.send_on ? " on " + esc(giftDay(o.gift.send_on)) + ", and you get a copy straight away" : ", with a copy to you") + ".</li>"
+        : "<li><strong>We send it.</strong> Your parcel goes out once the payment is in.</li>");
+    } else if (o.payment_method === "gift") {
+      steps.push("<li><strong>We send it.</strong> Your gift card has paid for it all: there's nothing more to pay.</li>");
     } else if (o.payment_method === "cod") {
-      steps.push("<li><strong>We send it.</strong> Pay the courier in cash when your parcel arrives" + (o.total === null ? "." : ": " + money(o.total) + ".") + "</li>");
+      steps.push("<li><strong>We send it.</strong> Pay the courier in cash when your parcel arrives" + (due === null ? "." : ": " + money(due) + ".") + "</li>");
     } else {
       steps.push("<li><strong>We agree on payment</strong> together on WhatsApp, then send your parcel.</li>");
     }
@@ -1167,6 +1434,12 @@
 
   function orderItemsHTML(o) {
     return '<ul class="co-items">' + (o.items || []).map(function (it, i) {
+      if (it.kind === "gift_card") {
+        return '<li class="co-item"><span class="co-item__media" aria-hidden="true">' + giftThumb() + "</span>" +
+          '<span class="co-item__body"><span class="co-item__name">Gift card' + (o.gift ? " for " + esc(o.gift.recipient_name) : "") + "</span>" +
+          (o.gift ? '<span class="co-item__meta">' + (o.gift.emailed ? "Emailed" : o.gift.send_on ? "To email on " + esc(giftDay(o.gift.send_on)) : "Emailed as soon as it’s paid") + "</span>" : "") + "</span>" +
+          '<span class="co-item__price">' + money(it.price) + "</span></li>";
+      }
       return '<li class="co-item">' +
         '<span class="co-item__media" aria-hidden="true">' + itemPhoto(it.photo, i) + '<span class="co-item__qty">' + it.qty + "</span></span>" +
         '<span class="co-item__body"><span class="co-item__name">' + esc(it.name) + "</span>" +
@@ -1201,7 +1474,7 @@
         "</header>" +
         '<div class="order-layout">' +
           '<div class="order-main">' +
-            (cancelled ? '<p class="notice-box">This order was cancelled. Questions? Message us on WhatsApp.</p>' :
+            (cancelled ? '<p class="notice-box">This order was cancelled.' + (o.gift_used ? " The " + money(o.gift_used) + " from your gift card is back on the card." : "") + ' Questions? Message us on WhatsApp.</p>' :
               (isNew || status === "requested"
                 ? '<div class="order-send">' +
                     "<p><strong>One last step:</strong> send your order to us on WhatsApp. The message is ready: just press send.</p>" +
@@ -1221,11 +1494,12 @@
           "</div>" +
           '<aside class="bag-summary order-summary" aria-labelledby="order-summary-title">' +
             '<h2 class="bag-summary__title" id="order-summary-title">Order ' + esc(o.order_number) + "</h2>" +
-            orderItemsHTML(o) +
+            orderItemsHTML(live && live.gift ? live : o) +
             totalsHTML({ subtotal: o.subtotal, fee: o.delivery_fee, deliveryLabel: o.delivery_label, total: o.total,
-              promo: o.promo_code, promoKind: o.promo_kind, discount: o.discount || 0 }) +
+              promo: o.promo_code, promoKind: o.promo_kind, discount: o.discount || 0,
+              giftUsed: o.gift_used || 0, giftEnd: o.gift_code_end }) +
             '<p class="order-pay">Payment: ' + esc(PAY[o.payment_method] ? PAY[o.payment_method].label : o.payment_method) + "</p>" +
-            '<p class="order-pay">Deliver to: ' + esc(o.customer_name) + ", " + esc(o.city) + (o.district ? ", " + esc(o.district) : "") + "</p>" +
+            (o.gift ? "" : '<p class="order-pay">Deliver to: ' + esc(o.customer_name) + ", " + esc(o.city) + (o.district ? ", " + esc(o.district) : "") + "</p>") +
           "</aside>" +
         "</div>";
       document.title = "Order " + o.order_number + " — Curvana & Co";
@@ -1323,15 +1597,18 @@
       box.innerHTML = '<ul class="my-orders">' + list.map(function (o) {
         var d = new Date(o.created_at);
         var count = (o.items || []).reduce(function (s, it) { return s + (it.qty || 1); }, 0);
-        var names = (o.items || []).map(function (it) { return it.name + " (" + (it.colour ? it.colour + ", " : "") + it.size + ")"; }).join(", ");
+        var names = (o.items || []).map(function (it) {
+          return it.kind === "gift_card" ? "Gift card" + (o.gift ? " for " + o.gift.recipient_name : "") : it.name + " (" + (it.colour ? it.colour + ", " : "") + it.size + ")";
+        }).join(", ");
         var link = o.public_token ? "order.html?t=" + encodeURIComponent(o.public_token) : "";
         return '<li class="my-order">' +
           '<div class="my-order__head">' +
             '<h3 class="my-order__num">' + (link ? '<a href="' + link + '">' + esc(o.order_number) + "</a>" : esc(o.order_number)) + "</h3>" +
             '<span class="status-chip status-chip--' + esc(o.status) + '">' + esc(STATUS[o.status] || o.status) + "</span>" +
           "</div>" +
-          '<p class="my-order__meta">' + esc(d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })) + " · " + plural(count, "piece", "pieces") +
+          '<p class="my-order__meta">' + esc(d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })) + " · " + (o.gift ? "gift card" : plural(count, "piece", "pieces")) +
             " · " + (o.total === null || o.total === undefined ? "Total to be confirmed" : money(o.total)) +
+            (o.gift_used ? " (" + money(o.gift_used) + " by gift card)" : "") +
             (o.payment_status ? " · " + esc(PAY_STATUS[o.payment_status] || o.payment_status) : "") + "</p>" +
           '<p class="my-order__items">' + esc(names) + "</p>" +
           (has(o.customer_message) ? '<p class="my-order__msg"><strong>From us:</strong> ' + esc(o.customer_message) + "</p>" : "") +
@@ -1369,15 +1646,16 @@
     onAuth();
     initBagPage();
     initCheckout();
+    initGiftPage();
     initOrderPage();
     initMyOrders();
   }
 
   /* the shop data couldn't load: these pages say so, with WhatsApp */
   function loadFailed(box) {
-    var root = $("#bag") || $("#checkout") || $("#order");
+    var root = $("#bag") || $("#checkout") || $("#order") || $("#gift-cards");
     if (!root || !box) return;
-    root.innerHTML = '<div class="load-error page-error" role="alert">' + box("h1", $("#order") ? "Your order didn't load." : "Your bag didn't load.",
+    root.innerHTML = '<div class="load-error page-error" role="alert">' + box("h1", $("#order") ? "Your order didn't load." : $("#gift-cards") ? "This page didn't load." : "Your bag didn't load.",
       "Please check your internet connection and try again. You can still order: message us on WhatsApp and tell us which pieces you'd like.",
       "Hi Curvana & Co! I'd like to place an order.", "Order on WhatsApp") + "</div>";
   }

@@ -53,7 +53,7 @@
 
 do $$
 begin
-  if to_regprocedure('public.place_order(jsonb, jsonb, text, text, text, uuid, text)') is null
+  if not exists (select 1 from pg_proc where pronamespace = 'public'::regnamespace and proname = 'place_order' and prosrc like '%promo_quote%')
      or to_regprocedure('public.valid_colours(jsonb)') is null
      or to_regprocedure('public.request_stock_alert(uuid, text, text, text)') is null
      or to_regprocedure('public.set_product_stock(uuid, jsonb)') is null
@@ -346,7 +346,9 @@ do $$
 declare
   def text;
 begin
-  select pg_get_functiondef('public.place_order(jsonb, jsonb, text, text, text, uuid, text)'::regprocedure) into def;
+  -- (whichever version is there: 23 gives it one more box)
+  select pg_get_functiondef(p.oid) into def from pg_proc p
+   where p.pronamespace = 'public'::regnamespace and p.proname = 'place_order' order by p.pronargs desc limit 1;
   if position('size_labels_on()' in def) = 0 then
     if position('col_sizes := array(select jsonb_array_elements_text(col -> ''sizes''));' in def) = 0 then
       raise exception 'Couldn''t update place_order() (it has been changed since 19). Ask Pawan.';
@@ -406,7 +408,7 @@ select
   -- every size a product, order, bag or request uses is in the list
   not exists (select 1 from public.products p, unnest(p.sizes) s where not exists (select 1 from public.sizes z where z.label = s))
     and not exists (select 1 from public.orders o, jsonb_array_elements(case when jsonb_typeof(o.items) = 'array' then o.items else '[]'::jsonb end) i
-                     where not exists (select 1 from public.sizes z where z.label = i ->> 'size'))
+                     where coalesce(i ->> 'size', '') <> '' and not exists (select 1 from public.sizes z where z.label = i ->> 'size'))
     and not exists (select 1 from public.cart_items c where not exists (select 1 from public.sizes z where z.label = c.size))
                                                                                                        as every_used_size_listed,
   (select relrowsecurity from pg_class where oid = 'public.sizes'::regclass)
@@ -429,7 +431,7 @@ select
   exists (select 1 from pg_trigger where tgname = 'products_a_sizes_known' and tgrelid = 'public.products'::regclass)
     and exists (select 1 from pg_trigger where tgname = 'cart_items_sizes_known' and tgrelid = 'public.cart_items'::regclass)
     and exists (select 1 from pg_trigger where tgname = 'stock_alerts_sizes_known' and tgrelid = 'public.stock_alerts'::regclass) as unknown_sizes_refused,
-  (select prosrc like '%size_labels_on()%' from pg_proc where oid = 'public.place_order(jsonb, jsonb, text, text, text, uuid, text)'::regprocedure)
+  (select bool_and(prosrc like '%size_labels_on()%') from pg_proc where pronamespace = 'public'::regnamespace and proname = 'place_order')
     and (select prosrc like '%size_labels_on()%' from pg_proc where oid = 'public.request_stock_alert(uuid, text, text, text)'::regprocedure)
                                                                                                        as hidden_sizes_cant_be_ordered,
   not exists (select 1 from public.products where not public.valid_colours(colours))                    as products_kept,

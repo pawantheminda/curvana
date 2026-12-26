@@ -53,7 +53,7 @@
 
 <a class="skip-link" href="#main">Skip to content</a>
 
-<!-- The header, menu drawer and footer are the same on every page (index, shop, size-guide, product, wishlist, bag, checkout, order, account, privacy, terms, returns, 404). If you change one, change them all (in 404.html every link starts with "/"). -->
+<!-- The header, menu drawer and footer are the same on every page (index, shop, size-guide, product, wishlist, bag, checkout, order, account, privacy, terms, returns, gift-cards, 404). If you change one, change them all (in 404.html every link starts with "/"). -->
 <!-- ===================== Header and menu (the same on every page) ===================== -->
 <header class="site-header" data-header>
   <div class="site-header__inner">
@@ -115,6 +115,7 @@
         </li>
         <li><a href="./#about">About</a></li>
         <li><a href="./#contact">Contact</a></li>
+        <li data-gift-link hidden><a href="gift-cards.html">Gift cards</a></li>
         <li><a href="size-guide.html">Size guide</a></li>
       </ul>
     </nav>
@@ -136,7 +137,7 @@
     <header class="page__head">
       <p class="eyebrow">Terms</p>
       <h1 class="page__title">Terms &amp; Conditions.</h1>
-      <p class="page__lead">The terms that apply when you use this website or order from us. Last updated: 25 December 2026.</p>
+      <p class="page__lead">The terms that apply when you use this website or order from us. Last updated: 26 December 2026.</p>
     </header>
 
     <div class="prose">
@@ -177,8 +178,18 @@
         <li>We're responsible for your order until it's delivered to the address you gave us. If it doesn't arrive, tell us and we'll look into it with the courier.</li>
       </ul>
 
+      <h2 id="gift-cards">Gift cards</h2>
+      <ul>
+        <li>Our gift cards are digital. Once your payment is in, we email the card to the person you chose, straight away or on the date you picked, and send you a copy. Please check their email address before you order.</li>
+        <li>A gift card can be used on this website, for pieces and delivery, over one or more orders until the balance is used up. It can be combined with a promo code. It can't be used to buy another gift card.</li>
+        <li>Gift cards are <strong>non-refundable</strong> and <strong>can't be exchanged for cash</strong>. You can cancel a gift card order only before you've paid for it. This doesn't take away rights you have under Sri Lankan consumer law.</li>
+        <li>A gift card works for <strong>1 year</strong> from the day it's sent, unless a different date is shown on it. After its expiry date, any balance left can't be used.</li>
+        <li>If an order paid with a gift card is cancelled or refunded, the amount that came from the card goes back on the card. The rest is refunded the way you paid it.</li>
+        <li>Keep the code safe, as you would cash: anyone who has it can use the balance. If you've lost your email, message us with your order number and we'll send it again. We may stop a card that was obtained by fraud, or whose payment didn't go through.</li>
+      </ul>
+
       <h2 id="cancelling">Cancelling an order</h2>
-      <p>You can cancel before your order is sent: message us on WhatsApp with your order number. If you've already paid, we refund you in full, including the delivery charge. Once it has been sent, our <a href="returns.html">Refund &amp; Return Policy</a> applies.</p>
+      <p>You can cancel before your order is sent: message us on WhatsApp with your order number. If you've already paid, we refund you in full, including the delivery charge (gift cards are different: see <a href="#gift-cards">Gift cards</a>). Once it has been sent, our <a href="returns.html">Refund &amp; Return Policy</a> applies.</p>
 
       <h2 id="returns">Exchanges, returns and refunds</h2>
       <p>You can ask to exchange unworn items, with their tags, within 7 days of receiving them. Tell us about a damaged, defective or incorrect item within 48 hours of delivery. Sale and final-sale items can't be exchanged for size or preference, but if one arrives damaged, defective or incorrect, we'll exchange or refund it. We give refunds only when an exchange isn't possible. The full conditions are in our <a href="returns.html">Refund &amp; Return Policy</a>, which is part of these terms.</p>
@@ -251,6 +262,7 @@
       <nav class="site-footer__col" aria-labelledby="footer-help">
         <h2 class="site-footer__label" id="footer-help">Help</h2>
         <ul>
+          <li data-gift-link hidden><a href="gift-cards.html">Gift cards</a></li>
           <li><a href="size-guide.html">Size guide</a></li>
           <li><a href="size-guide.html#delivery">Delivery</a></li>
           <li><a href="returns.html">Returns</a></li>

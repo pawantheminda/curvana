@@ -44,7 +44,7 @@
 
 <a class="skip-link" href="#main">Skip to content</a>
 
-<!-- The header, menu drawer and footer are the same on every page (index, shop, size-guide, product, wishlist, bag, checkout, order, account, privacy, terms, returns, 404). If you change one, change them all (in 404.html every link starts with "/"). -->
+<!-- The header, menu drawer and footer are the same on every page (index, shop, size-guide, product, wishlist, bag, checkout, order, account, privacy, terms, returns, gift-cards, 404). If you change one, change them all (in 404.html every link starts with "/"). -->
 <!-- ===================== Header and menu (the same on every page) ===================== -->
 <header class="site-header" data-header>
   <div class="site-header__inner">
@@ -106,6 +106,7 @@
         </li>
         <li><a href="./#about">About</a></li>
         <li><a href="./#contact">Contact</a></li>
+        <li data-gift-link hidden><a href="gift-cards.html">Gift cards</a></li>
         <li><a href="size-guide.html">Size guide</a></li>
       </ul>
     </nav>
@@ -155,6 +156,9 @@
 
       <p>If you pay by card (once card payments are available), you enter your card details with <strong>PayHere</strong>, not with us. We never see or store your card number.</p>
 
+      <h3>If you buy a gift card, or someone sends you one</h3>
+      <p>We store <strong>the name and email address of the person it's for</strong>, the sender's name, the message, the date to send it, the card's code and balance, and the orders it was used for. We use the recipient's details only to send them the gift card and to help with it: they aren't added to our email list. When someone types a gift card code at checkout, we keep a scrambled code made from their internet (IP) address (not the address itself) for about 1 day if the gift card code is wrong, to stop people guessing codes.</p>
+
       <h3>If you create an account</h3>
       <ul>
         <li><strong>Your name and email address</strong>, to run your account.</li>
@@ -171,7 +175,7 @@
       <p>We store <strong>your email address</strong>, the piece, colour and size you asked about, the date you asked, and whether we've emailed you. To stop fake requests, we also keep a scrambled code made from your internet (IP) address (not the address itself) for about 1 day.</p>
 
       <h3>Small technical details</h3>
-      <p>Like every website, the companies that host ours keep short technical logs (for example your IP address and browser type) to keep the website running and secure. This website keeps a few things in your browser: your wishlist and bag, the last 8 pieces you looked at (for "Recently viewed"; you can clear them there), which announcements you closed, a copy of your last order while you're on its page, and a sign-in key if you have an account. We don't receive the list of pieces you looked at. We don't use advertising or tracking cookies.</p>
+      <p>Like every website, the companies that host ours keep short technical logs (for example your IP address and browser type) to keep the website running and secure. This website keeps a few things in your browser: your wishlist and bag, the last 8 pieces you looked at (for "Recently viewed"; you can clear them there), which announcements you closed, a copy of your last order while you're on its page, a gift card you're about to buy (until you order it or close the tab), and a sign-in key if you have an account. We don't receive the list of pieces you looked at. We don't use advertising or tracking cookies.</p>
       <p>To see how many people visit and which pages they look at, we use <strong>Cloudflare Web Analytics</strong>. It doesn't use cookies or store anything in your browser. It gives us totals, such as visits per page, the website people came from, their country and type of browser, and how fast pages load. We don't use it to identify you.</p>
 
       <h2 id="why">Why we use it</h2>
@@ -180,6 +184,7 @@
         <li>To keep your wishlist and bag on all your devices.</li>
         <li>To prepare and deliver your orders, and to contact you about them.</li>
         <li>To email you when a piece you asked about is back in stock.</li>
+        <li>To email a gift card to the person it's for, and a copy to the person who bought it.</li>
         <li>To answer your questions.</li>
         <li>To see how the website is used, in totals, so we can improve it.</li>
         <li>To keep the website and your account secure, and to stop fake orders.</li>
@@ -200,7 +205,7 @@
         <li><strong>You</strong>, when you're signed in. Nobody else can see your account through the website. Orders placed without an account can't be seen through the website at all, except the short summary on the private order page described above.</li>
         <li><strong>The Curvana &amp; Co team</strong>, only to look after your account and orders.</li>
         <li><strong>Koombiyo</strong>, our courier, gets your name, phone number and delivery address, to deliver your parcel.</li>
-        <li><strong>The companies that run the website for us</strong>, only to provide their service: <strong>Supabase</strong> (our database, sign-in and account emails), <strong>Cloudflare</strong> (website hosting, cookie-free Web Analytics, and passing on emails sent to hello@curvanaco.lk), <strong>Brevo</strong> (sends our emails: the message that tells us about your order, with your contact details, address and what you ordered; and back-in-stock and newsletter emails to customers, with an unsubscribe link in each) and <strong>jsDelivr</strong> (delivers part of the website's code). If you message us, WhatsApp (Meta) or Google (Gmail, where our emails arrive) also handle that message. Our Supabase database is stored in South Asia (Mumbai, India).</li>
+        <li><strong>The companies that run the website for us</strong>, only to provide their service: <strong>Supabase</strong> (our database, sign-in and account emails), <strong>Cloudflare</strong> (website hosting, cookie-free Web Analytics, and passing on emails sent to hello@curvanaco.lk), <strong>Brevo</strong> (sends our emails: the message that tells us about your order, with your contact details, address and what you ordered; gift cards; and back-in-stock and newsletter emails to customers, with an unsubscribe link in each) and <strong>jsDelivr</strong> (delivers part of the website's code). If you message us, WhatsApp (Meta) or Google (Gmail, where our emails arrive) also handle that message. Our Supabase database is stored in South Asia (Mumbai, India).</li>
       </ul>
       <p>Once card payments are available, <strong>PayHere</strong>, a Sri Lankan payment service, will process them. It gets your card details directly from you, and the order and contact details it needs to take the payment. It tells us whether the payment went through, but never gives us your card number.</p>
       <p>We don't share your information with anyone else unless the law requires us to.</p>
@@ -210,6 +215,7 @@
       <ul>
         <li><strong>Your account, details and wishlist:</strong> until you delete your account, or ask us to.</li>
         <li><strong>Orders and payment slips:</strong> kept for 6 years for our accounting records, then deleted. They stay even if you delete your account, but they're no longer linked to it.</li>
+        <li><strong>Gift cards:</strong> kept with the orders, for 6 years, then deleted.</li>
         <li><strong>WhatsApp chats and emails:</strong> kept for up to 2 years.</li>
         <li><strong>The scrambled code used against fake orders:</strong> 2 days.</li>
         <li><strong>Your email address on our list:</strong> until you ask us to delete it. If you unsubscribe, we keep your address marked &ldquo;unsubscribed&rdquo; so we never email you by mistake; ask us and we&rsquo;ll delete it completely.</li>
@@ -281,6 +287,7 @@
       <nav class="site-footer__col" aria-labelledby="footer-help">
         <h2 class="site-footer__label" id="footer-help">Help</h2>
         <ul>
+          <li data-gift-link hidden><a href="gift-cards.html">Gift cards</a></li>
           <li><a href="size-guide.html">Size guide</a></li>
           <li><a href="size-guide.html#delivery">Delivery</a></li>
           <li><a href="returns.html">Returns</a></li>

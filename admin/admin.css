@@ -741,6 +741,21 @@ input[aria-invalid="true"], select[aria-invalid="true"], textarea[aria-invalid="
   }
 }
 
+/* Discounts → Promo codes | Gift cards (23) */
+.disc-nav { display: flex; gap: var(--space-5); margin-bottom: var(--space-5); border-bottom: var(--border-width-hairline) solid var(--admin-line); }
+.disc-nav__btn { min-height: 2.75rem; padding: var(--space-2) 0; margin-bottom: -1px; border-bottom: 2px solid transparent; font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); color: var(--text-secondary); }
+.disc-nav__btn:hover { color: var(--text-primary); }
+.disc-nav__btn[aria-pressed="true"] { color: var(--text-primary); border-bottom-color: var(--color-ink); }
+.gift-search { max-width: 28rem; margin-bottom: var(--space-4); }
+.gift-settings { margin-top: var(--space-6); }
+.gift-settings .btn { justify-self: start; }
+.gift-balance { font-size: var(--font-size-md); }
+.gift-code { font-size: var(--font-size-lg); letter-spacing: var(--letter-spacing-wide); white-space: nowrap; }
+.gift-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.gift-tools span { display: inline-flex; align-items: center; gap: var(--space-3); }
+.gift-tools span:empty { display: none; }
+.prow--promo .prow__meta { overflow-wrap: anywhere; }
+
 /* ---------- Newsletter tab ---------- */
 .nl-total { margin-bottom: var(--space-3); font-size: var(--font-size-md); }
 .nl-total strong { font-size: var(--font-size-xl); font-weight: var(--font-weight-medium); }

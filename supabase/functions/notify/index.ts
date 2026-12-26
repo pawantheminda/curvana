@@ -15,6 +15,9 @@
      back-in-stock  {product_id?}  emails everyone waiting for a size that
                                    is in stock again (once per request),
                                    then marks them notified
+     gift-cards     {gift_card_id?}  emails paid gift cards: the buyer's copy at
+                                   once, the card on its send date (each once;
+                                   supabase/23_gift_cards.sql)
      daily-summary                 yesterday's numbers to the owner (once a
                                    day, from 7:55 am Sri Lanka time)
      sweep                         the hourly check: anything missed above
@@ -133,7 +136,7 @@ function photoUrl(base, src) {
 function productLink(slug, colourId, colours) {
   return SITE + "/product/" + encodeURIComponent(slug) + (colourId && colours > 1 ? "?colour=" + encodeURIComponent(colourId) : "");
 }
-const PAY = { bank: "Bank transfer", cod: "Cash on delivery", whatsapp: "Arranged on WhatsApp" };
+const PAY = { bank: "Bank transfer", cod: "Cash on delivery", whatsapp: "Arranged on WhatsApp", gift: "Gift card" };
 
 /* ---------- the email look (plain tables and inline styles: what email apps understand) ---------- */
 const INK = "#141414", MUTED = "#5A5650", LINE = "#D8D3CA", PAGE = "#F7F4EF";
@@ -288,18 +291,19 @@ export function makeHandler(deps) {
 
   /* every email to a customer goes through here: it always gets the
      unsubscribe link (and the headers email apps use for their own
-     "Unsubscribe" button), or it isn't sent */
+     "Unsubscribe" button), or it isn't sent. (m.paidFor: a gift card someone
+     has paid for goes even while UNSUBSCRIBE_SECRET isn't set.) */
   async function sendCustomerEmail(email, m) {
     const links = await unsubLinks(email);
-    if (!links) { const e = new Error("not set up: UNSUBSCRIBE_SECRET"); e.code = "not_configured"; e.missing = ["UNSUBSCRIBE_SECRET"]; throw e; }
-    const footer = "You’re getting this because you asked " + esc(SHOP) + " to email you at " + esc(email) + ". " +
-      '<a href="' + esc(links.page) + '" style="color:' + MUTED + '">Unsubscribe</a> from all our emails.';
+    if (!links && !m.paidFor) { const e = new Error("not set up: UNSUBSCRIBE_SECRET"); e.code = "not_configured"; e.missing = ["UNSUBSCRIBE_SECRET"]; throw e; }
+    const why = m.why || "You’re getting this because you asked " + SHOP + " to email you at " + email + ".";
+    const footer = esc(why) + (links ? ' <a href="' + esc(links.page) + '" style="color:' + MUTED + '">Unsubscribe</a> from all our emails.' : "");
     return sendEmail({
       to: [email],
       subject: m.subject,
       html: layout({ brand: (await brand()).line, preheader: m.preheader, title: m.title, body: m.body, footer }),
-      text: m.text + "\n\n—\nYou’re getting this because you asked " + SHOP + " to email you at " + email + ".\nUnsubscribe from all our emails: " + links.page,
-      headers: { "List-Unsubscribe": "<" + links.oneClick + ">", "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
+      text: m.text + "\n\n—\n" + why + (links ? "\nUnsubscribe from all our emails: " + links.page : ""),
+      headers: !links ? undefined : { "List-Unsubscribe": "<" + links.oneClick + ">", "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
       tag: m.tag
     });
   }
@@ -375,30 +379,37 @@ export function makeHandler(deps) {
     const items = Array.isArray(o.items) ? o.items : [];
     const pieces = items.reduce((n, it) => n + (Number(it.qty) || 0), 0);
     const link = SITE + "/admin/?order=" + encodeURIComponent(o.order_number);
-    const line = (it) => esc(it.name || "Product") + (it.colour ? " · " + esc(it.colour) : "") + " · " + esc(it.size || "");
+    const gift = o.gift && typeof o.gift === "object" ? o.gift : null, used = Number(o.gift_used) || 0;   // supabase/23_gift_cards.sql
+    const words = (it) => (it.name || "Product") + (it.colour ? " · " + it.colour : "") + (it.size ? " · " + it.size : "") + (gift ? " for " + gift.recipient_name : "");
+    const line = (it) => esc(words(it));
+    const what = gift ? "a gift card" : plural(pieces, "piece");
     const each = (it) => it.price == null ? "price on request" : lkr(it.price) + " each";
     const money = [["Pieces", esc(lkr(o.subtotal))]];
     if (o.delivery_fee != null) money.push(["Delivery" + (o.delivery_label ? " (" + o.delivery_label + ")" : ""), o.delivery_fee ? esc(lkr(o.delivery_fee)) : "Free"]);
     if (Number(o.discount) > 0) money.push(["Discount" + (o.promo_code ? " (" + o.promo_code + ")" : ""), "−" + esc(lkr(o.discount))]);
     money.push(["Total", "<strong>" + esc(lkr(o.total)) + "</strong>"]);
+    if (used) {
+      money.push(["Gift card …" + (o.gift_code_end || ""), "−" + esc(lkr(used))]);
+      if (o.total != null) money.push(["To pay", "<strong>" + esc(lkr(o.total - used)) + "</strong>"]);
+    }
     const address = [o.customer_address, o.city, o.district !== o.city ? o.district : "", o.postal_code].filter(Boolean).join(", ");
     const body =
-      p(esc(o.customer_name) + " ordered " + plural(pieces, "piece") + " just now" + (o.source && o.source !== "website" ? " (added by hand)" : "") + ".") +
+      p(esc(o.customer_name) + " ordered " + what + " just now" + (o.source && o.source !== "website" ? " (added by hand)" : "") + ".") +
       button(link, "Open " + o.order_number + " in the dashboard") +
-      h2("Pieces") + rows(items.map((it) => [String(Number(it.qty) || 1) + "×", line(it) + "<br><span style=\"color:" + MUTED + '">' + esc(each(it)) + "</span>"])) +
+      h2(gift ? "Gift card" : "Pieces") + (gift ? p("When you mark this order Paid, the gift card is made and emailed to " + esc(gift.recipient_name) + (gift.send_on ? " on " + esc(dayName(gift.send_on)) : " straight away") + ".", true) : "") + rows(items.map((it) => [String(Number(it.qty) || 1) + "×", line(it) + "<br><span style=\"color:" + MUTED + '">' + esc(each(it)) + "</span>"])) +
       rows(money) +
       h2("Customer") + rows([
         ["Name", esc(o.customer_name)],
         ["Phone", esc(o.customer_phone)],
         ["Email", esc(o.customer_email || "—")],
-        ["Address", esc(address)],
+        gift ? ["Sent to", esc(gift.recipient_name) + "<br>" + esc(gift.recipient_email)] : ["Address", esc(address)],
         ["Payment", esc(PAY[o.payment_method] || o.payment_method || "—") + (o.payment_status === "paid" ? " · paid" : "")]
       ]) +
       (o.customer_note ? h2("Their note") + p(esc(o.customer_note)) : "");
-    const text = o.customer_name + " ordered " + plural(pieces, "piece") + ".\n\n" +
-      items.map((it) => (Number(it.qty) || 1) + " × " + (it.name || "Product") + (it.colour ? " · " + it.colour : "") + " · " + (it.size || "") + " (" + each(it) + ")").join("\n") +
-      "\n\nTotal: " + lkr(o.total) + "\nPayment: " + (PAY[o.payment_method] || o.payment_method || "—") +
-      "\n\n" + o.customer_name + "\n" + o.customer_phone + (o.customer_email ? "\n" + o.customer_email : "") + "\n" + address +
+    const text = o.customer_name + " ordered " + what + ".\n\n" +
+      items.map((it) => (Number(it.qty) || 1) + " × " + words(it) + " (" + each(it) + ")").join("\n") +
+      "\n\nTotal: " + lkr(o.total) + (used ? "\nGift card: −" + lkr(used) + (o.total != null ? "\nTo pay: " + lkr(o.total - used) : "") : "") + "\nPayment: " + (PAY[o.payment_method] || o.payment_method || "—") +
+      "\n\n" + o.customer_name + "\n" + o.customer_phone + (o.customer_email ? "\n" + o.customer_email : "") + "\n" + (gift ? "Gift card goes to " + gift.recipient_name + ", " + gift.recipient_email : address) +
       (o.customer_note ? "\n\nTheir note: " + o.customer_note : "") + "\n\nOpen it: " + link;
     return {
       subject: "New order " + o.order_number + " · " + lkr(o.total) + " · " + o.customer_name,
@@ -413,8 +424,7 @@ export function makeHandler(deps) {
     const s = c.settings;
     const wantEmail = s.new_order_email && c.to.length > 0, wantPush = s.new_order_push && c.push.length > 0;
     if (!wantEmail && !wantPush) return { status: 200, body: { email: s.new_order_email ? "nobody" : "off", push: s.new_order_push ? "no_phones" : "off" } };
-    const found = await db("orders?id=eq." + orderId + "&select=id,order_number,created_at,items,total,subtotal,delivery_fee,delivery_label,discount,promo_code," +
-      "customer_name,customer_phone,customer_email,customer_address,city,district,postal_code,customer_note,payment_method,payment_status,source,status");
+    const found = await db("orders?id=eq." + orderId + "&select=*");     // (the gift card columns are there once 23 is run)
     const o = Array.isArray(found) && found[0];
     if (!o) return { status: 404, body: { error: "not_found" } };
     if (now().getTime() - Date.parse(o.created_at) > NEW_ORDER_MAX_AGE_H * 3600000) return { status: 200, body: { email: "too_old", push: "too_old" } };
@@ -436,7 +446,7 @@ export function makeHandler(deps) {
         const pieces = (o.items || []).reduce((n, it) => n + (Number(it.qty) || 0), 0);
         const r = await sendPush(c.push, {
           title: "New order " + o.order_number,
-          body: lkr(o.total) + " · " + o.customer_name + " · " + plural(pieces, "piece"),
+          body: lkr(o.total) + " · " + o.customer_name + " · " + (o.gift ? "gift card" : plural(pieces, "piece")),
           url: "/admin/?order=" + o.order_number, tag: "order-" + o.order_number
         });
         if (!r.sent && r.failed) await unclaim("order-push", o.id);
@@ -504,6 +514,85 @@ export function makeHandler(deps) {
     return { status: out.failed && !out.sent ? 502 : 200, body: out };
   }
 
+  /* =================== gift cards (supabase/23_gift_cards.sql) ===================
+     The database says which emails are due (gift_cards_to_email): the buyer's
+     copy as soon as the order is paid, the card itself straight away or from
+     8 am on the chosen day (the hourly check). gift_card_emailed() marks one
+     as sent first, and only the first call gets "true", so nobody gets it twice. */
+  function giftPanel(g) {
+    return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:' + INK + ';margin:0 0 20px"><tr><td align="center" style="padding:32px 16px;color:#FFFFFF">' +
+      '<div style="font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:' + LINE + '">Gift card</div>' +
+      '<div style="margin:10px 0 18px;font-family:Georgia,serif;font-size:36px;line-height:1.1">' + esc(lkr(g.balance)) + "</div>" +
+      '<div style="display:inline-block;background:' + PAGE + ";color:" + INK + ';padding:12px 16px;font-family:Consolas,Menlo,monospace;font-size:20px;font-weight:bold;letter-spacing:.06em;white-space:nowrap">' + esc(g.code) + "</div>" +
+      '<div style="margin-top:16px;font-size:13px;color:' + LINE + '">Use it by ' + esc(dayName(g.expires_on)) + "</div>" +
+      "</td></tr></table>";
+  }
+  const giftHow = "To use it, choose your pieces, go to checkout and type the code in the “Gift card” box. You can use it over several orders until the balance is gone. It can’t be exchanged for cash.";
+  function giftForThem(g) {
+    const from = g.sender_name || SHOP, dear = g.recipient_name ? ", " + g.recipient_name : "";
+    return {
+      paidFor: true,
+      why: "You’re getting this because " + from + " sent you a " + SHOP + " gift card.",
+      subject: from + " sent you a " + SHOP + " gift card",
+      preheader: lkr(g.balance) + " to spend at " + SHOP + ".",
+      title: "A gift for you" + dear,
+      body: p("<strong>" + esc(from) + "</strong> sent you a gift card for " + esc(SHOP) + ".") +
+        (g.message ? '<p style="margin:0 0 20px;padding:2px 0 2px 16px;border-left:2px solid ' + INK + ';font-family:Georgia,serif;font-size:18px;line-height:1.5">' + esc(g.message).replace(/\r?\n/g, "<br>") + "</p>" : "") +
+        giftPanel(g) + button(SITE + "/shop", "Choose something") + p(esc(giftHow), true) +
+        p("Keep this email: anyone who has the code can use the gift card.", true),
+      text: from + " sent you a gift card for " + SHOP + "." + (g.message ? "\n\n“" + g.message + "”" : "") +
+        "\n\nBalance: " + lkr(g.balance) + "\nCode: " + g.code + "\nUse it by " + dayName(g.expires_on) + "\n\n" + giftHow +
+        "\nKeep this email: anyone who has the code can use the gift card.\n\nShop: " + SITE + "/shop",
+      tag: "gift-card"
+    };
+  }
+  function giftForBuyer(g) {
+    const later = g.send_on && !g.to_recipient && !g.emailed_at;
+    const goes = g.recipient_email ? (later ? "We’ll email it to " + g.recipient_name + " (" + g.recipient_email + ") on " + dayName(g.send_on) + "."
+      : "We’re emailing it to " + g.recipient_name + " (" + g.recipient_email + ") now.") : "";
+    const tip = "If it doesn’t reach them, you can send them the code yourself. If the address is wrong, reply to this email or message us on WhatsApp.";
+    return {
+      paidFor: true,
+      why: "You’re getting this because you bought a gift card from " + SHOP + (g.order_number ? " (order " + g.order_number + ")" : "") + ".",
+      subject: "Your gift card for " + g.recipient_name + (g.order_number ? " · " + g.order_number : ""),
+      preheader: "Your payment is in. Here’s your copy.",
+      title: "Your gift card is ready",
+      body: p("Thank you, " + esc(g.buyer_name) + ". Your payment is in, and this is your copy of the gift card for <strong>" + esc(g.recipient_name) + "</strong>.") + p(esc(goes)) +
+        giftPanel(g) + (g.message ? p("Your message: “" + esc(g.message).replace(/\r?\n/g, "<br>") + "”") : "") + p(esc(tip), true),
+      text: "Thank you, " + g.buyer_name + ". Your payment is in, and this is your copy of the gift card for " + g.recipient_name + ".\n" + goes +
+        "\n\nBalance: " + lkr(g.balance) + "\nCode: " + g.code + "\nUse it by " + dayName(g.expires_on) + (g.message ? "\n\nYour message: “" + g.message + "”" : "") + "\n\n" + tip,
+      tag: "gift-card-copy"
+    };
+  }
+  async function giftCards(id) {
+    if (id != null && !UUID_RE.test(String(id))) return { status: 400, body: { error: "gift_card_id" } };
+    let due;
+    try { due = (await rpc("gift_cards_to_email", { p_id: id || null })) || []; }
+    catch (e) { if (e.status === 404) return { status: 200, body: { sent: 0, off: true } }; throw e; }    // before 23 is run
+    if (due.length && emailMissing().length) return { status: 503, body: { error: "not_configured", missing: emailMissing() } };
+    const out = { sent: 0, failed: 0, already: 0, unsubscribed: 0 };
+    for (const g of due) {
+      for (const who of ["buyer", "recipient"]) {
+        if (!g["to_" + who]) continue;
+        if (who === "recipient" && g.unsubscribed) {       // they asked for no emails at all: the dashboard says so
+          await rpc("gift_card_emailed", { p_id: g.id, p_who: who, p_problem: "unsubscribed" });
+          out.unsubscribed++;
+          continue;
+        }
+        if ((await rpc("gift_card_emailed", { p_id: g.id, p_who: who })) !== true) { out.already++; continue; }
+        try {
+          await sendCustomerEmail(who === "buyer" ? g.buyer_email : g.recipient_email, who === "buyer" ? giftForBuyer(g) : giftForThem(g));
+          out.sent++;
+        } catch (e) {
+          out.failed++;
+          out.error = String(e.message || e).slice(0, 200);
+          await rpc("gift_card_emailed", { p_id: g.id, p_who: who, p_problem: out.error }).catch(() => {});   // the hourly check tries again
+        }
+      }
+    }
+    return { status: out.failed && !out.sent ? 502 : 200, body: out };
+  }
+
   /* =================== the morning email =================== */
   async function visitorsFor(start, end) {
     const token = env("CF_API_TOKEN"), account = env("CF_ACCOUNT_ID"), site = env("CF_SITE_TAG");
@@ -556,7 +645,7 @@ export function makeHandler(deps) {
       const yStart = new Date(todayStart.getTime() - 86400000);
       const yDate = localParts(yStart).date;
       const [yOrders, waiting, products, visitors] = await Promise.all([
-        db("orders?select=order_number,customer_name,total,status,payment_method,payment_status,created_at&created_at=gte." + encodeURIComponent(yStart.toISOString()) +
+        db("orders?select=*&created_at=gte." + encodeURIComponent(yStart.toISOString()) +
           "&created_at=lt." + encodeURIComponent(todayStart.toISOString()) + "&order=created_at.asc&limit=1000"),
         db("orders?select=order_number,customer_name,total,payment_method,created_at&status=in.(requested,confirmed)&payment_status=eq.unpaid&payment_method=neq.cod&order=created_at.asc&limit=200"),
         db("products?select=name,colours,sizes,stock,published,publish_at&published=is.true&limit=2000"),
@@ -564,7 +653,9 @@ export function makeHandler(deps) {
       ]);
       const live = (yOrders || []).filter((o) => o.status !== "cancelled");
       const cancelled = (yOrders || []).length - live.length;
-      const sales = live.reduce((n, o) => n + (Number(o.total) || 0), 0);
+      // a gift card counts as a sale when it's used, not when it's bought (or it would count twice)
+      const sales = live.reduce((n, o) => n + (o.gift ? 0 : Number(o.total) || 0), 0);
+      const giftSold = live.reduce((n, o) => n + (o.gift ? Number(o.total) || 0 : 0), 0);
       const onRequest = live.filter((o) => o.total == null).length;
       const onShop = (products || []).filter((pr) => !pr.publish_at || Date.parse(pr.publish_at) <= t.getTime());
       const low = lowStock(onShop, (await brand()).all);
@@ -576,7 +667,8 @@ export function makeHandler(deps) {
       const body =
         rows([
           ["Orders", "<strong>" + live.length + "</strong>" + (cancelled ? ' <span style="color:' + MUTED + '">(+' + cancelled + " cancelled)</span>" : "")],
-          ["Sales", "<strong>" + esc(lkr(sales)) + "</strong>" + (onRequest ? '<br><span style="color:' + MUTED + '">+ ' + plural(onRequest, "order") + " with a price on request</span>" : "")],
+          ["Sales", "<strong>" + esc(lkr(sales)) + "</strong>" + (onRequest ? '<br><span style="color:' + MUTED + '">+ ' + plural(onRequest, "order") + " with a price on request</span>" : "") +
+            (giftSold ? '<br><span style="color:' + MUTED + '">+ ' + esc(lkr(giftSold)) + " of gift cards bought</span>" : "")],
           ["Visitors", esc(visitorsText)],
           ["Awaiting payment", "<strong>" + (waiting || []).length + "</strong>"],
           ["Low stock", "<strong>" + (low.length - soldOut) + "</strong>" + (soldOut ? ' <span style="color:' + MUTED + '">+ ' + soldOut + " sold out</span>" : "")]
@@ -590,7 +682,7 @@ export function makeHandler(deps) {
           (low.length > 40 ? p("… and " + (low.length - 40) + " more.", true) : "") : "") +
         button(dash, "Open the dashboard");
       const text = "Yesterday (" + dayName(yDate) + ")\n\n" +
-        "Orders: " + live.length + (cancelled ? " (+" + cancelled + " cancelled)" : "") + "\nSales: " + lkr(sales) + "\nVisitors: " + visitorsText +
+        "Orders: " + live.length + (cancelled ? " (+" + cancelled + " cancelled)" : "") + "\nSales: " + lkr(sales) + (giftSold ? " (+ " + lkr(giftSold) + " of gift cards bought)" : "") + "\nVisitors: " + visitorsText +
         "\nAwaiting payment: " + (waiting || []).length + "\nLow stock: " + (low.length - soldOut) + (soldOut ? " (+" + soldOut + " sold out)" : "") +
         (live.length ? "\n\nYesterday’s orders:\n" + live.slice(0, 30).map((o) => timeLK(o.created_at) + "  " + o.order_number + "  " + o.customer_name + "  " + lkr(o.total)).join("\n") : "") +
         ((waiting || []).length ? "\n\nAwaiting payment:\n" + waiting.slice(0, 30).map((o) => o.order_number + "  " + o.customer_name + "  " + lkr(o.total)).join("\n") : "") +
@@ -621,6 +713,7 @@ export function makeHandler(deps) {
       out.orders = [];
       for (const o of recent) out.orders.push((await newOrder(o.id, c)).body);
     } catch (e) { out.orders = { error: String(e.message || e).slice(0, 200) }; }
+    try { out.giftCards = (await giftCards(null)).body; } catch (e) { out.giftCards = { error: String(e.message || e).slice(0, 200) }; }
     try { out.daily = (await dailySummary({ retryOnly: true })).body; } catch (e) { out.daily = { error: String(e.message || e).slice(0, 200) }; }
     try { await db("notify_sent?at=lt." + encodeURIComponent(new Date(now().getTime() - 120 * 86400000).toISOString()), { method: "DELETE" }); } catch (e) { /* next time */ }
     return { status: 200, body: out };
@@ -704,6 +797,7 @@ export function makeHandler(deps) {
       switch (action) {
         case "new-order": res = await newOrder(input.order_id); break;
         case "back-in-stock": res = await backInStock(input.product_id || null); break;
+        case "gift-cards": res = await giftCards(input.gift_card_id || null); break;
         case "daily-summary": res = await dailySummary(); break;
         case "sweep": res = await sweep(); break;
         case "unsubscribe": res = await unsubscribe(input.e || url.searchParams.get("e"), input.t || url.searchParams.get("t")); break;

@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Gift cards — Curvana &amp; Co</title>
+<meta name="description" content="Send a Curvana &amp; Co gift card by email: from LKR 2,500, with your own message, on the day you choose. Plus-size fashion, made in Sri Lanka.">
+<meta name="theme-color" content="#F7F4EF">
+<link rel="canonical" href="https://curvanaco.lk/gift-cards">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Curvana &amp; Co">
+<meta property="og:title" content="Gift cards — Curvana &amp; Co">
+<meta property="og:description" content="Send a Curvana &amp; Co gift card by email: from LKR 2,500, with your own message, on the day you choose. Plus-size fashion, made in Sri Lanka.">
+<meta property="og:url" content="https://curvanaco.lk/gift-cards">
+<meta property="og:image" content="https://curvanaco.lk/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+
+
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+
+<!-- Start connecting early to where the shop data comes from (Supabase) and its code (jsDelivr) -->
+<link rel="preconnect" href="https://tiiwkceozoyyauiozzky.supabase.co" crossorigin>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/components.css">
+<link rel="stylesheet" href="css/pages.css">
+<link rel="stylesheet" href="css/shop.css">
+</head>
+<body>
+<!-- Icons, used below with <use href="#i-…"> -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="i-wa" viewBox="0 0 24 24"><path fill="currentColor" d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38a9.9 9.9 0 0 0 4.74 1.21h.01c5.46 0 9.91-4.45 9.91-9.91A9.85 9.85 0 0 0 12.04 2Zm0 18.15h-.01a8.2 8.2 0 0 1-4.19-1.15l-.3-.18-3.12.82.83-3.04-.2-.31a8.22 8.22 0 0 1-1.26-4.38c0-4.54 3.7-8.24 8.25-8.24a8.2 8.2 0 0 1 8.24 8.25c0 4.54-3.7 8.23-8.24 8.23Zm4.52-6.16c-.25-.12-1.47-.72-1.69-.8-.23-.09-.39-.13-.56.12-.16.25-.64.81-.79.97-.14.17-.29.19-.54.06-.25-.12-1.05-.39-1.99-1.23-.74-.66-1.23-1.47-1.38-1.72-.14-.25-.01-.38.11-.51.11-.11.25-.29.37-.43.13-.15.17-.25.25-.42.08-.17.04-.31-.02-.43-.06-.12-.56-1.34-.76-1.84-.2-.48-.41-.42-.56-.43h-.48a.92.92 0 0 0-.67.31c-.23.25-.87.85-.87 2.07 0 1.22.89 2.4 1.02 2.57.12.17 1.75 2.67 4.23 3.74.59.26 1.05.41 1.41.52.59.19 1.13.16 1.56.1.48-.07 1.47-.6 1.67-1.18.21-.58.21-1.07.15-1.18-.06-.1-.23-.17-.48-.29Z"/></symbol>
+  <symbol id="i-arrow-r" viewBox="0 0 24 24"><path d="M3 12h17M14 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square"/></symbol>
+  <symbol id="i-arrow-l" viewBox="0 0 24 24"><path d="M21 12H4M10 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16" fill="none" stroke="currentColor" stroke-width="1.5"/></symbol>
+  <symbol id="i-insta" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4.2"/></g><circle cx="17.4" cy="6.6" r="0.9" fill="currentColor"/></symbol>
+  <symbol id="i-mail" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="5" width="18" height="14"/><path d="M3 6l9 7 9-7"/></g></symbol>
+  <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></g></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="1.5"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5"><rect x="6.5" y="2.5" width="11" height="19" rx="1.5"/><path d="M10.5 18.5h3"/></g></symbol>
+  <symbol id="i-bag" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M5 8h14l-1 12H6L5 8z"/><path d="M9 8a3 3 0 0 1 6 0"/></g></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></g></symbol>
+  <symbol id="i-chev-l" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-chev-r" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+</svg>
+
+<a class="skip-link" href="#main">Skip to content</a>
+
+<!-- The header, menu drawer and footer are the same on every page (index, shop, size-guide, product, wishlist, bag, checkout, order, account, privacy, terms, returns, gift-cards, 404). If you change one, change them all (in 404.html every link starts with "/"). -->
+<!-- ===================== Header and menu (the same on every page) ===================== -->
+<header class="site-header" data-header>
+  <div class="site-header__inner">
+    <div class="site-header__start">
+      <button class="header-icon" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="site-drawer" data-drawer-open>
+        <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-menu"/></svg><span class="visually-hidden">Menu</span>
+      </button>
+      <button class="header-icon" type="button" aria-expanded="false" aria-controls="site-search" data-search-toggle>
+        <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-search"/></svg><span class="visually-hidden">Search</span>
+      </button>
+    </div>
+    <a class="logo" href="./"><picture><source srcset="images/curvana-logo.svg" type="image/svg+xml"><img class="logo__img" src="images/curvana-logo.png" width="1200" height="135" alt="Curvana &amp; Co"></picture></a>
+    <!-- Sign in / account menu (only when customer accounts are on: js/account.js), wishlist and bag (always) -->
+    <div class="site-header__tools">
+      <div class="account-slot" data-account-slot hidden></div>
+      <a class="header-icon" href="wishlist.html" aria-label="My wishlist" data-wishlist-link>
+        <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-heart"/></svg>
+        <span class="header-icon__count" data-wishlist-count hidden></span>
+      </a>
+      <a class="header-icon" href="bag.html" aria-label="My bag" data-bag-link>
+        <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-bag"/></svg>
+        <span class="header-icon__count" data-bag-count hidden></span>
+      </a>
+    </div>
+  </div>
+  <form class="site-search" id="site-search" role="search" action="shop.html" method="get" hidden data-search>
+    <div class="site-search__inner">
+      <label class="visually-hidden" for="site-search-q">Search the shop</label>
+      <input class="search-input" id="site-search-q" name="q" type="search" placeholder="Search dresses, tops, colours…" autocomplete="off" enterkeyhint="search">
+      <button class="btn btn--solid" type="submit">Search</button>
+    </div>
+  </form>
+</header>
+
+<dialog class="drawer" id="site-drawer" aria-label="Curvana &amp; Co, menu" data-drawer>
+  <div class="drawer__inner">
+    <div class="drawer__head">
+      <h2 class="logo" id="drawer-title"><picture><source srcset="images/curvana-logo.svg" type="image/svg+xml"><img class="logo__img" src="images/curvana-logo.png" width="1200" height="135" alt="Curvana &amp; Co"></picture></h2>
+      <button class="header-icon drawer__close" type="button" data-drawer-close>
+        <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-close"/></svg><span class="visually-hidden">Close the menu</span>
+      </button>
+    </div>
+    <nav class="drawer__nav" aria-label="Main">
+      <ul class="drawer__list">
+        <li><a href="./">Home</a></li>
+        <li>
+          <a href="shop.html">Shop</a>
+          <div class="drawer__cat-block">
+            <p class="drawer__label" id="drawer-cats">Categories</p>
+            <!-- filled in from the categories in the database (js: app.js) -->
+            <ul class="drawer__cats" aria-labelledby="drawer-cats" data-category-links="drawer">
+              <li><a href="shop/dresses">Dresses</a></li>
+              <li><a href="shop/tops">Tops</a></li>
+              <li><a href="shop/co-ord-sets">Co-ord sets</a></li>
+              <li><a href="shop/pants">Pants</a></li>
+              <li><a href="shop/skirts">Skirts</a></li>
+            </ul>
+          </div>
+        </li>
+        <li><a href="./#about">About</a></li>
+        <li><a href="./#contact">Contact</a></li>
+        <li data-gift-link hidden><a href="gift-cards.html">Gift cards</a></li>
+        <li><a href="size-guide.html">Size guide</a></li>
+      </ul>
+    </nav>
+    <div class="drawer__foot">
+      <a class="drawer__cta wa-general" href="https://wa.me/94703699555" target="_blank" rel="noopener">
+        <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-wa"/></svg>Order on WhatsApp
+      </a>
+      <ul class="drawer__contact">
+        <li><a href="mailto:hello@curvanaco.lk" data-email><span data-email-text>hello@curvanaco.lk</span></a></li>
+        <li><a href="https://www.instagram.com/curvana.co" target="_blank" rel="noopener" data-instagram><span data-instagram-handle>@curvana.co</span></a></li>
+      </ul>
+    </div>
+  </div>
+</dialog>
+
+<!-- Gift cards: choose one here, then checkout.html?gift=1 (js/cart.js: initGiftPage).
+     The amounts allowed come from Dashboard → Discounts → Gift cards. The page
+     says "not on sale" until supabase/23_gift_cards.sql is run, or while they're off. -->
+<main id="main" class="page">
+  <div class="container" id="gift-cards">
+    <header class="page__head">
+      <p class="eyebrow">Gift cards</p>
+      <h1 class="page__title" tabindex="-1">Let them choose.</h1>
+      <p class="page__lead">A gift card for Curvana &amp; Co, sent by email with your message, today or on the day you choose.</p>
+    </header>
+
+    <div data-gift-state></div>
+
+    <div class="gift" data-gift-body hidden>
+      <form class="form gift__form" data-gift-form novalidate>
+        <fieldset class="co-section">
+          <legend class="co-section__title"><span class="co-section__num" aria-hidden="true">1</span>Amount</legend>
+          <div class="gift-amounts" data-gift-amounts></div>
+          <div class="field" data-gift-custom hidden>
+            <label for="gc-custom">Your amount (LKR)</label>
+            <input id="gc-custom" name="custom" type="text" inputmode="numeric" autocomplete="off" maxlength="9" aria-describedby="gc-custom-hint gc-amount-err">
+            <p class="field__hint" id="gc-custom-hint" data-gift-limits></p>
+          </div>
+          <p class="field__error" id="gc-amount-err"></p>
+        </fieldset>
+
+        <fieldset class="co-section">
+          <legend class="co-section__title"><span class="co-section__num" aria-hidden="true">2</span>Who it's for</legend>
+          <div class="co-grid">
+            <div class="field">
+              <label for="gc-rname">Their name</label>
+              <input id="gc-rname" name="recipient_name" type="text" autocomplete="off" maxlength="80" required aria-describedby="gc-recipient_name-err">
+              <p class="field__error" id="gc-recipient_name-err"></p>
+            </div>
+            <div class="field">
+              <label for="gc-remail">Their email</label>
+              <input id="gc-remail" name="recipient_email" type="email" autocomplete="off" inputmode="email" maxlength="254" required aria-describedby="gc-recipient_email-err gc-remail-hint">
+              <p class="field__error" id="gc-recipient_email-err"></p>
+              <p class="field__hint" id="gc-remail-hint">The gift card is sent here, so please check it twice.</p>
+            </div>
+          </div>
+        </fieldset>
+
+        <fieldset class="co-section">
+          <legend class="co-section__title"><span class="co-section__num" aria-hidden="true">3</span>Your message</legend>
+          <div class="field">
+            <label for="gc-sender">From</label>
+            <input id="gc-sender" name="sender_name" type="text" autocomplete="name" maxlength="80" required aria-describedby="gc-sender_name-err">
+            <p class="field__error" id="gc-sender_name-err"></p>
+          </div>
+          <div class="field">
+            <label for="gc-message">Message <span class="field__opt">(optional)</span></label>
+            <textarea id="gc-message" name="message" rows="3" maxlength="300" placeholder="e.g. Happy birthday! Choose something you love." aria-describedby="gc-message-err gc-message-hint"></textarea>
+            <p class="field__error" id="gc-message-err"></p>
+            <p class="field__hint" id="gc-message-hint">Up to 300 characters.</p>
+          </div>
+          <div class="field gift__date">
+            <label for="gc-send">Send on <span class="field__opt">(optional)</span></label>
+            <input id="gc-send" name="send_on" type="date" aria-describedby="gc-send_on-err gc-send-hint">
+            <p class="field__error" id="gc-send_on-err"></p>
+            <p class="field__hint" id="gc-send-hint">We email it that morning. Leave it empty to send it as soon as your payment is in.</p>
+          </div>
+        </fieldset>
+
+        <div class="co-submit">
+          <p class="form-msg" data-gift-msg role="alert"></p>
+          <button class="btn btn--solid btn--lg btn--block" type="submit">Continue to checkout</button>
+          <p class="form__small">Paid by bank transfer. No delivery charge. The gift card is made and emailed once your payment is in, and you get a copy.</p>
+        </div>
+      </form>
+
+      <aside class="gift__side" aria-label="How it will look">
+        <div class="gift-card" data-gift-preview aria-hidden="true">
+          <p class="gift-card__brand">Curvana &amp; Co</p>
+          <p class="gift-card__amount" data-gp-amount></p>
+          <p class="gift-card__names" data-gp-names></p>
+          <p class="gift-card__msg" data-gp-msg></p>
+          <p class="gift-card__code">CURV-••••-••••</p>
+        </div>
+        <ul class="assure">
+          <li>Works on everything in the shop, sale pieces too</li>
+          <li>Can be used over several orders</li>
+          <li>Valid for 1 year</li>
+        </ul>
+        <p class="form__small">Gift cards can't be refunded or exchanged for cash. See our <a href="terms.html#gift-cards">Terms</a>.</p>
+      </aside>
+    </div>
+
+    <noscript><p>Please turn on JavaScript to buy a gift card, or message us on WhatsApp: 070 369 9555.</p></noscript>
+  </div>
+</main>
+
+<!-- ===================== Footer (the same on every page) =====================
+     Left: "Join the Curvana list" (app.js sends the address to the database:
+     subscribe_newsletter, supabase/09_newsletter.sql; no emails are sent).
+     Right: Shop / Help / Contact (the Shop links come from the categories).
+     Under a line: the logo and © (the year is filled in by app.js). -->
+<footer class="site-footer">
+  <div class="site-footer__inner">
+    <section class="newsletter" aria-labelledby="newsletter-title">
+      <div class="newsletter__inner">
+        <h2 class="newsletter__title" id="newsletter-title">Join the Curvana list</h2>
+        <p class="newsletter__text">Be the first to hear about new arrivals, restocks and <span class="newsletter__nowrap">member-only</span> offers.</p>
+        <form class="newsletter__form" data-newsletter novalidate>
+          <label class="visually-hidden" for="newsletter-email">Email address</label>
+          <input class="newsletter__input" id="newsletter-email" name="email" type="email" placeholder="E-MAIL" autocomplete="email" autocapitalize="off" spellcheck="false" maxlength="254" required aria-describedby="newsletter-msg">
+          <!-- left empty by people; bots that fill in every box are ignored -->
+          <div class="newsletter__trap" aria-hidden="true"><label for="newsletter-company">Company</label><input id="newsletter-company" name="company" type="text" tabindex="-1" autocomplete="off"></div>
+          <button class="newsletter__btn" type="submit">Subscribe</button>
+        </form>
+        <p class="newsletter__msg" id="newsletter-msg" role="status" aria-live="polite"></p>
+        <noscript><p class="newsletter__msg">Please turn on JavaScript to sign up.</p></noscript>
+        <p class="newsletter__note">No spam. Unsubscribe any time. <a href="privacy.html#newsletter">Privacy policy</a></p>
+      </div>
+    </section>
+    <div class="site-footer__links">
+      <nav class="site-footer__col" aria-labelledby="footer-shop">
+        <h2 class="site-footer__label" id="footer-shop">Shop</h2>
+        <ul data-category-links="footer">
+          <li><a href="shop/new">New in</a></li>
+          <li><a href="shop/dresses">Dresses</a></li>
+          <li><a href="shop/tops">Tops</a></li>
+          <li><a href="shop/co-ord-sets">Co-ord sets</a></li>
+          <li><a href="shop/pants">Pants</a></li>
+          <li><a href="shop/skirts">Skirts</a></li>
+        </ul>
+      </nav>
+      <nav class="site-footer__col" aria-labelledby="footer-help">
+        <h2 class="site-footer__label" id="footer-help">Help</h2>
+        <ul>
+          <li data-gift-link hidden><a href="gift-cards.html">Gift cards</a></li>
+          <li><a href="size-guide.html">Size guide</a></li>
+          <li><a href="size-guide.html#delivery">Delivery</a></li>
+          <li><a href="returns.html">Returns</a></li>
+          <li><a href="terms.html">Terms</a></li>
+          <li><a href="privacy.html">Privacy</a></li>
+        </ul>
+      </nav>
+      <div class="site-footer__col">
+        <h2 class="site-footer__label">Contact</h2>
+        <ul>
+          <li><a class="wa-general" href="https://wa.me/94703699555" target="_blank" rel="noopener">WhatsApp <span class="site-footer__num wa-num">070 369 9555</span></a></li>
+          <li><a href="mailto:hello@curvanaco.lk" data-email><span data-email-text>hello@curvanaco.lk</span></a></li>
+          <li><a href="https://www.instagram.com/curvana.co" target="_blank" rel="noopener" data-instagram><span data-instagram-handle>@curvana.co</span></a></li>
+        </ul>
+        <!-- the business name as registered, and its address (Site settings → Contact; hidden while it's empty) -->
+        <address class="site-footer__business"><span class="site-footer__legal">CURVANA AND CO</span><span data-business-address hidden></span></address>
+      </div>
+    </div>
+  </div>
+  <div class="site-footer__base">
+    <a class="site-footer__logo" href="./"><picture><source srcset="images/curvana-logo.svg" type="image/svg+xml"><img src="images/curvana-logo.png" width="1200" height="135" alt="Curvana &amp; Co, home" loading="lazy" decoding="async"></picture></a>
+    <p class="site-footer__copy">&copy; <span data-year>2026</span> Curvana &amp; Co · Sizes <span data-size-range>L–4XL</span> · Made in Sri Lanka</p>
+  </div>
+</footer>
+
+<!-- Data: products and site settings come from Supabase (js/supabase-config.js).
+     supabase-js is pinned to one version; "integrity" makes the browser refuse the file if the CDN ever changes it.
+     To upgrade: change the version in the address AND the integrity value (see README, "Supabase setup"). -->
+<script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js" integrity="sha384-FwcSWLQVADltHPNUvAcFYVAWQOxfo21+ooyn1d4/w2k41CctUzs4Fn9o3nO11RE7" crossorigin="anonymous"></script>
+<script src="js/supabase-config.js"></script>
+<script src="js/account.js"></script>
+<script src="js/cart.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

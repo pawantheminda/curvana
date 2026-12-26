@@ -637,7 +637,7 @@
     if (name === "sizes") loadSizesPage();
     if (!data.loaded) return;
     if (name === "orders" && !orderEd) loadOrders(orders.loaded);
-    if (name === "discounts" && !promoEd) loadPromoUsage(true);    // the counts change as orders come in
+    if (name === "discounts" && !promoEd && !giftEd) { if (discView === "gifts") loadGifts(); else loadPromoUsage(true); }    // the counts change as orders come in
     if (name === "newsletter") loadSubs(subs.loaded);
     if (name === "visitors") loadVisitors(false);
     if (name === "overview") { loadOrders(true); loadOverviewVisitors(false); }
@@ -776,7 +776,7 @@
       if (!settingsEd || !settingsEd.dirty()) openSettings();
       if (!homeEd || !homeDirty()) openHome();
       if (!catEd) renderCategories();
-      if (!promoEd) renderPromos();
+      if (!promoEd && !giftEd) renderPromos();
       loadPromoUsage(true);
       loadSubs(subs.loaded);
       loadOverviewVisitors(false);
@@ -1275,7 +1275,7 @@
      ordered before its cost price was typed uses today's cost price (an estimate).
      Delivery isn't counted: it pays the courier. → {profit, cost, estimate, missing} or null */
   function orderProfit(o, snaps) {
-    if (!productToolsDb() || !data.costs || !o || !Array.isArray(o.items) || !o.items.length) return null;
+    if (!productToolsDb() || !data.costs || !o || o.gift || !Array.isArray(o.items) || !o.items.length) return null;
     var all = snaps || orders.costs, snap = all && all[o.id], lines = snap && Array.isArray(snap.items) ? snap.items : [];
     var sold = 0, cost = 0, estimate = !snap, missing = 0, unknownPrice = false;
     o.items.forEach(function (it) {
@@ -1297,7 +1297,7 @@
   function profitOn(list, snaps) {
     var out = { total: 0, counted: 0, left: 0, estimate: false };
     list.forEach(function (o) {
-      if (o.status === "cancelled") return;
+      if (o.status === "cancelled" || o.gift) return;
       var pr = orderProfit(o, snaps);
       if (!pr || pr.profit == null) { out.left++; return; }
       out.total += pr.profit; out.counted++;
@@ -2285,7 +2285,7 @@
     return photosBusy(productEd) > 0 || snapshotOf(costBoxValue()) !== productEd.snapshot;
   }
   function isDirty() {
-    return productDirty() || stockDirty() || !!(settingsEd && settingsEd.dirty()) || homeDirty() || categoryDirty() || promoDirty() || orderDirty();
+    return productDirty() || stockDirty() || !!(settingsEd && settingsEd.dirty()) || homeDirty() || categoryDirty() || promoDirty() || giftDirty() || orderDirty();
   }
 
   function refreshEditorHead() {
@@ -3715,7 +3715,7 @@
       (r.data || []).forEach(function (u) { map[u.promo_code_id] = { used: Number(u.used) || 0, cancelled: Number(u.cancelled) || 0 }; });
       data.promoUsage = map; data.promoUsageError = null;
     }
-    if (render && !promoEd) renderPromos();
+    if (render && !promoEd && !giftEd && discView === "promos") renderPromos();
   }
   function promoUses(c) { return (data.promoUsage && data.promoUsage[c.id]) || { used: 0, cancelled: 0 }; }
   function findPromo(id) { return (data.promos || []).filter(function (c) { return c.id === id; })[0] || null; }
@@ -3749,8 +3749,9 @@
 
   function renderPromos(focusSel) {
     if (!promoPanel || !data.loaded) return;
+    if (discView === "gifts") { renderGifts(focusSel); return; }
     var head = '<div class="panel-head"><div><p class="eyebrow">Shop</p><h1 class="panel-title" tabindex="-1" data-promo-title>Discounts</h1></div>' +
-      (discountsDb() ? '<div class="panel-actions"><button class="btn btn--solid" type="button" data-promo="new">' + icon("i-plus") + "Add promo code</button></div>" : "") + "</div>";
+      (discountsDb() ? '<div class="panel-actions"><button class="btn btn--solid" type="button" data-promo="new">' + icon("i-plus") + "Add promo code</button></div>" : "") + "</div>" + discNav();
     if (!discountsDb()) {
       promoPanel.innerHTML = head +
         '<div class="notice"><p>To use sale prices and promo codes, first run <strong>supabase/07_discounts.sql</strong> in Supabase → SQL Editor (see README → Discounts), then reload this page.</p></div>';
@@ -3934,6 +3935,13 @@
       note: f.note.value.trim()
     };
   }
+  /* "Promo codes | Gift cards" at the top of the tab */
+  var discView = "promos";
+  function discNav() {
+    return '<div class="disc-nav" role="group" aria-label="Discounts">' + [["promos", "Promo codes"], ["gifts", "Gift cards"]].map(function (x) {
+      return '<button class="disc-nav__btn" type="button" data-disc="' + x[0] + '" aria-pressed="' + (discView === x[0]) + '">' + x[1] + "</button>";
+    }).join("") + "</div>";
+  }
   function promoDirty() { return !!promoEd && !!promoEd.form && JSON.stringify(collectPromo()) !== promoEd.snapshot; }
   var promoTimer = 0;
   function refreshPromoState() {
@@ -4013,6 +4021,324 @@
     var st = promoState(row);
     toast("“" + row.code + "” " + (ed.isNew ? "added" : "saved") + ". " +
       (st.key === "live" ? "Customers can use it now." : st.key === "off" ? "It’s switched off, so customers can’t use it yet." : st.text + "."));
+  }
+
+  /* ------------------------------------------------------------------
+     GIFT CARDS (Discounts → Gift cards; supabase/23_gift_cards.sql).
+     The list never holds the full codes: "Show code" asks for one (and is
+     logged). Nothing here writes a balance: the database does that, when an
+     order is placed or cancelled.
+     ------------------------------------------------------------------ */
+  var gifts = { list: null, error: null, loading: false, q: "", newCode: null };
+  var giftEd = null;         // the open gift card: {id, isNew, original, uses, form, saving, snapshot}
+  var GIFT_COLS = "id, code_end, amount, balance, active, order_paid, expires_on, recipient_name, recipient_email, sender_name, message, send_on, " +
+    "buyer_name, buyer_email, order_id, order_number, note, emailed_at, buyer_emailed_at, email_problem, created_at, updated_at";
+  function giftDb() { return !!data.settings && Object.prototype.hasOwnProperty.call(data.settings, "gift_cards_on"); }
+  function giftHidden(g) { return "CURV-••••-" + g.code_end; }
+  function findGift(id) { return (gifts.list || []).filter(function (g) { return g.id === id; })[0] || null; }
+  async function loadGifts() {
+    if (!sb || isStaff() || !giftDb()) { if (discView === "gifts" && !giftEd) renderGifts(); return; }
+    var r;
+    try { r = await withSignal(sb.from("gift_cards").select(GIFT_COLS).order("created_at", { ascending: false }).limit(1000)); } catch (e) { r = { error: e }; }
+    if (!currentUser) return;
+    gifts.error = r.error || null;
+    if (!r.error) gifts.list = r.data || [];
+    if (discView === "gifts" && !giftEd) renderGifts();
+  }
+  /* {key, text}: live, used, expired, unpaid or off */
+  function giftState(g) {
+    if (!g.active) return { key: "off", text: "Switched off" };
+    if (!g.order_paid) return { key: "off", text: "Stopped: order not paid" };
+    if (g.expires_on < lkToday()) return { key: "ended", text: "Expired " + dayText(g.expires_on) };
+    if (!g.balance) return { key: "full", text: "Fully used" };
+    return { key: "live", text: "Working now" };
+  }
+  function giftEmailText(g) {
+    if (!has(g.recipient_email)) return "No email address: give them the code yourself";
+    if (g.emailed_at) return "Emailed " + when(g.emailed_at, true);
+    if (g.email_problem === "unsubscribed") return "Not emailed: they unsubscribed from all emails. Give them the code another way";
+    if (has(g.email_problem)) return "Not emailed yet (" + g.email_problem + "). It tries again every hour";
+    if (g.send_on && g.send_on > lkToday()) return "To email on " + dayText(g.send_on);
+    return "To email now (within the hour)";
+  }
+  function giftListHtml() {
+    var q = gifts.q.trim().toLowerCase(), list = (gifts.list || []).filter(function (g) {
+      return !q || [g.code_end, g.recipient_name, g.recipient_email, g.buyer_name, g.buyer_email, g.order_number, g.note].join(" ").toLowerCase().indexOf(q) >= 0;
+    });
+    return list.length ? list.map(function (g) {
+      var st = giftState(g), nm = esc(giftHidden(g));
+      return '<li class="prow prow--promo' + (st.key === "live" ? "" : " is-hidden-product") + '" data-gift-id="' + esc(g.id) + '">' +
+        '<div class="prow__main">' +
+          '<button class="prow__name promo-code" type="button" data-gift="edit">' + nm + "</button>" +
+          '<p class="prow__meta"><strong>' + esc(formatPrice(g.balance)) + " left</strong> of " + esc(formatPrice(g.amount)) + ' <span class="badge ' + (st.key === "live" ? "badge--new" : "badge--hidden") + '">' + esc(st.text) + "</span></p>" +
+          '<p class="prow__meta">' + (has(g.recipient_name) ? "For " + esc(g.recipient_name) + (has(g.recipient_email) ? " (" + esc(g.recipient_email) + ")" : "") + " · " : "") +
+            (g.order_number ? "bought by " + esc(g.buyer_name) + ", order " + esc(g.order_number) : "made by hand") + " · until " + esc(dayText(g.expires_on)) + "</p>" +
+          '<p class="prow__meta">' + esc(giftEmailText(g)) + (has(g.note) ? " · " + esc(g.note) : "") + "</p>" +
+        "</div>" +
+        '<div class="prow__shop"><label class="switch"><input type="checkbox" data-gift="active"' + (g.active ? " checked" : "") + ' aria-label="' + nm + ' is switched on"><span class="switch__text">On</span></label></div>' +
+        '<div class="prow__actions"><button class="mini-btn" type="button" data-gift="edit" aria-label="Open ' + nm + '">Open</button></div>' +
+      "</li>";
+    }).join("") : '<li class="empty-list">' + (q ? "No gift card matches." : "No gift cards yet. They appear here when an order for one is marked paid, or when you make one yourself.") + "</li>";
+  }
+  function renderGifts(focusSel) {
+    if (!promoPanel || !data.loaded || giftEd) return;
+    var ready = giftDb(), s = data.settings || {};
+    var head = '<div class="panel-head"><div><p class="eyebrow">Shop</p><h1 class="panel-title" tabindex="-1" data-promo-title>Discounts</h1></div>' +
+      (ready ? '<div class="panel-actions"><button class="btn btn--solid" type="button" data-gift="new">' + icon("i-plus") + "Make a gift card</button></div>" : "") + "</div>" + discNav();
+    if (!ready) {
+      promoPanel.innerHTML = head + '<div class="notice"><p>To sell gift cards, first run <strong>supabase/23_gift_cards.sql</strong> in Supabase → SQL Editor and deploy the “notify” function again (see README → Gift cards), then reload this page.</p></div>';
+      return;
+    }
+    var list = gifts.list || [], open = list.filter(function (g) { return giftState(g).key === "live"; });
+    var owed = open.reduce(function (n, g) { return n + g.balance; }, 0);
+    var bankOff = !payOn(s, "bank");
+    promoPanel.innerHTML = head +
+      (gifts.newCode ? '<div class="notice gift-new" role="status"><p>The gift card is made. Its code: <strong class="gift-code">' + esc(gifts.newCode.code) + "</strong> " +
+        '<button class="mini-btn" type="button" data-gift="copy" data-code="' + esc(gifts.newCode.code) + '">Copy</button></p><p>' + (gifts.newCode.email ? "It’s also being emailed to " + esc(gifts.newCode.email) + (gifts.newCode.send_on && gifts.newCode.send_on > lkToday() ? " on " + esc(dayText(gifts.newCode.send_on)) : "") + "." : "Send it to them yourself: no email address was given.") + "</p></div>" : "") +
+      '<p class="list-count">' + (gifts.list ? plural(list.length, "gift card") + ". " + (open.length ? "<strong>" + esc(formatPrice(owed)) + "</strong> is still to be spent on " + plural(open.length, "card") + "." : "Nothing is waiting to be spent.") : "Loading…") + "</p>" +
+      (gifts.error ? '<div class="notice"><p>' + esc(capital(friendly(gifts.error, "the gift cards didn't load"))) + '</p><p><button class="text-btn" type="button" data-gift="reload">Try again</button></p></div>' : "") +
+      (list.length ? '<div class="field gift-search"><label for="gift-q">Search</label><input id="gift-q" type="search" data-gift-q value="' + esc(gifts.q) + '" placeholder="Name, email, order number, last 4 letters…" autocomplete="off"></div>' : "") +
+      '<ul class="plist" data-gift-list>' + (gifts.list ? giftListHtml() : "") + "</ul>" +
+      '<form class="eform gift-settings" data-gift-settings novalidate autocomplete="off">' +
+        section("gs", "Selling gift cards", "The “Gift cards” page and its links in the menu and footer. Cards already sold keep working when it’s off.",
+          '<label class="switch"><input type="checkbox" name="on"' + (s.gift_cards_on ? " checked" : "") + '><span class="switch__text">Gift cards are on sale</span></label>' +
+          (bankOff ? '<div class="notice"><p>Gift cards are paid by bank transfer, which is switched off in Site settings → Checkout, so nobody can buy one now.</p></div>' : "") +
+          '<div class="grid-2">' +
+            input("gs-min", "min", "Smallest amount (LKR)", String(s.gift_min), { inputmode: "numeric", max: 9 }) +
+            input("gs-max", "max", "Largest amount (LKR)", String(s.gift_max), { inputmode: "numeric", max: 9 }) +
+          "</div>" +
+          '<p class="field__hint">Customers choose LKR 2,500, 5,000 or 10,000, or type their own amount between these two.</p>' +
+          '<button class="btn btn--outline" type="submit" data-gift="save-settings">Save</button>') +
+      "</form>";
+    if (focusSel) { var el = $(focusSel, promoPanel); if (el && !el.disabled) el.focus(); }
+  }
+  async function saveGiftSettings(form) {
+    var d = { gift_cards_on: form.on.checked, gift_min: promoNum(form.min.value), gift_max: promoNum(form.max.value) };
+    [form.min, form.max].forEach(clearFieldError);
+    if (!(d.gift_min >= 100)) { setFieldError(form.min, "A whole number, 100 or more."); form.min.focus(); return; }
+    if (!(d.gift_max >= d.gift_min && d.gift_max <= 1000000)) { setFieldError(form.max, "A whole number from the smallest amount up to 1,000,000."); form.max.focus(); return; }
+    var done = busyButton($("[data-gift=save-settings]", form), "Saving…"), r;
+    try { r = await withSignal(sb.from("site_settings").update(d).eq("id", true).select("*")); } catch (e) { r = { error: e }; }
+    done();
+    if (r.error || !r.data || !r.data.length) { toast(friendly(r.error || { message: "nothing was saved" }, "not saved"), "error"); return; }
+    data.settings = r.data[0];
+    syncSettingsVersion();
+    toast(d.gift_cards_on ? "Saved. Gift cards from " + formatPrice(d.gift_min) + " to " + formatPrice(d.gift_max) + " are on sale." : "Saved. Gift cards aren’t on sale now.");
+  }
+  async function giftCall(name, args) {
+    var r;
+    try { r = await withSignal(sb.rpc(name, args)); } catch (e) { r = { error: e }; }
+    return r;
+  }
+  function giftProblem(err, doing) { return String((err && err.code) || "") === "CUGFT" ? capital(doing) + ": " + errText(err) : friendly(err, doing); }
+  function keepGift(row) {
+    var i = (gifts.list || []).findIndex(function (g) { return g.id === row.id; });
+    if (i >= 0) gifts.list[i] = row; else gifts.list = [row].concat(gifts.list || []);
+  }
+  /* from an order: its gift card */
+  async function showGiftOfOrder(number) {
+    discView = "gifts"; gifts.newCode = null;
+    openTab("discounts");
+    await loadGifts();
+    var g = (gifts.list || []).filter(function (x) { return x.order_number === number; })[0];
+    if (g) openGift(g); else toast("The gift card of " + number + " wasn’t found. Reload the page and try again.", "error");
+  }
+
+  /* ---------- one gift card ---------- */
+  function openGift(g) {
+    var isNew = !g, src = g || { recipient_name: "", recipient_email: "", sender_name: "Curvana & Co", message: "", send_on: null, expires_on: "", note: "", active: true };
+    gifts.newCode = null;
+    var ed = giftEd = { isNew: isNew, id: g ? g.id : null, original: g ? clone(g) : null, saving: false, snapshot: "", uses: undefined };
+    var st = g && giftState(g);
+    promoPanel.innerHTML =
+      '<div class="editor">' +
+        '<div class="editor-head">' +
+          '<button class="back-btn" type="button" data-gift="back">' + icon("i-arrow-l") + "All gift cards</button>" +
+          '<h1 class="editor-title" tabindex="-1">' + (isNew ? "New gift card" : esc(giftHidden(g))) + "</h1>" +
+          (g ? '<p class="order-sub">' + (g.order_number ? "Bought by " + esc(g.buyer_name) + (has(g.buyer_email) ? " (" + esc(g.buyer_email) + ")" : "") + ", order " + esc(g.order_number) : "Made by hand") + ", " + esc(when(g.created_at)) + ".</p>" : "") +
+        "</div>" +
+        '<form class="eform" data-gift-form novalidate autocomplete="off">' +
+          (g ? section("g0", "Balance", "It changes by itself, when an order uses the card or is cancelled.",
+            '<p class="gift-balance"><strong>' + esc(formatPrice(g.balance)) + "</strong> left of " + esc(formatPrice(g.amount)) + ' <span class="badge ' + (st.key === "live" ? "badge--new" : "badge--hidden") + '">' + esc(st.text) + "</span></p>" +
+            '<div data-gift-uses><p class="field__hint" role="status">Loading what it was used for…</p></div>' +
+            '<div class="gift-tools"><span data-gift-code></span><button class="btn btn--outline btn--sm" type="button" data-gift="code">Show the full code</button>' +
+              (has(g.recipient_email) ? '<button class="btn btn--outline btn--sm" type="button" data-gift="resend">' + (g.emailed_at ? "Email it again" : "Email it now") + "</button>" : "") + "</div>" +
+            '<p class="field__hint">' + esc(giftEmailText(g)) + "." + (has(g.buyer_email) ? " Buyer’s copy: " + (g.buyer_emailed_at ? "emailed " + esc(when(g.buyer_emailed_at, true)) : "not sent yet") + "." : "") + " Each look at the full code is in the activity log.</p>") : "") +
+          section("g1", isNew ? "Amount &amp; dates" : "Dates", isNew ? "For a giveaway or to say sorry, for example. The code is made when you save." : "",
+            (isNew ? input("gi-amount", "amount", "Amount (LKR)", "", { required: true, inputmode: "numeric", max: 9, placeholder: "e.g. 5000" }) : "") +
+            '<div class="grid-2">' +
+              input("gi-expires", "expires_on", "Last day it works", src.expires_on || "", { type: "date", hint: isNew ? "Empty: 1 year." : "" }) +
+              (g && g.emailed_at ? "" : input("gi-send", "send_on", "Email it on", src.send_on || "", { type: "date", hint: "From 8 am. Empty: straight away." })) +
+            "</div>" +
+            (g ? '<label class="switch"><input type="checkbox" name="active"' + (src.active ? " checked" : "") + '><span class="switch__text">Switched on (it can be used)</span></label>' : "")) +
+          section("g2", "Who it’s for", "All optional. With an email address, the card is emailed by itself.",
+            '<div class="grid-2">' +
+              input("gi-rname", "recipient_name", "Their name", src.recipient_name, { max: 80 }) +
+              input("gi-remail", "recipient_email", "Their email", src.recipient_email || "", { type: "email", max: 254 }) +
+            "</div>" +
+            input("gi-sender", "sender_name", "From", src.sender_name, { max: 80 }) +
+            '<div class="field"><label for="gi-message">Message</label><textarea id="gi-message" name="message" rows="3" maxlength="300">' + esc(src.message) + "</textarea></div>" +
+            input("gi-note", "note", "Private note", src.note, { max: 200, placeholder: "e.g. Instagram giveaway, December", hint: "Only owners see this." })) +
+          '<div class="savebar"><p class="savebar__state" data-gift-state></p><div class="savebar__actions">' +
+            '<button class="btn btn--outline" type="button" data-gift="back">' + (isNew ? "Cancel" : "Close") + "</button>" +
+            '<button class="btn btn--solid" type="submit" data-gift="save">' + (isNew ? "Make the gift card" : "Save") + "</button></div></div>" +
+        "</form></div>";
+    ed.form = $("[data-gift-form]", promoPanel);
+    ed.snapshot = JSON.stringify(collectGift());
+    refreshGiftState();
+    window.scrollTo(0, 0);
+    $(isNew ? "#gi-amount" : ".editor-title", promoPanel).focus();
+    if (g) loadGiftUses(ed);
+  }
+  async function loadGiftUses(ed) {
+    var r;
+    try { r = await withSignal(sb.from("gift_card_uses").select("at, amount, balance_after, order_number").eq("gift_card_id", ed.id).order("id", { ascending: false }).limit(200)); } catch (e) { r = { error: e }; }
+    var box = giftEd === ed && $("[data-gift-uses]", promoPanel);
+    if (!box) return;
+    box.innerHTML = r.error ? '<div class="notice"><p>' + esc(capital(friendly(r.error, "what it was used for didn't load"))) + "</p></div>"
+      : !(r.data || []).length ? '<p class="field__hint">Not used yet.</p>'
+      : '<div class="mtable-box"><table class="otable"><thead><tr><th scope="col">When</th><th scope="col">Order</th><th scope="col">Amount</th><th scope="col">Left</th></tr></thead><tbody>' + r.data.map(function (u) {
+          return '<tr><td>' + esc(when(u.at, true)) + '</td><td data-label="Order">' + esc(u.order_number || "—") + '</td><td data-label="Amount">' + (u.amount < 0 ? "−" + esc(formatPrice(-u.amount)) : "+" + esc(formatPrice(u.amount)) + " (put back)") + '</td><td data-label="Left">' + esc(formatPrice(u.balance_after)) + "</td></tr>";
+        }).join("") + "</tbody></table></div>";
+  }
+  function collectGift() {
+    var f = giftEd && giftEd.form;
+    if (!f) return {};
+    var out = {
+      expires_on: f.expires_on.value || null,
+      send_on: f.send_on ? f.send_on.value || null : giftEd.original.send_on,
+      recipient_name: f.recipient_name.value.trim(), recipient_email: f.recipient_email.value.trim(),
+      sender_name: f.sender_name.value.trim(), message: f.message.value.trim(), note: f.note.value.trim()
+    };
+    if (f.amount) out.amount = promoNum(f.amount.value);
+    if (f.active) out.active = f.active.checked;
+    return out;
+  }
+  function giftDirty() { return !!giftEd && !!giftEd.form && JSON.stringify(collectGift()) !== giftEd.snapshot; }
+  function refreshGiftState() {
+    var el = $("[data-gift-state]", promoPanel);
+    if (!giftEd || !el) return;
+    var dirty = giftDirty();
+    el.classList.toggle("is-dirty", dirty);
+    el.textContent = dirty ? "You have unsaved changes." : giftEd.isNew ? "Not made yet." : "All changes saved.";
+  }
+  async function closeGift(force) {
+    var ed = giftEd;
+    if (!ed) return;
+    if (!force && giftDirty() && !(await confirmDiscard())) return;
+    giftEd = null;
+    renderGifts(ed.isNew ? "[data-gift=new]" : '[data-gift-id="' + ed.id + '"] .prow__name');
+    loadGifts();
+  }
+  async function saveGift() {
+    var ed = giftEd;
+    if (!ed || ed.saving) return;
+    var d = collectGift(), f = ed.form, bad = [];
+    $$("[aria-invalid]", f).forEach(clearFieldError);
+    if (ed.isNew && !(d.amount >= 1 && d.amount <= 1000000)) bad.push([f.amount, "A whole number of rupees, up to 1,000,000."]);
+    if (!ed.isNew && !d.expires_on) bad.push([f.expires_on, "Choose the last day it works."]);
+    if (d.expires_on && ed.isNew && d.expires_on < lkToday()) bad.push([f.expires_on, "This day has already passed."]);
+    if (d.expires_on && d.send_on && d.expires_on < d.send_on) bad.push([f.expires_on, "It would expire before it’s emailed."]);
+    if (d.recipient_email && !/^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(d.recipient_email)) bad.push([f.recipient_email, "This doesn’t look like an email address."]);
+    if (bad.length) {
+      bad.forEach(function (x) { setFieldError(x[0], x[1]); });
+      bad[0][0].focus();
+      toast("Not saved yet: please fix the " + plural(bad.length, "box", "boxes") + " marked in red.", "error");
+      return;
+    }
+    ed.saving = true;
+    var done = busyButton($("[data-gift=save]", f), "Saving…");
+    var r = await giftCall("gift_card_save", { p_id: ed.id, p: d });
+    ed.saving = false;
+    done();
+    if (giftEd !== ed) return;
+    if (r.error || !r.data) {
+      var hint = r.error && r.error.hint, box = hint && f[hint];
+      if (box && box.id) { setFieldError(box, errText(r.error)); box.focus(); }
+      toast(giftProblem(r.error || { message: "no answer" }, "not saved"), "error");
+      return;
+    }
+    var row = clone(r.data), code = row.code;
+    delete row.code;
+    keepGift(row);
+    giftEd = null;
+    if (ed.isNew) gifts.newCode = { code: code, email: row.recipient_email, send_on: row.send_on };
+    renderGifts('[data-gift-id="' + row.id + '"] .prow__name');
+    if (ed.isNew) window.scrollTo(0, 0);
+    toast(ed.isNew ? "Gift card of " + formatPrice(row.amount) + " made." : "Gift card saved.");
+  }
+  if (promoPanel) {
+    promoPanel.addEventListener("click", async function (e) {
+      var v = e.target.closest("[data-disc]");
+      if (v) {
+        if (promoEd || giftEd) return;
+        discView = v.getAttribute("data-disc");
+        gifts.newCode = null;
+        renderPromos('[data-disc="' + discView + '"]');
+        if (discView === "gifts") loadGifts(); else loadPromoUsage(true);
+        return;
+      }
+      var b = e.target.closest("[data-gift]");
+      if (!b) return;
+      var act = b.getAttribute("data-gift"), ed = giftEd, r, done;
+      if (act === "active" || act === "save" || act === "save-settings") return;     // "change" and "submit" handle these
+      if (act === "new") { openGift(null); return; }
+      if (act === "reload") { loadGifts(); return; }
+      if (act === "back") { closeGift(false); return; }
+      if (act === "copy") {
+        try { await navigator.clipboard.writeText(b.getAttribute("data-code")); toast("Copied."); } catch (er) { toast("Couldn’t copy. Select the code and copy it.", "error"); }
+        return;
+      }
+      if (act === "edit") {
+        var row = b.closest("[data-gift-id]"), g = row && findGift(row.getAttribute("data-gift-id"));
+        if (g) openGift(g);
+        return;
+      }
+      if (!ed || ed.isNew) return;
+      if (act === "code") {
+        done = busyButton(b, "Getting it…");
+        r = await giftCall("gift_card_code", { p_id: ed.id });
+        done();
+        if (giftEd !== ed) return;
+        if (r.error || !r.data) { toast(giftProblem(r.error || { message: "no answer" }, "the code didn't load"), "error"); return; }
+        $("[data-gift-code]", promoPanel).innerHTML = '<strong class="gift-code">' + esc(r.data) + '</strong> <button class="mini-btn" type="button" data-gift="copy" data-code="' + esc(r.data) + '">Copy</button>';
+        b.hidden = true;
+        $("[data-gift-code] button", promoPanel).focus();
+      }
+      if (act === "resend") {
+        if (giftDirty()) { toast("Save your changes first, then email it.", "error"); return; }
+        var ok = await confirmBox({ title: "Email the gift card now?", html: "<p>It goes to " + esc(ed.original.recipient_email) + " with the code and today’s balance.</p>", plain: "It goes to " + ed.original.recipient_email + ".", ok: "Email it", cancel: "Not now" });
+        if (!ok || giftEd !== ed) return;
+        done = busyButton(b, "Sending…");
+        r = await giftCall("gift_card_resend", { p_id: ed.id });
+        done();
+        if (r.error || !r.data) { toast(giftProblem(r.error || { message: "no answer" }, "not sent"), "error"); return; }
+        keepGift(r.data);
+        if (giftEd === ed) openGift(r.data);
+        toast("On its way to " + r.data.recipient_email + ". It can take a minute.");
+      }
+    });
+    promoPanel.addEventListener("change", async function (e) {
+      if (giftEd) { refreshGiftState(); return; }
+      if (!e.target.matches("[data-gift=active]")) return;
+      var box = e.target, row = box.closest("[data-gift-id]"), g = row && findGift(row.getAttribute("data-gift-id"));
+      if (!g) return;
+      var on = box.checked;
+      box.disabled = true;
+      var r = await giftCall("gift_card_active", { p_id: g.id, p_on: on });
+      if (r.error || !r.data) toast(giftProblem(r.error || { message: "no answer" }, "not changed"), "error");
+      else { keepGift(r.data); toast(giftHidden(g) + (on ? " is switched on." : " is switched off: it can’t be used until you switch it on again.")); }
+      renderGifts('[data-gift-id="' + g.id + '"] [data-gift=active]');
+    });
+    promoPanel.addEventListener("input", function (e) {
+      if (e.target.matches("[data-gift-q]")) { gifts.q = e.target.value; $("[data-gift-list]", promoPanel).innerHTML = giftListHtml(); return; }
+      if (e.target.closest("[data-gift-form], [data-gift-settings]") && e.target.getAttribute("aria-invalid") === "true") clearFieldError(e.target);
+      if (giftEd) refreshGiftState();
+    });
+    promoPanel.addEventListener("submit", function (e) {
+      if (e.target.matches("[data-gift-settings]")) { e.preventDefault(); saveGiftSettings(e.target); }
+      if (giftEd && e.target === giftEd.form) { e.preventDefault(); saveGift(); }
+    });
   }
 
   /* ------------------------------------------------------------------
@@ -4529,7 +4855,7 @@
   };
   var ORDER_STATUS_KEYS = ["requested", "confirmed", "shipped", "delivered", "cancelled"];
   var PAY_STATUS = { unpaid: "Unpaid", paid: "Paid", refunded: "Refunded" };
-  var PAY_METHOD = { whatsapp: "Agree on WhatsApp", cod: "Cash on delivery", bank: "Bank transfer", card: "Card" };
+  var PAY_METHOD = { whatsapp: "Agree on WhatsApp", cod: "Cash on delivery", bank: "Bank transfer", card: "Card", gift: "Gift card" };
   var ORDERS_REFRESH_MS = 60000;
 
   var orders = { list: [], loaded: false, loading: false, error: null, known: null, slips: null, costs: null };   // known: the order ids seen so far, to spot new ones
@@ -4553,9 +4879,17 @@
     return !!data.settings && Object.prototype.hasOwnProperty.call(data.settings, "delivery_options");
   }
   function isNewOrder(o) { return o.seen_at === null; }        // undefined before 04 is run: nothing is "new"
+  /* gift cards (23): an order that BUYS one has o.gift; one that was paid with one has o.gift_used */
+  function dueOf(o) { return o.total == null ? null : Math.max(0, o.total - (Number(o.gift_used) || 0)); }      // left to pay after the gift card
+  function itemLabel(o, it) {
+    if (it.kind === "gift_card") return "Gift card" + (o.gift ? " for " + o.gift.recipient_name : "");
+    return it.name + " (" + (has(it.colour) ? it.colour + ", " : "") + it.size + ")" + (it.qty > 1 ? " × " + it.qty : "");
+  }
+  function whatText(o) { return (o.gift ? "" : plural(orderPieces(o), "piece") + ": ") + (o.items || []).map(function (it) { return itemLabel(o, it); }).join(", "); }
   function orderPieces(o) { return (o.items || []).reduce(function (n, it) { return n + (Number(it.qty) || 1); }, 0); }
   function itemsText(o, sep, prices) {
     return (o.items || []).map(function (it) {
+      if (it.kind === "gift_card") return itemLabel(o, it);
       return it.name + (has(it.code) ? " [" + it.code + "]" : "") + (has(it.colour) ? ", colour " + it.colour : "") +
         ", size " + it.size + " × " + (it.qty || 1) +
         (prices && typeof it.was_price === "number" && typeof it.price === "number" && it.was_price > it.price ? " (sale " + money(it.price) + ", was " + money(it.was_price) + ")" : "");
@@ -4589,6 +4923,7 @@
   function orderStage(o) {
     if (o.status === "cancelled") return "cancelled";
     if (o.status === "shipped" || o.status === "delivered") return o.status;
+    if (o.gift && o.payment_status === "paid") return "delivered";      // a gift card is emailed by itself: nothing to pack
     return o.payment_status === "paid" || o.payment_method === "cod" ? "topack" : "awaiting";
   }
   function needsAction(o) { var st = orderStage(o); return st === "awaiting" || st === "topack"; }
@@ -4642,7 +4977,7 @@
     text = text
       .replace(/\{name\}/g, first)
       .replace(/\{order\}/g, o.order_number || "")
-      .replace(/\{total\}/g, o.total == null ? "the total we agree" : "LKR " + Number(o.total).toLocaleString("en-LK"))
+      .replace(/\{total\}/g, o.total == null ? "the total we agree" : "LKR " + Number(dueOf(o) || o.total).toLocaleString("en-LK"))
       .replace(/\{tracking\}/g, tr ? "\n\n" + tr : "");
     // a saved "Shipped" message without {tracking} still gets the courier details
     if (!tagged && tr && key === "shipped") text += "\n\n" + tr;
@@ -4828,11 +5163,12 @@
           (fresh ? ' <span class="badge badge--new">New</span>' : "") + "</p>" +
         '<p class="orow__meta">' + esc(when(o.created_at, true)) + " · " + esc(o.customer_name) +
           (has(o.city) ? " · " + esc(o.city) + (has(o.district) && o.district !== o.city ? ", " + esc(o.district) : "") : "") + "</p>" +
-        '<p class="orow__items">' + esc(plural(orderPieces(o), "piece")) + ": " + esc((o.items || []).map(function (it) { return it.name + " (" + (has(it.colour) ? it.colour + ", " : "") + it.size + ")" + (it.qty > 1 ? " × " + it.qty : ""); }).join(", ")) + "</p>" +
+        '<p class="orow__items">' + esc(whatText(o)) + "</p>" +
       "</div>" +
       '<div class="orow__side">' +
         '<p class="orow__total">' + (o.total == null ? "Total to be confirmed" : esc(money(o.total))) + "</p>" +
         (has(o.promo_code) ? '<p class="orow__pay">Code ' + esc(o.promo_code) + (o.discount ? " (−" + esc(money(o.discount)) + ")" : "") + "</p>" : "") +
+        (o.gift_used && o.payment_method !== "gift" ? '<p class="orow__pay">Gift card −' + esc(money(o.gift_used)) + (dueOf(o) != null ? ", to pay " + esc(money(dueOf(o))) : "") + "</p>" : "") +
         '<p class="orow__pay">' + esc(PAY_METHOD[o.payment_method] || "") + "</p>" +
         profitLine(o) +
         '<p class="orow__chips">' + stateBadge(o) + statusChip(o.status) + payChip(o.payment_status) +
@@ -4932,7 +5268,7 @@
     } catch (e) { r = { error: e }; }
     done();
     if (r.error) {
-      toast(String(r.error.code || "") === "CUSTK" ? "Nothing was changed: " + errText(r.error) : friendly(r.error, "nothing was changed"), "error");
+      toast(/^(CUSTK|CUGFT)$/.test(String(r.error.code || "")) ? "Nothing was changed: " + errText(r.error) : friendly(r.error, "nothing was changed"), "error");
       return;
     }
     (r.data || []).forEach(replaceOrder);
@@ -5030,7 +5366,7 @@
     var payState = o.status === "cancelled" ? "Cancelled"
       : o.payment_status === "paid" ? "Paid" + (o.paid_at ? " on " + when(o.paid_at) : "")
       : o.payment_status === "refunded" ? "Refunded"
-      : o.payment_method === "cod" ? "To pay the courier in cash: " + money(o.total)
+      : o.payment_method === "cod" ? "To pay the courier in cash: " + money(dueOf(o))
       : "Not paid yet";
     var contact = [has(s.whatsapp) ? "WhatsApp " + s.whatsapp : "", has(s.email) ? s.email : "", "curvanaco.lk"].filter(has).join(" · ");
     return '<article class="invoice">' +
@@ -5041,7 +5377,7 @@
           "<p>" + esc(when(o.created_at)) + "</p></div>" +
       "</header>" +
       '<div class="invoice__parties">' +
-        '<div><h2 class="invoice__h">Deliver to</h2><p><strong>' + esc(o.customer_name) + "</strong><br>" + esc(o.customer_phone || "") + "<br>" + addr.map(esc).join("<br>") + "</p>" +
+        '<div><h2 class="invoice__h">' + (o.gift ? "Bought by" : "Deliver to") + '</h2><p><strong>' + esc(o.customer_name) + "</strong><br>" + esc(o.customer_phone || "") + "<br>" + addr.map(esc).join("<br>") + "</p>" +
           (has(o.customer_note) ? '<p class="invoice__note">Note: ' + esc(o.customer_note) + "</p>" : "") + "</div>" +
         '<div><h2 class="invoice__h">Payment</h2><p>' + esc(pay) + "<br>" + esc(payState) + "</p>" +
           (has(o.delivery_label) ? '<h2 class="invoice__h">Delivery</h2><p>' + esc(o.delivery_label) + (has(o.courier_name) ? "<br>" + esc(o.courier_name) + (has(o.tracking_number) ? ", " + esc(o.tracking_number) : "") : "") + "</p>" : "") + "</div>" +
@@ -5049,8 +5385,8 @@
       '<table class="invoice__items"><thead><tr><th scope="col">Piece</th><th scope="col">Colour</th><th scope="col">Size</th><th scope="col" class="num">Qty</th><th scope="col" class="num">Price</th><th scope="col" class="num">Total</th><th scope="col" class="invoice__tick">Packed</th></tr></thead><tbody>' +
         (o.items || []).map(function (it) {
           var q = Number(it.qty) || 1;
-          return "<tr><td>" + esc(it.name) + (has(it.code) ? '<span class="invoice__code">' + esc(it.code) + "</span>" : "") + "</td>" +
-            "<td>" + esc(it.colour || "—") + "</td><td>" + esc(it.size) + '</td><td class="num">' + q + "</td>" +
+          return "<tr><td>" + esc(it.kind === "gift_card" ? itemLabel(o, it) : it.name) + (has(it.code) ? '<span class="invoice__code">' + esc(it.code) + "</span>" : "") + "</td>" +
+            "<td>" + esc(it.colour || "—") + "</td><td>" + esc(it.size || "—") + '</td><td class="num">' + q + "</td>" +
             '<td class="num">' + (it.price == null ? "On request" : esc(money(it.price))) + "</td>" +
             '<td class="num">' + (it.price == null ? "—" : esc(money(it.price * q))) + "</td>" +
             '<td class="invoice__tick"><span class="invoice__box"></span></td></tr>';
@@ -5061,6 +5397,7 @@
         (o.discount ? "<div><dt>Discount" + (has(o.promo_code) ? " (" + esc(o.promo_code) + ")" : "") + "</dt><dd>−" + esc(money(o.discount)) + "</dd></div>" : "") +
         "<div><dt>Delivery</dt><dd>" + (o.delivery_fee === 0 ? "Free" : esc(money(o.delivery_fee))) + "</dd></div>" +
         '<div class="invoice__total"><dt>Total</dt><dd>' + esc(money(o.total)) + "</dd></div>" +
+        (o.gift_used ? "<div><dt>Paid by gift card</dt><dd>−" + esc(money(o.gift_used)) + '</dd></div><div class="invoice__total"><dt>To pay</dt><dd>' + esc(money(dueOf(o))) + "</dd></div>" : "") +
       "</dl>" +
       '<p class="invoice__thanks">Thank you for shopping with Curvana &amp; Co!</p>' +
       '<p class="invoice__contact">' + esc(contact) + "</p>" +
@@ -5199,6 +5536,9 @@
             section("o1", "Pieces", "",
               '<div class="mtable-box"><table class="otable"><thead><tr><th scope="col">Piece</th><th scope="col">Size</th><th scope="col">Qty</th><th scope="col">Price</th><th scope="col">Total</th></tr></thead><tbody>' +
                 (o.items || []).map(function (it) {
+                  if (it.kind === "gift_card") {
+                    return "<tr><td>" + esc(itemLabel(o, it)) + '</td><td data-label="Size">—</td><td data-label="Qty">1</td><td data-label="Price">' + esc(money(it.price)) + '</td><td data-label="Total">' + esc(money(it.price)) + "</td></tr>";
+                  }
                   var sub = [has(it.colour) ? "Colour: " + it.colour : "", has(it.code) ? "Code: " + it.code : ""].filter(Boolean).join(" · ");
                   var name = esc(it.name) + (sub ? '<span class="otable__sub">' + esc(sub) + "</span>" : "");
                   var href = it.slug ? "/product/" + encodeURIComponent(it.slug) + (has(it.colour_id) ? "?colour=" + encodeURIComponent(it.colour_id) : "") : "";   // an old address is sent on (worker.js)
@@ -5215,17 +5555,20 @@
                 (o.delivery_label !== undefined ? "<div><dt>Delivery" + (has(o.delivery_label) ? " (" + esc(o.delivery_label) + ")" : "") +
                   (o.promo_kind === "free_delivery" ? ", promo code " + esc(o.promo_code || "") : "") + "</dt><dd>" + (o.delivery_fee === 0 ? "Free" : esc(money(o.delivery_fee))) + "</dd></div>" : "") +
                 '<div class="ototals__total"><dt>Total</dt><dd>' + esc(money(o.total)) + "</dd></div>" +
+                (o.gift_used ? '<div class="ototals__discount"><dt>Gift card …' + esc(o.gift_code_end || "") + (o.gift_held ? "" : " (back on the card)") + "</dt><dd>" + (o.gift_held ? "−" : "") + esc(money(o.gift_used)) + "</dd></div>" +
+                  (o.gift_held ? '<div class="ototals__total"><dt>To pay</dt><dd>' + esc(money(dueOf(o))) + "</dd></div>" : "") : "") +
                 orderProfitRows(o) +
               "</dl>" +
               orderProfitNote(o) +
               (o.total == null ? '<p class="field__hint">The total isn’t known yet (a piece is “price on request”, or the delivery charge is “to be confirmed”). Agree it with the customer on WhatsApp.</p>' : "") +
               (o.payment_method ? '<p class="order-pay">Payment method: <strong>' + esc(PAY_METHOD[o.payment_method] || o.payment_method) + "</strong></p>" : "")) +
-            section("o2", "Customer", "",
+            (o.gift ? section("og", "Gift card", "", orderGiftHtml(o)) : "") +
+            section("o2", o.gift ? "Buyer" : "Customer", "",
               '<dl class="odetails">' +
                 "<div><dt>Name</dt><dd>" + esc(o.customer_name) + "</dd></div>" +
                 "<div><dt>Mobile</dt><dd>" + '<a class="text-link" href="tel:' + esc(phone.replace(/[^\d+]/g, "")) + '">' + esc(phone) + "</a></dd></div>" +
                 (has(o.customer_email) ? '<div><dt>Email</dt><dd><a class="text-link" href="mailto:' + esc(o.customer_email) + '">' + esc(o.customer_email) + "</a></dd></div>" : "") +
-                '<div><dt>Deliver to</dt><dd class="odetails__addr">' + addr.map(esc).join("<br>") + "</dd></div>" +
+                (o.gift ? "" : '<div><dt>Deliver to</dt><dd class="odetails__addr">' + addr.map(esc).join("<br>") + "</dd></div>") +
                 (has(o.customer_note) ? '<div><dt>Their note</dt><dd class="odetails__note">' + esc(o.customer_note) + "</dd></div>" : "") +
               "</dl>") +
             (tools && (o.payment_method === "bank" || o.payment_method === "whatsapp" || slipsOf(o).length)
@@ -5257,7 +5600,7 @@
               '<div class="field"><label for="od-note">Private note</label>' +
                 '<textarea id="od-note" name="admin_note" rows="3" maxlength="2000" disabled placeholder="Loading…" aria-describedby="od-note-hint"></textarea>' +
                 '<p class="field__hint" id="od-note-hint">Only admins see this. Customers never do.' + (tools ? " For a dated note, use “Add a note” in the timeline." : "") + "</p></div>") +
-            (tools
+            (tools && o.gift ? "" : tools
               ? section("o6", "Courier", "Once filled in, the customer’s order page shows these, and they’re added to the “Shipped” WhatsApp message.",
                   '<div class="field"><label for="od-courier">Courier</label>' +
                     '<input id="od-courier" name="courier_name" type="text" maxlength="60" list="od-couriers" value="' + esc(o.courier_name || "") + '" placeholder="e.g. Domex">' +
@@ -5281,6 +5624,19 @@
     refreshOrderState();
     renderTimeline();
     renderOrderSlips();
+  }
+
+  /* an order that buys a gift card: who it's for, and what "Paid" will do */
+  function orderGiftHtml(o) {
+    var g = o.gift, paid = o.payment_status === "paid" && o.status !== "cancelled";
+    return '<dl class="odetails">' +
+        "<div><dt>For</dt><dd>" + esc(g.recipient_name) + "<br>" + esc(g.recipient_email) + "</dd></div>" +
+        "<div><dt>From</dt><dd>" + esc(g.sender_name) + "</dd></div>" +
+        (has(g.message) ? '<div><dt>Message</dt><dd class="odetails__note">' + esc(g.message) + "</dd></div>" : "") +
+        "<div><dt>Send on</dt><dd>" + (g.send_on ? esc(dayText(g.send_on)) + ", 8:00 in the morning" : "As soon as it’s paid") + "</dd></div></dl>" +
+      '<p class="field__hint">' + (paid ? "Paid: the gift card has been made. " + (isStaff() ? "" : "See it in Discounts → Gift cards.")
+        : "When you mark this order <strong>Paid</strong>, the code is made and the gift card is emailed by itself, with a copy to the buyer. Check the bank account first.") + "</p>" +
+      (paid && !isStaff() ? '<button class="btn btn--outline btn--sm" type="button" data-od="giftcard">Open the gift card</button>' : "");
   }
 
   /* ---------- the timeline (15): progress, payment, courier, notes ---------- */
@@ -5440,6 +5796,7 @@
     if (act === "print") printOrders([orderEd.original]);
     if (act === "delete") deleteOrders([orderEd.original], b);
     if (act === "addnote") addNote(b);
+    if (act === "giftcard") { var on = orderEd.original.order_number; closeOrder(false).then(function () { if (!orderEd) showGiftOfOrder(on); }); }
     if (act === "markpaid" && orderEd.form && orderEd.form.payment_status) {
       orderEd.form.payment_status.value = "paid";
       refreshOrderState();
@@ -5487,11 +5844,23 @@
     if (changes.status === "cancelled") {
       var ok = await confirmBox({
         title: "Cancel order " + o.order_number + "?",
-        html: "<p>The customer sees “Cancelled” on their order page. Pieces taken off the stock counts go back.</p><p>You can change it back later if you need to.</p>",
+        html: "<p>The customer sees “Cancelled” on their order page. Pieces taken off the stock counts go back." +
+          (o.gift_held ? " " + esc(money(o.gift_used)) + " goes back on gift card …" + esc(o.gift_code_end || "") + "." : "") +
+          (o.gift && o.payment_status === "paid" ? " The gift card stops working." : "") + "</p><p>You can change it back later if you need to.</p>",
         plain: "The customer sees Cancelled on their order page.",
         ok: "Cancel the order", cancel: "Keep it", danger: true
       });
       if (!ok || orderEd !== ed) return;
+    }
+    if (o.gift && changes.payment_status === "paid" && (changes.status || o.status) !== "cancelled") {
+      var sure = await confirmBox({
+        title: "Is the money in the bank?",
+        html: "<p>Marking " + esc(o.order_number) + " paid makes a gift card of <strong>" + esc(money(o.total)) + "</strong> and emails it to " + esc(o.gift.recipient_name) + " (" + esc(o.gift.recipient_email) + ")" +
+          (o.gift.send_on && o.gift.send_on > lkToday() ? " on " + esc(dayText(o.gift.send_on)) : " now") + ", with a copy to the buyer now.</p>",
+        plain: "Marking it paid makes the gift card and emails it.",
+        ok: "Yes, mark it paid", cancel: "Not yet"
+      });
+      if (!sure || orderEd !== ed) { if (orderEd === ed) { ed.form.payment_status.value = o.payment_status; refreshOrderState(); } return; }
     }
     ed.saving = true;
     var done = busyButton($("[data-od=save]", ordersPanel), "Saving…");
@@ -5517,7 +5886,7 @@
     if (saved && saved[0]) { replaceOrder(saved[0]); ed.original = clone(saved[0]); updateNewCount(); }
     if (r.error) {
       var code = String(r.error.code || "");
-      var text = code === "CUSTK" ? "Not saved: " + errText(r.error)
+      var text = code === "CUSTK" || code === "CUGFT" ? "Not saved: " + errText(r.error)
         : code === "none" ? "Not saved: " + r.error.message + "."
         : r.partly ? friendly(r.error, "the order was saved, but the private note wasn't")
         : friendly(r.error, "not saved");
@@ -5530,7 +5899,8 @@
     if (keepFocus && document.getElementById(keepFocus)) document.getElementById(keepFocus).focus();
     else { var sv = $("[data-od=save]", ordersPanel); if (sv) sv.focus(); }
     toast(changes.status ? "Saved. Order " + o.order_number + " is now " + ORDER_STATUS[changes.status].label.toLowerCase() + "."
-      : changes.payment_status === "paid" ? "Saved. Order " + o.order_number + " is marked paid."
+      : changes.payment_status === "paid" ? "Saved. Order " + o.order_number + " is marked paid." + (o.gift ? " The gift card is made." : "")
+      : changes.payment_status === "refunded" && o.gift_held ? "Saved. " + money(o.gift_used) + " went back on the gift card."
       : "Saved.");
     if (Object.keys(changes).length) loadTimeline(ed);           // the database added the changes to the timeline
     if (activeTab === "overview") renderOverview();
@@ -5565,6 +5935,8 @@
       delivery: o.delivery_label || "",
       delivery_fee: o.delivery_fee,
       total: o.total,
+      paid_by_gift_card: o.gift_used || 0,
+      to_pay: dueOf(o),
       customer_note: o.customer_note || "",
       message_to_customer: o.customer_message || "",
       private_note: notes[o.id] || ""
@@ -5688,7 +6060,9 @@
     if (n >= 10000) return (Math.round(n / 100) / 10) + "k";
     return n.toLocaleString("en-LK");
   }
-  function orderValue(o) { return typeof o.total === "number" ? o.total : typeof o.subtotal === "number" ? o.subtotal : 0; }
+  /* what an order adds to the sales. Buying a gift card adds nothing: it counts when the card is
+     USED (that order's full total), or the same money would be counted twice. */
+  function orderValue(o) { if (o.gift) return 0; return typeof o.total === "number" ? o.total : typeof o.subtotal === "number" ? o.subtotal : 0; }
   function liveOrders() { return orders.list.filter(function (o) { return o.status !== "cancelled"; }); }
   function salesOn(day) {
     var n = 0, c = 0;
@@ -5739,7 +6113,7 @@
       if (new Date(o.created_at).getTime() < since) return;
       (o.items || []).forEach(function (it) {
         var key = it.product_id || it.slug || it.name;
-        if (!key) return;
+        if (!key || it.kind === "gift_card") return;
         var e = map[key] || (map[key] = { key: key, id: it.product_id, name: it.name, units: 0, sales: 0 });
         var q = Number(it.qty) || 1;
         e.units += q;
@@ -5761,7 +6135,7 @@
       if (!key) return;
       var c = map[key] || (map[key] = { key: key, name: o.customer_name, phone: o.customer_phone, email: o.customer_email, orders: 0, spent: 0, last: o.created_at });
       c.orders++;
-      c.spent += orderValue(o);
+      c.spent += o.gift ? o.total : orderValue(o);
       if (o.created_at > c.last) { c.last = o.created_at; c.name = o.customer_name; }
     });
     return Object.keys(map).map(function (k) { return map[k]; });
@@ -5967,7 +6341,7 @@
             return "<li><div class=\"ov-recent\">" +
               '<button class="ov-recent__open" type="button" data-ov-act="order" data-id="' + esc(o.id) + '" data-k="recent-' + esc(o.id) + '">' +
                 '<p class="ov-row__title">' + esc(o.order_number) + " <span>· " + esc(o.customer_name) + "</span></p>" +
-                '<p class="ov-row__meta">' + esc(ago(o.created_at)) + " · " + esc(plural(orderPieces(o), "piece")) + "</p></button>" +
+                '<p class="ov-row__meta">' + esc(ago(o.created_at)) + " · " + esc(o.gift ? "gift card" : plural(orderPieces(o), "piece")) + "</p></button>" +
               '<div class="ov-recent__side"><span>' + esc(lkr(o.total)) + "</span>" + stateBadge(o) + "</div>" +
               (wa ? '<a class="mini-btn ov-wa" href="' + esc(waStageLink(o)) + '" target="_blank" rel="noopener" data-k="wa-' + esc(o.id) + '" aria-label="WhatsApp ' + esc(o.customer_name) + " about " + esc(o.order_number) + " (" + esc(orderState(o).label) + ' message)">' + icon("i-wa") + "WhatsApp</a>" : "<span></span>") +
             "</div></li>";
@@ -5986,11 +6360,11 @@
     var awaiting = orders.list.filter(function (o) { return orderStage(o) === "awaiting" && !slipWaiting(o); }).reverse();   // oldest first
     group(slipped, 3, function (o) {
       var sl = slipsOf(o)[0];
-      return { text: "Slip uploaded for <strong>" + esc(o.order_number) + "</strong>: check it and mark paid", meta: esc(o.customer_name) + " · " + esc(lkr(o.total)) + " · " + esc(ago(sl.uploaded_at)), mark: "green", act: 'data-ov-act="order" data-id="' + esc(o.id) + '"', k: "todo-slip-" + o.id };
+      return { text: "Slip uploaded for <strong>" + esc(o.order_number) + "</strong>: check it and mark paid", meta: esc(o.customer_name) + " · " + esc(lkr(dueOf(o))) + " · " + esc(ago(sl.uploaded_at)), mark: "green", act: 'data-ov-act="order" data-id="' + esc(o.id) + '"', k: "todo-slip-" + o.id };
     }, "more slips to check", "green", 'data-ov-act="stage" data-stage="slip"');
     var pack = orders.list.filter(function (o) { return orderStage(o) === "topack"; }).reverse();
     group(awaiting, 3, function (o) {
-      return { text: "Check payment for <strong>" + esc(o.order_number) + "</strong>", meta: esc(o.customer_name) + " · " + esc(lkr(o.total)) + " · " + esc(ago(o.created_at)), mark: "amber", act: 'data-ov-act="order" data-id="' + esc(o.id) + '"', k: "todo-o-" + o.id };
+      return { text: "Check payment for <strong>" + esc(o.order_number) + "</strong>", meta: esc(o.customer_name) + " · " + esc(lkr(dueOf(o))) + " · " + esc(ago(o.created_at)), mark: "amber", act: 'data-ov-act="order" data-id="' + esc(o.id) + '"', k: "todo-o-" + o.id };
     }, "more payments to check", "amber", 'data-ov-act="stage" data-stage="awaiting"');
     group(pack, 3, function (o) {
       return { text: "Pack <strong>" + esc(o.order_number) + "</strong>", meta: esc(o.customer_name) + " · " + esc(plural(orderPieces(o), "piece")) + (o.payment_method === "cod" && o.payment_status !== "paid" ? " · cash on delivery" : " · paid"), mark: "", act: 'data-ov-act="order" data-id="' + esc(o.id) + '"', k: "todo-p-" + o.id };
@@ -6754,7 +7128,7 @@
         city: latest ? [latest.city, latest.district !== latest.city ? latest.district : ""].filter(has).join(", ") : "",
         address: latest ? [latest.customer_address, latest.city, latest.district !== latest.city ? latest.district : "", latest.postal_code].filter(has) : pr && has(pr.address) ? [pr.address] : [],
         orders: counted.length, cancelled: list.length - counted.length,
-        spent: counted.reduce(function (n, o) { return n + orderValue(o); }, 0),
+        spent: counted.reduce(function (n, o) { return n + (o.gift ? o.total : orderValue(o)); }, 0),
         last: counted[0] ? counted[0].created_at : null,
         first: counted.length ? counted[counted.length - 1].created_at : null,
         account: pr ? pr.created_at || true : null,
@@ -6886,7 +7260,7 @@
           return '<li class="orow' + (o.status === "cancelled" ? " is-cancelled" : "") + '" data-oid="' + esc(o.id) + '">' +
             '<div class="orow__main"><p class="orow__head"><button class="orow__num" type="button" data-cact="order">' + esc(o.order_number) + "</button></p>" +
               '<p class="orow__meta">' + esc(when(o.created_at, true)) + "</p>" +
-              '<p class="orow__items">' + esc(plural(orderPieces(o), "piece")) + ": " + esc((o.items || []).map(function (it) { return it.name + " (" + (has(it.colour) ? it.colour + ", " : "") + it.size + ")" + (it.qty > 1 ? " × " + it.qty : ""); }).join(", ")) + "</p></div>" +
+              '<p class="orow__items">' + esc(whatText(o)) + "</p></div>" +
             '<div class="orow__side"><p class="orow__total">' + (o.total == null ? "Total to be confirmed" : esc(money(o.total))) + "</p>" +
               '<p class="orow__chips">' + stateBadge(o) + (o.status === "cancelled" ? '<span class="ochip">Not counted</span>' : "") + "</p></div>" +
           "</li>";
@@ -7008,7 +7382,8 @@
     if (seq !== rep.seq || !currentUser) return;
     rep.loading = false;
     rep.error = err;
-    rep.res = err ? null : { range: r, orders: list.filter(function (o) { return o.status !== "cancelled"; }), snaps: snaps };
+    rep.res = err ? null : { range: r, orders: list.filter(function (o) { return o.status !== "cancelled" && !o.gift; }), snaps: snaps,
+      gifts: list.filter(function (o) { return o.gift && o.status !== "cancelled" && o.payment_status === "paid"; }) };
     if (activeTab === "reports") renderReport();
   }
 
@@ -7045,6 +7420,9 @@
         if (o.promo_kind === "free_delivery") pc.free++;
       }
     });
+    n.giftSold = (res.gifts || []).reduce(function (a, o) { return a + (o.total || 0); }, 0);
+    n.giftCount = (res.gifts || []).length;
+    n.giftUsed = os.reduce(function (a, o) { return a + (o.gift_held ? o.gift_used : 0); }, 0);
     n.avg = n.orders ? Math.round(n.sales / n.orders) : 0;
     n.profit = productToolsDb() && data.costs ? profitOn(os, res.snaps || {}) : null;
     // worst sellers: pieces on the shop now that sold least (nothing sold counts too)
@@ -7112,6 +7490,8 @@
         { label: "Pieces sold", value: String(n.pieces), raw: n.pieces },
         { label: "Discounts given (promo codes)", value: lk(n.discounts), raw: n.discounts },
         { label: "Delivery charges", value: lk(n.delivery), raw: n.delivery },
+        { label: "Gift cards bought (not in sales)", value: lk(n.giftSold), raw: n.giftSold },
+        { label: "Paid with gift cards (in sales)", value: lk(n.giftUsed), raw: n.giftUsed },
         { label: "Profit", value: !pr ? "—" : pr.counted ? (pr.estimate ? "≈ " : "") + signedLkr(pr.total) : "—", raw: pr && pr.counted ? pr.total : "" }
       ], n: n
     };
@@ -7204,6 +7584,7 @@
         tile("Discounts given", money2(n.discounts), "Promo codes, on " + plural(Object.keys(n.promos).reduce(function (a, k) { return a + n.promos[k].orders; }, 0), "order")) +
         tile("Delivery charges", money2(n.delivery), "Paid by customers") +
         profitTile +
+        (n.giftSold || n.giftUsed ? tile("Gift cards bought", money2(n.giftSold), plural(n.giftCount, "card") + ", not in sales: they count when they’re used (" + esc(lkr(n.giftUsed)) + " used in these orders)") : "") +
       "</section>" +
       '<div class="rep-summary-tools"><button class="ov-table-toggle" type="button" data-ract="csv" data-key="summary">Download the summary (CSV)</button></div>' +
       '<div class="rep-grid">' +
@@ -8258,7 +8639,7 @@
     if (settingsEd) { settingsEd.closed = true; settingsEd = null; }
     if (homeEd) { homeEd.closed = true; jobs.push(discardUploads(homeEd)); homeEd = null; }
     if (catEd) { catEd.closed = true; jobs.push(discardUploads(catEd)); catEd = null; }
-    promoEd = null;
+    promoEd = null; giftEd = null;
     if (orderEd) { orderEd.closed = true; orderEd = null; }
     return Promise.all(jobs);
   }
@@ -8272,6 +8653,7 @@
       else if (activeTab === "home" && homeEd) { e.preventDefault(); saveHome(); }
       else if (activeTab === "categories" && catEd) { e.preventDefault(); saveCategory(); }
       else if (activeTab === "discounts" && promoEd) { e.preventDefault(); savePromo(); }
+      else if (activeTab === "discounts" && giftEd) { e.preventDefault(); saveGift(); }
       else if (activeTab === "orders" && orderEd) { e.preventDefault(); saveOrder(); }
     }
   });

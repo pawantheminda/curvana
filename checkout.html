@@ -46,7 +46,7 @@
 
 <a class="skip-link" href="#main">Skip to content</a>
 
-<!-- The header, menu drawer and footer are the same on every page (index, shop, size-guide, product, wishlist, bag, checkout, order, account, privacy, terms, returns, 404). If you change one, change them all (in 404.html every link starts with "/"). -->
+<!-- The header, menu drawer and footer are the same on every page (index, shop, size-guide, product, wishlist, bag, checkout, order, account, privacy, terms, returns, gift-cards, 404). If you change one, change them all (in 404.html every link starts with "/"). -->
 <!-- ===================== Header and menu (the same on every page) ===================== -->
 <header class="site-header" data-header>
   <div class="site-header__inner">
@@ -108,6 +108,7 @@
         </li>
         <li><a href="./#about">About</a></li>
         <li><a href="./#contact">Contact</a></li>
+        <li data-gift-link hidden><a href="gift-cards.html">Gift cards</a></li>
         <li><a href="size-guide.html">Size guide</a></li>
       </ul>
     </nav>
@@ -131,7 +132,7 @@
     <header class="page__head">
       <p class="eyebrow">Checkout</p>
       <h1 class="page__title" tabindex="-1">Almost there.</h1>
-      <p class="page__lead">No account needed. Tell us where to send your order, then send it to us on WhatsApp so we can confirm it.</p>
+      <p class="page__lead" data-co-lead>No account needed. Tell us where to send your order, then send it to us on WhatsApp so we can confirm it.</p>
     </header>
 
     <div data-co-state hidden></div>
@@ -155,14 +156,15 @@
               <p class="field__hint" id="co-phone-hint">Ideally your WhatsApp number. We'll use it to confirm your order.</p>
             </div>
             <div class="field">
-              <label for="co-email">Email <span class="field__opt">(optional)</span></label>
-              <input id="co-email" name="email" type="email" autocomplete="email" inputmode="email" maxlength="254" aria-describedby="co-email-err">
+              <label for="co-email">Email <span class="field__opt" data-co-email-opt>(optional)</span></label>
+              <input id="co-email" name="email" type="email" autocomplete="email" inputmode="email" maxlength="254" aria-describedby="co-email-err co-email-hint">
               <p class="field__error" id="co-email-err"></p>
+              <p class="field__hint" id="co-email-hint" data-co-email-hint hidden>We send your copy of the gift card here.</p>
             </div>
           </div>
         </fieldset>
 
-        <fieldset class="co-section">
+        <fieldset class="co-section" data-co-not-gift>
           <legend class="co-section__title"><span class="co-section__num" aria-hidden="true">2</span>Delivery address</legend>
           <div class="field">
             <label for="co-address">Address</label>
@@ -202,14 +204,14 @@
           </div>
         </fieldset>
 
-        <fieldset class="co-section">
+        <fieldset class="co-section" data-co-not-gift>
           <legend class="co-section__title"><span class="co-section__num" aria-hidden="true">3</span>Delivery</legend>
           <div class="choices" data-co-delivery aria-describedby="co-delivery-err"></div>
           <p class="field__error" id="co-delivery-err"></p>
         </fieldset>
 
         <fieldset class="co-section">
-          <legend class="co-section__title"><span class="co-section__num" aria-hidden="true">4</span>Payment</legend>
+          <legend class="co-section__title"><span class="co-section__num" aria-hidden="true" data-co-pay-num>4</span>Payment</legend>
           <div class="choices" data-co-payment aria-describedby="co-payment-err"></div>
           <p class="field__error" id="co-payment-err"></p>
         </fieldset>
@@ -225,6 +227,21 @@
             </div>
             <p class="field__error" id="co-promo-err"></p>
             <p class="promo-status" id="co-promo-status" data-promo-status role="status"></p>
+          </div>
+        </fieldset>
+
+        <!-- Gift card: checked by the database (check_gift_card), and again when the order is placed, which is
+             when the money comes off the card. Hidden until 23_gift_cards.sql is run. -->
+        <fieldset class="co-section" data-co-giftcard hidden>
+          <legend class="co-section__title"><span class="co-section__num" aria-hidden="true">6</span>Gift card <span class="field__opt">(optional)</span></legend>
+          <div class="field">
+            <label for="co-giftcode">Gift card code</label>
+            <div class="promo-row">
+              <input id="co-giftcode" name="giftcode" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40" placeholder="CURV-XXXX-XXXX" aria-describedby="co-giftcode-err co-giftcode-status">
+              <button class="btn btn--outline" type="button" data-gc-apply>Apply</button>
+            </div>
+            <p class="field__error" id="co-giftcode-err"></p>
+            <p class="promo-status" id="co-giftcode-status" data-gc-status role="status"></p>
           </div>
         </fieldset>
 
@@ -287,6 +304,7 @@
       <nav class="site-footer__col" aria-labelledby="footer-help">
         <h2 class="site-footer__label" id="footer-help">Help</h2>
         <ul>
+          <li data-gift-link hidden><a href="gift-cards.html">Gift cards</a></li>
           <li><a href="size-guide.html">Size guide</a></li>
           <li><a href="size-guide.html#delivery">Delivery</a></li>
           <li><a href="returns.html">Returns</a></li>

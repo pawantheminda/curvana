@@ -53,7 +53,7 @@
 
 <a class="skip-link" href="#main">Skip to content</a>
 
-<!-- The header, menu drawer and footer are the same on every page (index, shop, size-guide, product, wishlist, bag, checkout, order, account, privacy, terms, returns, 404). If you change one, change them all (in 404.html every link starts with "/"). -->
+<!-- The header, menu drawer and footer are the same on every page (index, shop, size-guide, product, wishlist, bag, checkout, order, account, privacy, terms, returns, gift-cards, 404). If you change one, change them all (in 404.html every link starts with "/"). -->
 <!-- ===================== Header and menu (the same on every page) ===================== -->
 <header class="site-header" data-header>
   <div class="site-header__inner">
@@ -115,6 +115,7 @@
         </li>
         <li><a href="./#about">About</a></li>
         <li><a href="./#contact">Contact</a></li>
+        <li data-gift-link hidden><a href="gift-cards.html">Gift cards</a></li>
         <li><a href="size-guide.html">Size guide</a></li>
       </ul>
     </nav>
@@ -220,6 +221,7 @@
       <nav class="site-footer__col" aria-labelledby="footer-help">
         <h2 class="site-footer__label" id="footer-help">Help</h2>
         <ul>
+          <li data-gift-link hidden><a href="gift-cards.html">Gift cards</a></li>
           <li><a href="size-guide.html">Size guide</a></li>
           <li><a href="size-guide.html#delivery">Delivery</a></li>
           <li><a href="returns.html">Returns</a></li>

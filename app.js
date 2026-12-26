@@ -911,6 +911,8 @@
       $$("[data-business-address]").forEach(function (el) { el.textContent = String(SITE.businessAddress).trim(); el.hidden = false; });
       $$("[data-business-row]").forEach(function (el) { el.hidden = false; });
     }
+    // the "Gift cards" links in the menu and footer: only while they're on sale (23)
+    $$("[data-gift-link]").forEach(function (el) { el.hidden = !(SETTINGS_ROW && SETTINGS_ROW.gift_cards_on === true); });
     renderCategoryLinks();
   }
   function instagramUrl() { return "https://www.instagram.com/" + encodeURIComponent(SHOP.instagram || "curvana.co") + "/"; }

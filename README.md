@@ -12,6 +12,7 @@ Customers can save pieces to a **wishlist** with the heart on each piece. **Cust
 - [The home page and categories](#the-home-page-and-categories)
 - [Cart, checkout and orders](#cart-checkout-and-orders)
 - [Sales and promo codes](#sales-and-promo-codes)
+- [Gift cards](#gift-cards)
 - [Customer accounts and wishlists](#customer-accounts-and-wishlists)
 - [Emails and phone notifications: setting it up](#emails-and-phone-notifications-setting-it-up)
 - [Publishing the website (Cloudflare)](#publishing-the-website-cloudflare)
@@ -107,6 +108,7 @@ At the top:
 - **Discounts given:** the promo code discounts, and how many orders used a code.
 - **Delivery charges** customers paid.
 - **Profit**, from the cost prices (after `16_product_tools.sql`, see [Cost price and profit](#cost-price-and-profit)), with the % of sales. Orders with a piece that has no cost price are left out, and the line says how many.
+- **Gift cards bought** (after `23_gift_cards.sql`): shown on its own, **not** in the sales. A gift card counts as a sale when it's used, or the same money would be counted twice.
 - **Download the summary (CSV)** saves these numbers.
 
 Then the charts, each with **Show as table** (the exact numbers; **Show as chart** goes back) and **CSV** (downloads that part). Point at a bar to see its exact amount.
@@ -332,7 +334,7 @@ Owners are still added and removed only in Supabase's SQL Editor ([Make someone 
 - **Products:** added, edited (which details, and the old name if it changed), deleted, put on or taken off the shop, moved in the shop order.
 - **Prices:** price, sale price and sale dates, for example *"Price of “The Arden Dress”: LKR 6,890 → LKR 7,290"*.
 - **Stock:** each size that changed, for example *"Black XL: 3 left → 2 left"*. Stock that comes off by itself when an order is confirmed says *(automatic, from an order)*.
-- **Cost prices**, **Orders** (progress, payment, courier and other details, orders added by hand, and deleted test orders with their number, total and customer; not orders customers place), **Settings** (which ones, and sizes: added, switched on or off, UK size changed, deleted), **Discounts** (promo codes added, changed, switched on or off, deleted), **Categories**, and **Team** (staff added, invited, removed, joined; owners added or removed).
+- **Cost prices**, **Orders** (progress, payment, courier and other details, orders added by hand, and deleted test orders with their number, total and customer; not orders customers place), **Settings** (which ones, and sizes: added, switched on or off, UK size changed, deleted), **Discounts** (promo codes added, changed, switched on or off, deleted; gift cards made, changed, switched on or off, balance changes, and each look at a full code), **Categories**, and **Team** (staff added, invited, removed, joined; owners added or removed).
 
 Each line shows the time, a label (Product, Price, Stock, Order …), what changed, and who: their email and **Owner** or **Staff**, or **Automatic** for changes the database made by itself or that were made in Supabase's SQL Editor. Order lines have **Open CUR-0015** to jump to the order.
 
@@ -366,6 +368,19 @@ The **Discounts** tab lists your promo codes, newest first. (Before 07 is run it
 - **The switch** in the list turns a code on or off straight away.
 - **Edit** and **Delete** (it asks first). Orders that used a deleted code keep the code and discount. To stop a code for now, switch it off instead.
 - Customers can never see the list of codes: only admins can.
+
+### Discounts → Gift cards
+
+*After `23_gift_cards.sql`. Owners only.* At the top of **Discounts**, choose **Gift cards**.
+
+- **The list** shows each card with only the end of its code (`CURV-••••-MM4X`), what's left on it, who bought it and for whom, its last day, whether it was emailed, and its state: **Working now**, **Expired**, **Fully used**, **Switched off** or **Stopped: order not paid**. The line above says how much money is still to be spent on all cards. **Search** by name, email, order number or the last 4 letters.
+- **When someone buys one,** their order is in **Orders** like any other, "Gift card for Nimali". Check the bank account, then set **Payment** to **Paid**: the code is made and the emails go by themselves. There's nothing to pack.
+- **The switch** stops a card straight away, and starts it again.
+- **Open** a card to see each order that used it, change its **last day**, the recipient or the message, **Show the full code** (each look is in the activity log) or **Email it again**.
+- **Make a gift card** makes one by hand, for a giveaway or to say sorry. The full code is shown once, right after saving. With an email address it's also emailed.
+- **Selling gift cards** (at the bottom): the on/off switch for the page and its links, and the smallest and largest amount. Cards already sold keep working when it's off.
+
+You can't type a balance: it changes only when an order uses the card or is cancelled. To give someone more, make another card.
 
 ### Site photos & home page
 
@@ -711,6 +726,18 @@ Existing products, stock and orders are kept exactly as they are. Safe to run ag
 - Adds `related_ids` to `products` (up to 8 other products).
 - Before 22 is run everything works as before: no banners, the website chooses the related products by itself, and the dashboard says to run 22.
 
+### Gift cards: run 23_gift_cards.sql
+
+*For Pawan, once, after 01–22.*
+
+1. Supabase → **SQL Editor** → **New query** → paste all of `supabase/23_gift_cards.sql` → **Run**. The check at the bottom should show **one row, every column `true`**.
+2. Supabase → **Edge Functions** → **notify** → replace the code with `supabase/functions/notify/index.ts` → **Deploy**, with **Verify JWT** off as before. Without this step codes are made but not emailed. There are no new secrets.
+3. Publish the website and reload the dashboard.
+
+Gift cards are on sale straight after step 1, from LKR 1,000 to 50,000. Change that in **Discounts → Gift cards**. Buying one needs **Bank transfer** to be switched on.
+
+Safe to run again: it never changes a card, a balance or your settings. **If you ever run 04, 05, 07 or 20 again, run 20 and then 23 after it.** (05 and 07 may then stop with "more than one row returned by a subquery": that's expected, 20 and 23 put it right.) Until 23 is run, the shop works as before, with no gift cards.
+
 ### WhatsApp messages: run 14_whatsapp_templates.sql
 
 *For Pawan, once, after 01 (any time after 13 is fine).* Supabase → **SQL Editor** → **New query** → paste all of `supabase/14_whatsapp_templates.sql` → **Run**. The check at the bottom should show **one row, every column `true`**: `templates_column_added`, `same_read_rule_as_other_settings`, `visitors_cant_change_it`, `row_security_on`, `size_limit_on`. It adds one column to the site settings, `whatsapp_templates` (empty at first, at most 6,000 characters). Like the other settings, anyone can read it and only admins can change it. It's safe to run again: it never changes messages you've saved. Then reload the dashboard: **Settings** gets **WhatsApp messages**. Until it's run, the WhatsApp buttons use the standard wording and Settings says to run this file.
@@ -790,6 +817,29 @@ Optional. In **Products → Edit → Colours, photos & sizes**, each size of eac
 - **Visitors can't read the codes.** The `promo_codes` table is admin-only. The checkout's **Apply** button asks `check_promo` "is this one code good for my bag?", which answers yes with the discount, or no with a message, and never lists codes.
 - **Guessing is limited:** after 10 wrong codes from one internet connection in 10 minutes, it stops answering for a while ("Too many codes tried. Please wait 10 minutes…"). As with orders, only a scrambled code of the internet address is kept, and deleted after a day.
 - **Usage limits count orders that aren't cancelled.** Cancelling an order gives its use back.
+
+---
+
+## Gift cards
+
+**Buying one.** On `/gift-cards` the customer chooses LKR 2,500, 5,000, 10,000 or their own amount, and types who it's for, their email, who it's from, a short message and, if they like, a day to send it. It goes through the normal checkout: bank transfer, no delivery charge. A gift card is an order of its own, so clothes in the bag stay there for later, and promo codes and other gift cards can't pay for it.
+
+**The emails.** When the order is marked **Paid**, the database makes the code. The buyer gets a copy straight away. The recipient gets the gift card straight away too, or from 8 am on the chosen day (within the hour). If an email fails, it's tried again every hour. Someone who unsubscribed from all our emails isn't emailed: the dashboard says so, and you can give them the code another way.
+
+**Using one.** At checkout, the **Gift card** box takes the code. It pays for as much as it can, delivery included, and the rest is paid as usual. What's left stays on the card for the next order. It works together with a promo code (the promo code comes off first). An order the card pays completely is **Paid** at once.
+
+**Giving money back.** Cancelling or refunding an order puts what it used back on the card. Opening it again takes it off again, and is refused if the money is no longer there. If the order that **bought** a card is cancelled, refunded or set back to unpaid, the card stops working; marked Paid again, the same card works again.
+
+**The last day** is 1 year after the card is sent, and can be changed for each card. The rules for customers are in `terms.html` (section Gift cards).
+
+**Sales.** A gift card counts as a sale when it's used, not when it's bought, in the Overview, Reports and the 8 am summary. In an order, **Total** is the full price and **To pay** is what's left after the card.
+
+### How gift cards are kept safe
+
+- **Codes are hard to guess:** 8 random letters and numbers, about 850 billion possible codes. After 10 wrong codes from one internet connection in 10 minutes it stops answering for a while. Trying codes at **Apply** and at **Place order** count together.
+- **Nobody can list codes.** Visitors can only ask about one code (`check_gift_card`). Even the dashboard gets just the last 4 letters, and the full code only through **Show the full code**, for owners, which is written in the activity log.
+- **The balance changes only inside the database.** `place_order` checks the card and takes the money while it saves the order, and holds the card meanwhile, so two orders can't spend the same money. Whatever the browser sends about balances or prices is ignored, and not even an owner can write a balance through the website.
+- Every change of a balance is a line in `gift_card_uses`, with the order.
 
 ---
 
@@ -1205,6 +1255,7 @@ How it works:
 21. Then `supabase/20_sizes.sql` (the size range in **Settings → Sizes**, the tagline and size range text). Its check at the bottom should be all `true`.
 22. Then `supabase/21_business_address.sql` (the business address in the footer). Its check at the bottom should be all `true`.
 23. Then `supabase/22_banners_related.sql` (banners, and the related products you pick). Its check at the bottom should be all `true`.
+24. Then `supabase/23_gift_cards.sql` (gift cards), and deploy the `notify` function again. Its check at the bottom should be all `true`. If 04, 05, 07 or 20 is ever run again, run 20 and then 23 after it.
 
 All these files are safe to run again. They don't delete anything, and the seed never overwrites rows that already exist.
 
@@ -1290,6 +1341,9 @@ Every row must say `rowsecurity = true`: `admins`, `cart_items`, `order_admin_no
 | `admins` | none | none | none | read |
 | `promo_codes` | none (check one code through `check_promo()`; never list them) | the same | none | read, add, edit, delete |
 | `promo_attempts` (wrong-code counter) | none | none | none | none (only `check_promo()` uses it) |
+| `gift_cards` (after 23) | none (check one code through `check_gift_card()`, buy through `place_gift_order()`; never list them) | the same | none | read, without the full codes. Changed only through `gift_card_save()`, `gift_card_active()` and `gift_card_resend()`; one full code through `gift_card_code()`. Balances change only when orders do |
+| `gift_card_uses` (after 23) | none | none | none | read. Written only by the database |
+| `gift_attempts` (wrong-code counter, after 23) | none | none | none | none (only `check_gift_card()` and `place_order()` use it) |
 | `newsletter_subscribers` | none (sign up only through `subscribe_newsletter()`) | the same | none | read; switch "unsubscribed" on or off. Nobody adds, changes addresses or deletes from the website |
 | `newsletter_attempts`, `newsletter_secret` (sign-up limits) | none | none | none | none (only `subscribe_newsletter()` uses them) |
 | `staff`, `staff_invites` (after 17) | none | none | none | read. Changed only through `add_staff()` and `remove_staff()` (owners) |
@@ -1321,12 +1375,13 @@ In `index.html`, `product.html`, `wishlist.html`, `account.html`, `privacy.html`
 |---|---|
 | `admin/index.html`, `admin/admin.js`, `admin/admin.css` | The admin dashboard at `/admin` (sign in, the Overview page with the new-order alert, orders with invoices, courier tracking, timeline and payment slips, customers, reports, notifications, the team and activity log, products and stock counts, sale prices, photos, categories, promo codes, site photos & home page, site settings and checkout settings, the sizes list, orders, newsletter, visitors, backup) |
 | `supabase/email-templates/` | The emails Supabase sends about accounts (confirm, reset password …), to paste into Supabase, with their subjects in `subjects.txt` |
-| `supabase/functions/notify/index.ts` | The Supabase Edge Function that sends the emails (through Brevo's API) and phone notifications: each new order, the 8:00 am summary, back-in-stock emails, the unsubscribe link, and the dashboard's test buttons. Its secrets: `BREVO_API_KEY`, `MAIL_FROM`, `UNSUBSCRIBE_SECRET`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` (optional: `MAIL_FROM_NAME`, `MAIL_REPLY_TO`, `VAPID_SUBJECT`, `CF_…`) (see "Emails and phone notifications: setting it up") |
+| `supabase/functions/notify/index.ts` | The Supabase Edge Function that sends the emails (through Brevo's API) and phone notifications: each new order, the 8:00 am summary, back-in-stock emails, gift cards, the unsubscribe link, and the dashboard's test buttons. Its secrets: `BREVO_API_KEY`, `MAIL_FROM`, `UNSUBSCRIBE_SECRET`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` (optional: `MAIL_FROM_NAME`, `MAIL_REPLY_TO`, `VAPID_SUBJECT`, `CF_…`) (see "Emails and phone notifications: setting it up") |
 | `admin/sw.js`, `admin/manifest.webmanifest` | The dashboard's notification helper (shows a new-order notification, and opens the order when it's tapped; nothing else, no offline copy) and the "Add to Home Screen" details (needed for notifications on iPhone) |
 | `unsubscribe.html`, `js/unsubscribe.js` | The unsubscribe page (`/unsubscribe`), the link at the bottom of every email to a customer |
 | `supabase/functions/analytics/index.ts` | The Supabase Edge Function behind the dashboard's **Visitors** tab: asks Cloudflare Web Analytics for the numbers, only for admins, kept 10 minutes. Its secrets: `CF_API_TOKEN`, `CF_ACCOUNT_ID`, `CF_SITE_TAG` (see "Visitors: setting it up") |
 | `bag.html` | The bag |
-| `checkout.html` | Checkout (no account needed) |
+| `gift-cards.html` | The page to buy a gift card (`/gift-cards`) |
+| `checkout.html` | Checkout (no account needed), for the bag and for gift cards |
 | `order.html` | The order page customers get after ordering: `order.html?t=<private code>` |
 | `js/cart.js` | The bag (browser or account), the header bag count, and everything on `bag.html`, `checkout.html`, `order.html` and My orders |
 | `wishlist.html` | My wishlist |
@@ -1335,7 +1390,7 @@ In `index.html`, `product.html`, `wishlist.html`, `account.html`, `privacy.html`
 | `terms.html`, `returns.html` | Terms & Conditions, and the Refund & Return Policy (its exchange policy comes from **Site settings**). |
 | `js/account.js` | The wishlist (browser or account), Sign in and the name menu in the header, and everything on `account.html` |
 | `js/supabase-config.js` | Supabase project address and **publishable** key, used by the shop and the dashboard |
-| `supabase/01_schema.sql`, `supabase/02_seed.sql`, `supabase/03_customer_accounts.sql`, `supabase/04_cart_checkout_orders.sql`, `supabase/05_colour_variants.sql`, `supabase/06_homepage.sql`, `supabase/07_discounts.sql`, `supabase/08_new_arrival_tile.sql`, `supabase/09_newsletter.sql`, `supabase/10_our_story_text.sql`, `supabase/11_colour_note.sql`, `supabase/12_product_details.sql`, `supabase/13_clean_product_urls.sql`, `supabase/14_whatsapp_templates.sql`, `supabase/15_order_tools.sql`, `supabase/16_product_tools.sql`, `supabase/17_team_and_activity.sql`, `supabase/18_notifications.sql`, `supabase/19_delete_orders.sql`, `supabase/20_sizes.sql`, `supabase/21_business_address.sql`, `supabase/22_banners_related.sql` | The database tables, security rules and starting data, then the customer accounts switch and "delete my account", the cart, checkout and orders, the colours, the categories and home page, sale prices and promo codes, the New arrival tile photo, the newsletter list, the Our story sentence, the colour note, the product Occasion and ✓ lines, the clean product addresses with their old ones, the dashboard's WhatsApp message wording, the order tools: courier tracking, the order timeline and private payment slips, the product tools: launch times, private cost prices and profit, and "Notify me when back in stock", staff accounts with the activity log, the emails and phone notifications, deleting cancelled test orders, and the sizes list with the tagline and size range text, and the business address (see "Supabase setup") |
+| `supabase/01_schema.sql`, `supabase/02_seed.sql`, `supabase/03_customer_accounts.sql`, `supabase/04_cart_checkout_orders.sql`, `supabase/05_colour_variants.sql`, `supabase/06_homepage.sql`, `supabase/07_discounts.sql`, `supabase/08_new_arrival_tile.sql`, `supabase/09_newsletter.sql`, `supabase/10_our_story_text.sql`, `supabase/11_colour_note.sql`, `supabase/12_product_details.sql`, `supabase/13_clean_product_urls.sql`, `supabase/14_whatsapp_templates.sql`, `supabase/15_order_tools.sql`, `supabase/16_product_tools.sql`, `supabase/17_team_and_activity.sql`, `supabase/18_notifications.sql`, `supabase/19_delete_orders.sql`, `supabase/20_sizes.sql`, `supabase/21_business_address.sql`, `supabase/22_banners_related.sql`, `supabase/23_gift_cards.sql` | The database tables, security rules and starting data, then the customer accounts switch and "delete my account", the cart, checkout and orders, the colours, the categories and home page, sale prices and promo codes, the New arrival tile photo, the newsletter list, the Our story sentence, the colour note, the product Occasion and ✓ lines, the clean product addresses with their old ones, the dashboard's WhatsApp message wording, the order tools: courier tracking, the order timeline and private payment slips, the product tools: launch times, private cost prices and profit, and "Notify me when back in stock", staff accounts with the activity log, the emails and phone notifications, deleting cancelled test orders, and the sizes list with the tagline and size range text, and the business address (see "Supabase setup") |
 | `index.html` | Home page: hero slider, seasonal banner, Just landed, Recently viewed, shop by category, our story, the WhatsApp and email section |
 | `shop.html` | Every piece, with category filters and search. Also the category pages `/shop/dresses` and `/shop/new` (through `worker.js`); `shop.html?sale=1` and `shop.html?q=…` for Sale and search |
 | `worker.js` | Cloudflare code for the category pages (`/shop/dresses`) and product pages (`/product/<address>`): their title, description and details for Google; sending old links (`?category=`, `product.html?id=`, old addresses) on to them; making `/sitemap.xml` from the categories and products; and writing the size range and tagline (from **Settings → Sizes** and **Shop wording**) into the home page, size guide and privacy page titles, link previews and the size guide table. Not published as a file (see `.assetsignore`) |

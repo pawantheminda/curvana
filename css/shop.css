@@ -316,3 +316,60 @@
 .my-order__msg { font-size: var(--font-size-sm); color: var(--text-secondary); }
 .my-order__msg strong { font-weight: var(--font-weight-regular); color: var(--text-accent); }
 .acct-section__title:focus { outline: none; }
+
+/* ---------- Gift cards (gift-cards.html; the small tile is also on the checkout and order pages) ---------- */
+.nowrap { white-space: nowrap; }
+.gift-thumb {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  background: var(--color-ink);
+  color: var(--color-on-ink);
+  font-family: var(--font-heading);
+  font-size: var(--font-size-sm);
+  line-height: 1.1;
+  text-align: center;
+}
+.gift { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-8); align-items: start; }
+.gift__form { gap: var(--space-7); }
+.gift__side { display: grid; gap: var(--space-5); }
+.gift__side a { border-bottom: var(--border-width-hairline) solid currentColor; }
+@media (min-width: 64em) {
+  .gift { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: var(--space-9); }
+  .gift__side { position: sticky; top: calc(var(--header-height) + var(--space-5)); }
+}
+.gift__side .assure { display: grid; gap: var(--space-2); font-size: var(--font-size-sm); color: var(--text-secondary); }
+.gift-amounts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
+@media (min-width: 40em) { .gift-amounts { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.gift-amount { position: relative; display: block; cursor: pointer; }
+.gift-amount input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.gift-amount span {
+  display: grid;
+  place-content: center;
+  min-height: 3.25rem;
+  padding: var(--space-3) var(--space-2);
+  border: var(--border-width-hairline) solid var(--border-subtle);
+  font-size: var(--font-size-sm);
+  text-align: center;
+}
+.gift-amount:hover span { border-color: var(--border-strong); }
+.gift-amount input:checked + span { background: var(--color-ink); border-color: var(--color-ink); color: var(--color-on-ink); }
+.gift-amount input:focus-visible + span { outline: var(--border-width-strong) solid var(--focus-ring); outline-offset: 2px; }
+.gift__date input { max-width: 16rem; }
+.gift-card {
+  display: grid;
+  align-content: space-between;
+  justify-items: start;
+  gap: var(--space-4);
+  min-height: 15rem;
+  padding: var(--space-6);
+  background: var(--color-ink);
+  color: var(--color-on-ink);
+}
+.gift-card__brand { font-family: var(--font-heading); font-size: var(--font-size-lg); }
+.gift-card__amount { font-family: var(--font-heading); font-size: var(--font-size-3xl); line-height: 1.1; }
+.gift-card__names { font-size: var(--font-size-sm); overflow-wrap: anywhere; }
+.gift-card__msg { font-family: var(--font-heading); font-size: var(--font-size-lg); line-height: 1.35; white-space: pre-line; overflow-wrap: anywhere; }
+.gift-card__msg:empty { display: none; }
+.gift-card__code { font-size: var(--font-size-xs); letter-spacing: var(--letter-spacing-wide); color: var(--color-on-ink-muted); }
