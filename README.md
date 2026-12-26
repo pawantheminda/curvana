@@ -951,7 +951,7 @@ While accounts are off, `account.html` says "Accounts are coming soon" and the h
 2. In that service, add and verify the sending address **hello@curvanaco.lk**. The service gives you a few DNS records (usually DKIM, and an SPF line): add them in Cloudflare → **curvanaco.lk → DNS → Records**. There can only be **one** SPF record (a TXT starting `v=spf1`): Email Routing already has one, so add the service's part into that same line instead of making a second one, and don't change or delete the MX records. Copy the SMTP **host**, **port**, **username** and **password** it gives you.
 3. Supabase → **Authentication → Emails → SMTP Settings** → turn on **Enable custom SMTP** → fill in the sender email, the sender name (**Curvana & Co**) and the SMTP details → **Save**.
 4. Supabase → **Authentication → Rate Limits**: with custom SMTP you can raise **emails per hour** (for example to 30 or more).
-5. Optional but nice: **Authentication → Emails → Templates**: change the wording of **Confirm signup** and **Reset Password** to mention Curvana & Co. Keep the `{{ .ConfirmationURL }}` link in each.
+5. **Authentication → Emails → Templates**: paste in our own emails from `supabase/email-templates/` (Confirm signup, Magic link, Reset password, Change email address, Invite user), in the same style as the shop's other emails. For each one, copy its subject from `subjects.txt` and the whole of its `.html` file into the message box, then **Save**. Leave everything in `{{ }}` exactly as it is.
 
 **3. Check the sign-in settings.** Supabase → **Authentication → Sign In / Providers → Email**:
 
@@ -1211,7 +1211,7 @@ Supabase only sends people back to addresses on its allowed list. Without this s
    - `http://127.0.0.1:5500/account.html`
 4. Click **Save**.
 
-Optional: under **Authentication → Emails → Templates → Reset Password** you can change the email's wording, for example to mention Curvana & Co. Keep the `{{ .ConfirmationURL }}` link in it. Supabase's built-in email service only sends a few emails per hour, and only to your Supabase team. That's enough for a couple of admins. Customer accounts need a proper email service: see [Before you turn customer accounts on](#before-you-turn-customer-accounts-on).
+The email's wording: `supabase/email-templates/reset-password.html` (see [Before you turn customer accounts on](#before-you-turn-customer-accounts-on), step 2). Supabase's built-in email service only sends a few emails per hour, and only to your Supabase team. That's enough for a couple of admins. Customer accounts need a proper email service: see [Before you turn customer accounts on](#before-you-turn-customer-accounts-on).
 
 ### 4. Check Row Level Security is on for every table
 
@@ -1278,6 +1278,7 @@ In `index.html`, `product.html`, `wishlist.html`, `account.html`, `privacy.html`
 | File | What it is |
 |---|---|
 | `admin/index.html`, `admin/admin.js`, `admin/admin.css` | The admin dashboard at `/admin` (sign in, the Overview page with the new-order alert, orders with invoices, courier tracking, timeline and payment slips, customers, reports, notifications, the team and activity log, products and stock counts, sale prices, photos, categories, promo codes, site photos & home page, site settings and checkout settings, the sizes list, orders, newsletter, visitors, backup) |
+| `supabase/email-templates/` | The emails Supabase sends about accounts (confirm, reset password …), to paste into Supabase, with their subjects in `subjects.txt` |
 | `supabase/functions/notify/index.ts` | The Supabase Edge Function that sends the emails (through Brevo's API) and phone notifications: each new order, the 8:00 am summary, back-in-stock emails, the unsubscribe link, and the dashboard's test buttons. Its secrets: `BREVO_API_KEY`, `MAIL_FROM`, `UNSUBSCRIBE_SECRET`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` (optional: `MAIL_FROM_NAME`, `MAIL_REPLY_TO`, `VAPID_SUBJECT`, `CF_…`) (see "Emails and phone notifications: setting it up") |
 | `admin/sw.js`, `admin/manifest.webmanifest` | The dashboard's notification helper (shows a new-order notification, and opens the order when it's tapped; nothing else, no offline copy) and the "Add to Home Screen" details (needed for notifications on iPhone) |
 | `unsubscribe.html`, `js/unsubscribe.js` | The unsubscribe page (`/unsubscribe`), the link at the bottom of every email to a customer |

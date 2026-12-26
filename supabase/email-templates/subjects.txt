@@ -1,0 +1,22 @@
+Supabase → Authentication → Emails → Templates
+Paste the subject, and the whole of the file, into the template with the same name.
+
+Confirm signup
+  Subject: Confirm your email for Curvana & Co
+  File:    confirm-signup.html
+
+Magic link
+  Subject: Your sign-in link for Curvana & Co
+  File:    magic-link.html
+
+Reset password
+  Subject: Reset your Curvana & Co password
+  File:    reset-password.html
+
+Change email address
+  Subject: Confirm your new email address for Curvana & Co
+  File:    change-email.html
+
+Invite user
+  Subject: You’re invited to Curvana & Co
+  File:    invite-user.html
