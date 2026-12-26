@@ -5,6 +5,8 @@
    Analytics, so nobody has to sign in to Cloudflare to see them.
 
    GET  …/functions/v1/analytics?period=today | 7d | 30d
+        …&debug=1   the raw counts, to compare with Cloudflare's own
+                    dashboard (see debugReport below; never cached)
    Answers only signed-in admins (public.is_admin(), with the caller's own
    sign-in). Everyone else gets 403.
 
@@ -18,10 +20,19 @@
    The answer is kept for 10 minutes per period, so opening the tab often
    doesn't use up Cloudflare's API limit (300 questions per 5 minutes).
    Bots are left out, and so is /admin. Times are Sri Lanka time.
+
+   How it counts: Cloudflare is asked once for each Sri Lanka hour (today)
+   or day (7d, 30d), with that hour's or day's exact start and end, and the
+   totals are those counts added up. So the chart always adds up to the
+   totals. (Asking for the totals and for "grouped by hour" separately
+   doesn't: Cloudflare samples each answer on its own, and its hours start
+   at half past in Sri Lanka.) Short periods are also sampled the least.
+
    Plain JavaScript (no TypeScript types), so it can also be tested in Node.
    ===================================================================== */
 
 const CACHE_MS = 10 * 60 * 1000;
+const PER_REQUEST = 10;               // counts asked for in one request to Cloudflare
 const TOP = 50;                       // rows per list sent to the dashboard (it shows 5, or 20)
 const OFFSET_MIN = 330;               // Sri Lanka: UTC+05:30, no summer time
 const OUR_HOSTS = /(^|\.)curvanaco\.lk$/i;
@@ -68,35 +79,70 @@ function localMidnightUTC(now, daysBack) {
   const midnight = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() - daysBack);
   return new Date(midnight - OFFSET_MIN * 60000);
 }
+/* the period and its buckets: one per Sri Lanka hour (today) or day, one after
+   the other without gaps (from ≤ time < to); the last one ends now */
 function range(period, now) {
   const days = PERIODS[period];
-  return { start: localMidnightUTC(now, days - 1), end: now, bucket: period === "today" ? "hour" : "day", days };
+  const start = localMidnightUTC(now, days - 1);
+  const end = new Date(Math.max(now.getTime(), localMidnightUTC(now, 0).getTime() + 1000));   // today always has a bucket, even at midnight
+  const bucket = period === "today" ? "hour" : "day";
+  const size = bucket === "hour" ? 3600000 : 86400000;       // no summer time, so every day has 24 hours
+  const buckets = [];
+  for (let ms = start.getTime(); ms < end.getTime(); ms += size) {
+    buckets.push({
+      t: bucket === "hour" ? new Date(ms).toISOString() : new Date(ms + OFFSET_MIN * 60000).toISOString().slice(0, 10),
+      from: new Date(ms),
+      to: new Date(Math.min(ms + size, end.getTime()))
+    });
+  }
+  return { start, end, bucket, days, buckets };
 }
 
 /* ---------- Cloudflare ---------- */
 function gqlString(s) { return JSON.stringify(String(s)); }
 
-function buildQuery(accountId, siteTag, start, end) {
-  const filter = "{ AND: [" +
-    "{ siteTag: " + gqlString(siteTag) + " }, " +
-    "{ datetime_geq: " + gqlString(start.toISOString()) + " }, " +
-    "{ datetime_leq: " + gqlString(end.toISOString()) + " }, " +
-    "{ bot: 0 }, " +
-    '{ requestPath_notlike: "/admin%" }' +
-  "] }";
-  const node = (alias, opts, fields) =>
-    alias + ": rumPageloadEventsAdaptiveGroups(filter: " + filter + ", " + opts + ") { count sum { visits } " + fields + " }";
-  return "query { viewer { accounts(filter: { accountTag: " + gqlString(accountId) + " }) {\n" + [
-    node("totals", "limit: 1", ""),
-    node("series", "limit: 1000, orderBy: [datetimeHour_ASC]", "dimensions { datetimeHour }"),
-    node("referrers", "limit: 100, orderBy: [sum_visits_DESC]", "dimensions { refererHost }"),
-    node("pages", "limit: 200, orderBy: [count_DESC]", "dimensions { requestPath }"),
-    node("devices", "limit: 20, orderBy: [sum_visits_DESC]", "dimensions { deviceType }"),
-    node("os", "limit: 50, orderBy: [sum_visits_DESC]", "dimensions { userAgentOS }"),
-    node("browsers", "limit: 50, orderBy: [sum_visits_DESC]", "dimensions { userAgentBrowser }"),
-    node("countries", "limit: 100, orderBy: [sum_visits_DESC]", "dimensions { countryName }")
-  ].join("\n") + "\n} } }";
+/* the one filter every count uses. o.bots / o.admin: true = leave them in (debug only) */
+function filterFor(siteTag, from, to, o) {
+  o = o || {};
+  return "{ AND: [" + [
+    "{ siteTag: " + gqlString(siteTag) + " }",
+    "{ datetime_geq: " + gqlString(from.toISOString()) + " }",
+    "{ datetime_lt: " + gqlString(to.toISOString()) + " }"
+  ].concat(o.bots ? [] : ["{ bot: 0 }"], o.admin ? [] : ['{ requestPath_notlike: "/admin%" }']).join(", ") + "] }";
 }
+function node(alias, filter, opts, fields) {
+  return alias + ": rumPageloadEventsAdaptiveGroups(filter: " + filter + ", " + opts + ") { count sum { visits } " + (fields || "") + " }";
+}
+function wrap(accountId, nodes) {
+  return "query { viewer { accounts(filter: { accountTag: " + gqlString(accountId) + " }) {\n" + nodes.join("\n") + "\n} } }";
+}
+/* the lists: referrers, pages, devices … over the whole period */
+function listNodes(filter) {
+  return [
+    node("referrers", filter, "limit: 100, orderBy: [sum_visits_DESC]", "dimensions { refererHost }"),
+    node("pages", filter, "limit: 200, orderBy: [count_DESC]", "dimensions { requestPath }"),
+    node("devices", filter, "limit: 20, orderBy: [sum_visits_DESC]", "dimensions { deviceType }"),
+    node("os", filter, "limit: 50, orderBy: [sum_visits_DESC]", "dimensions { userAgentOS }"),
+    node("browsers", filter, "limit: 50, orderBy: [sum_visits_DESC]", "dimensions { userAgentBrowser }"),
+    node("countries", filter, "limit: 100, orderBy: [sum_visits_DESC]", "dimensions { countryName }")
+  ];
+}
+/* one count per bucket (a few requests side by side) → [{ t, from, to, visits, views, row }] */
+async function countBuckets(cf, buckets, fields) {
+  const groups = [];
+  for (let i = 0; i < buckets.length; i += PER_REQUEST) groups.push(buckets.slice(i, i + PER_REQUEST));
+  const parts = await Promise.all(groups.map(async (g) => {
+    const acc = await askCloudflare(wrap(cf.account, g.map((b, i) => node("b" + i, filterFor(cf.site, b.from, b.to), "limit: 1", fields))), cf.token);
+    return g.map((b, i) => {
+      const list = acc["b" + i];
+      // no list at all is a broken answer, not "nobody visited": say so instead of showing 0
+      if (!Array.isArray(list)) throw new Error("Cloudflare's answer had no count for " + b.t + ".");
+      return { t: b.t, from: b.from, to: b.to, visits: visitsOf(list[0]), views: viewsOf(list[0]), row: list[0] };
+    });
+  }));
+  return parts.flat();
+}
+const addUp = (points) => points.reduce((n, p) => ({ visits: n.visits + p.visits, views: n.views + p.views }), { visits: 0, views: 0 });
 
 async function askCloudflare(query, token) {
   const r = await fetch("https://api.cloudflare.com/client/v4/graphql", {
@@ -174,47 +220,8 @@ const plain = (field) => (d) => {
   return v || "Unknown";
 };
 
-/* today's hour (0 = midnight … 23) for a time; a Cloudflare hour that
-   starts at :30 Sri Lanka time goes to the hour it ends in */
-function hourIndex(ms, r) {
-  return Math.floor((ms - r.start.getTime()) / 3600000 + 0.5);
-}
-
-/* the line chart: Cloudflare's hours (UTC) → Sri Lanka hours (today) or days */
-function series(list, r) {
-  const out = [];
-  const index = new Map();
-  if (r.bucket === "hour") {
-    const last = Math.min(23, hourIndex(r.end.getTime(), r));
-    for (let h = 0; h <= last; h++) {
-      const at = new Date(r.start.getTime() + h * 3600000);
-      index.set(h, out.length);
-      out.push({ t: at.toISOString(), visits: 0, views: 0 });
-    }
-  } else {
-    for (let i = 0; i < r.days; i++) {
-      const at = new Date(r.start.getTime() + i * 86400000);
-      const day = new Date(at.getTime() + OFFSET_MIN * 60000).toISOString().slice(0, 10);
-      index.set(day, out.length);
-      out.push({ t: day, visits: 0, views: 0 });
-    }
-  }
-  rowsOf(list).forEach((g) => {
-    const t = g && g.dimensions && g.dimensions.datetimeHour;
-    const ms = Date.parse(t);
-    if (!t || isNaN(ms)) return;
-    // Cloudflare's hours start on the UTC hour (= half past in Sri Lanka):
-    // each one is counted in the Sri Lanka hour (or day) where it ends up most
-    const key = r.bucket === "hour" ? hourIndex(ms, r) : new Date(ms + (OFFSET_MIN + 30) * 60000).toISOString().slice(0, 10);
-    const i = index.get(key);
-    if (i == null) return;
-    out[i].visits += visitsOf(g);
-    out[i].views += viewsOf(g);
-  });
-  return out;
-}
-
-async function build(period, now) {
+/* the secrets, or which are missing */
+function config() {
   const token = (Deno.env.get("CF_API_TOKEN") || "").trim();
   const account = (Deno.env.get("CF_ACCOUNT_ID") || "").trim();
   const site = (Deno.env.get("CF_SITE_TAG") || "").trim();
@@ -222,16 +229,29 @@ async function build(period, now) {
   if (!token) missing.push("CF_API_TOKEN");
   if (!/^[a-f0-9]{32}$/i.test(account)) missing.push("CF_ACCOUNT_ID");
   if (!/^[a-z0-9]{16,64}$/i.test(site)) missing.push("CF_SITE_TAG");
-  if (missing.length) return { status: 503, body: { error: "not_configured", missing } };
+  return { token, account, site, missing };
+}
+/* an error in words, with the secrets blanked out in case Cloudflare repeats them */
+function words(e, cf) {
+  let t = String((e && e.message) || e);
+  [cf.token, cf.account, cf.site].forEach((x) => { if (x) t = t.split(x).join("•••"); });
+  return t.slice(0, 300);
+}
+
+async function build(period, now) {
+  const cf = config();
+  if (cf.missing.length) return { status: 503, body: { error: "not_configured", missing: cf.missing } };
 
   const r = range(period, now);
-  let acc;
+  let points, acc;
   try {
-    acc = await askCloudflare(buildQuery(account, site, r.start, r.end), token);
+    [points, acc] = await Promise.all([
+      countBuckets(cf, r.buckets),
+      askCloudflare(wrap(cf.account, listNodes(filterFor(cf.site, r.start, r.end))), cf.token)
+    ]);
   } catch (e) {
-    return { status: 502, body: { error: "cloudflare", message: String((e && e.message) || e).slice(0, 300) } };
+    return { status: 502, body: { error: "cloudflare", message: words(e, cf) } };
   }
-  const t = rowsOf(acc.totals)[0];
   return {
     status: 200,
     body: {
@@ -241,14 +261,57 @@ async function build(period, now) {
       bucket: r.bucket,
       timezone: "Asia/Colombo",
       generatedAt: now.toISOString(),
-      totals: { visits: visitsOf(t), views: viewsOf(t) },
-      series: series(acc.series, r),
+      totals: addUp(points),
+      series: points.map((p) => ({ t: p.t, visits: p.visits, views: p.views })),
       referrers: top(acc.referrers, referrerName),
       pages: top(acc.pages, pagePath, "views"),
       devices: top(acc.devices, plain("deviceType")),
       os: top(acc.os, plain("userAgentOS")),
       browsers: top(acc.browsers, plain("userAgentBrowser")),
       countries: top(acc.countries, plain("countryName"))
+    }
+  };
+}
+
+/* ?debug=1 — Cloudflare's own counts, to compare with its dashboard:
+     buckets            what the chart shows, with each one's exact start and end (UTC)
+     sumOfBuckets       the totals the Visitors tab shows
+     onePeriodQuestion  the same period asked in one go (the old totals)
+     cloudflareHours    Cloudflare's rows "grouped by hour" (the old chart), as they came
+     withBots, withAdmin, hosts   what's left out, and which addresses the visits were on
+   sampleInterval: 1 = every page view counted; 10 = 1 in 10 counted, then × 10.
+   Each part is asked separately: one that fails shows its error, the rest still come. */
+async function debugReport(period, now) {
+  const cf = config();
+  if (cf.missing.length) return { status: 503, body: { error: "not_configured", missing: cf.missing } };
+  const r = range(period, now), avg = "avg { sampleInterval }";
+  const counts = (g) => ({ visits: visitsOf(g), views: viewsOf(g), sampleInterval: g && g.avg && g.avg.sampleInterval != null ? g.avg.sampleInterval : null });
+  const part = async (work) => { try { return await work(); } catch (e) { return { error: words(e, cf) }; } };
+  const ask = async (o, opts, fields) =>
+    rowsOf((await askCloudflare(wrap(cf.account, [node("x", filterFor(cf.site, r.start, r.end, o), opts, avg + " " + (fields || ""))]), cf.token)).x);
+  const one = (o) => part(async () => { const rows = await ask(o, "limit: 1"); return Object.assign({ rows: rows.length }, counts(rows[0])); });
+
+  const [buckets, whole, hours, withBots, withAdmin, hosts] = await Promise.all([
+    part(async () => (await countBuckets(cf, r.buckets, avg)).map((p) =>
+      Object.assign({ t: p.t, fromUTC: p.from.toISOString(), toUTC: p.to.toISOString(), rows: p.row ? 1 : 0 }, counts(p.row)))),
+    one({}),
+    part(async () => (await ask({}, "limit: 1000, orderBy: [datetimeHour_ASC]", "dimensions { datetimeHour }"))
+      .map((g) => Object.assign({ datetimeHour: g.dimensions ? g.dimensions.datetimeHour : null }, counts(g)))),
+    one({ bots: true }),
+    one({ admin: true }),
+    part(async () => (await ask({}, "limit: 20, orderBy: [count_DESC]", "dimensions { requestHost }"))
+      .map((g) => Object.assign({ host: g.dimensions ? g.dimensions.requestHost : null }, counts(g))))
+  ]);
+  return {
+    status: 200,
+    body: {
+      debug: true, period, timezone: "Asia/Colombo (UTC+05:30)",
+      fromUTC: r.start.toISOString(), toUTC: r.end.toISOString(),
+      filters: "bot = 0, path not like /admin%, from ≤ time < to",
+      sumOfBuckets: Array.isArray(buckets) ? addUp(buckets) : null,
+      onePeriodQuestion: whole,
+      sumOfCloudflareHours: Array.isArray(hours) ? Object.assign({ rows: hours.length }, addUp(hours)) : null,
+      withBots, withAdmin, hosts, buckets, cloudflareHours: hours
     }
   };
 }
@@ -273,8 +336,13 @@ export async function handle(req) {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   if (req.method !== "GET") return json(405, { error: "method" });
   if (!(await isAdmin(req))) return json(403, { error: "forbidden" });
-  const period = new URL(req.url).searchParams.get("period") || "7d";
-  if (!PERIODS[period]) return json(400, { error: "period" });
+  const q = new URL(req.url).searchParams;
+  const period = q.get("period") || "7d";
+  if (!Object.prototype.hasOwnProperty.call(PERIODS, period)) return json(400, { error: "period" });
+  if (q.get("debug") === "1") {
+    const d = await debugReport(period, new Date());
+    return json(d.status, d.body);
+  }
   const res = await cached(period);
   return json(res.status, res.body);
 }

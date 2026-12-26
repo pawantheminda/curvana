@@ -396,6 +396,8 @@ The **Visitors** tab shows how many people visit the website, from **Cloudflare 
 - **The cards:** the top 5 **Referrers** (where visitors came from: Instagram, Facebook, Google, WhatsApp, Direct = typed the address or used a bookmark, or another website's name), **Pages** (products by name, categories like "Dresses"), **Device types**, **Operating systems**, **Browsers** and **Countries**. The grey bar behind each row shows how it compares with the top one. **Show more** shows the top 20.
 - Bots are left out, and so is this dashboard (/admin) and links from our own site. Times are Sri Lanka time.
 - The numbers are refreshed **at most every 10 minutes** (to stay within Cloudflare's limits), so **Refresh** right after a visit may show the same numbers. Cloudflare's figures are close estimates, not exact counts.
+- **The chart always adds up to the totals:** each hour (or day) is counted on its own, from its exact start to its end in Sri Lanka time, and the totals are those counts added together.
+- **Raw counts (for checking against Cloudflare)**, at the bottom: the counts for each hour or day exactly as Cloudflare gave them (times in UTC), with and without bots and /admin, and for each web address. `sampleInterval` 1 means every page view was counted; 10 means Cloudflare counted 1 in 10 and multiplied. Cloudflare's own dashboard counts /admin too, and may show times in another time zone, so compare it with `withAdmin`.
 
 ### Backing up
 
@@ -828,7 +830,7 @@ The dashboard's **Visitors** tab asks a small Supabase **Edge Function** called 
 - *"Cloudflare didn't answer"*, with Cloudflare's own words underneath: try again in a few minutes. If it says something about authentication or permissions, make the token again (step 1) and replace `CF_API_TOKEN`. If it says "No account found", check `CF_ACCOUNT_ID`.
 - *"The visitor numbers couldn't be loaded"*: check the internet connection, then that the function is deployed (step 4) with **Verify JWT** off.
 
-**Changing the code later:** the function doesn't publish with the website (Cloudflare doesn't touch it, and `supabase/` isn't published). After changing `supabase/functions/analytics/index.ts`, paste it into the function's editor in Supabase again and **Deploy**.
+**Changing the code later:** the function doesn't publish with the website (Cloudflare doesn't touch it, and `supabase/` isn't published). After changing `supabase/functions/analytics/index.ts`, paste it into the function's editor in Supabase again and **Deploy** (keep **Verify JWT** off).
 
 **If the token ever leaks:** Cloudflare → **My Profile → API Tokens** → **⋯ → Delete** next to it, then make a new one (step 1) and replace `CF_API_TOKEN`. It can only read visitor numbers, so it can't change anything on the website or in Cloudflare.
 

@@ -830,6 +830,7 @@ input[aria-invalid="true"], select[aria-invalid="true"], textarea[aria-invalid="
 .vis-row__num { font-variant-numeric: tabular-nums; }
 .vis-empty { padding-block: var(--space-4); font-size: var(--font-size-sm); color: var(--text-secondary); }
 .vis-more { min-height: 2.75rem; margin-top: var(--space-1); padding-block: var(--space-3); border-bottom: 0; text-decoration: underline; text-underline-offset: 3px; }
+.vis-raw { max-height: 24rem; overflow: auto; padding: var(--space-3); border: var(--border-width-hairline) solid var(--border-subtle); font-size: var(--font-size-xs); line-height: 1.5; }
 .vis-foot { margin-top: var(--space-5); max-width: 48rem; }
 .vis-detail { margin-top: var(--space-2); font-size: var(--font-size-xs); color: var(--text-secondary); word-break: break-word; }
 @media (forced-colors: active) {

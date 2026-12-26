@@ -6190,7 +6190,8 @@
           '</th><th scope="col">Visits</th><th scope="col">Page views</th></tr></thead><tbody>' + tableRows + "</tbody></table></div></details>" +
         '<div class="vis-grid">' + VIS_CARDS.map(function (c) { return visCardHTML(c[0], c[1], d); }).join("") + "</div>" +
         '<p class="field__hint vis-foot">From Cloudflare Web Analytics, without bots and without the dashboard (/admin). A <strong>visit</strong> is someone arriving from another website or typing the address; one visit can have several <strong>page views</strong>. ' +
-        "Sri Lanka time. Updated " + esc(updated) + "; the numbers are refreshed at most every 10 minutes.</p>";
+        "Sri Lanka time. Updated " + esc(updated) + "; the numbers are refreshed at most every 10 minutes.</p>" +
+        '<details class="vis-table" data-vdebug><summary>Raw counts (for checking against Cloudflare)</summary><pre class="vis-raw" tabindex="0">Loading…</pre></details>';
     }
     // keep the keyboard where it was (also across "Loading…", until the button is back)
     var want = (document.activeElement && visPanel.contains(document.activeElement) ? focusKey(document.activeElement) : null) || vis.refocus;
@@ -6227,7 +6228,25 @@
     return '<section class="vis-card" aria-labelledby="' + id + '-title"><div class="vis-card__head"><h2 class="vis-card__title" id="' + id + '-title">' + title + '</h2><span class="vis-card__unit">' + (m === "visits" ? "Visits" : "Page views") + "</span></div>" + list + more + "</section>";
   }
 
+  /* "Raw counts": the function's ?debug=1 answer, asked for when it's opened */
+  async function loadVisDebug(box) {
+    var pre = $("pre", box), text;
+    try {
+      var s = await sb.auth.getSession();
+      var r = await fetch(CFG.url.replace(/\/+$/, "") + "/functions/v1/analytics?debug=1&period=" + encodeURIComponent(vis.period), {
+        headers: { Authorization: "Bearer " + s.data.session.access_token, apikey: CFG.publishableKey }
+      });
+      var body = await r.json();
+      text = r.ok && !body.debug ? "The new version of the “analytics” function isn’t deployed yet (README → Visitors)." : JSON.stringify(body, null, 1);
+    } catch (e) { text = "The raw counts couldn’t be loaded. Close this and open it again to try once more."; }
+    pre.textContent = text;
+  }
+
   if (visPanel) {
+    // "toggle" doesn't bubble, so it's caught on the way down
+    visPanel.addEventListener("toggle", function (e) {
+      if (e.target.hasAttribute && e.target.hasAttribute("data-vdebug") && e.target.open) loadVisDebug(e.target);
+    }, true);
     visPanel.addEventListener("change", function (e) {
       if (e.target.name !== "vis-period") return;
       vis.period = e.target.value; vis.problem = null; vis.point = -1;
