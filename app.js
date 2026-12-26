@@ -436,7 +436,9 @@
       fit: r.fit || "",
       occasion: r.occasion || "",       // e.g. "Smart casual / Work wear" (12); none before 12 is run
       code: r.product_code || "",
-      model: { height: r.model_height || "", wearing: r.model_size || "" }
+      model: { height: r.model_height || "", wearing: r.model_size || "" },
+      // the pieces picked in the dashboard for "You may also like" (22); none before 22 is run
+      related: Array.isArray(r.related_ids) ? r.related_ids.map(String) : []
     };
     // on sale today: everything (cards, Koko, bag, checkout) uses the sale price
     if (saleOn(r)) {
@@ -935,6 +937,7 @@
      (on a 2× or 1.5× screen a card needs about 450–650 px); older photos
      have only the full file and use it. */
   var CARD_SIZES = "(max-width: 47.99em) 50vw, (max-width: 63.99em) 33vw, 25vw";
+  var RAIL_SIZES = "(max-width: 47.99em) 60vw, (max-width: 63.99em) 38vw, 25vw";      // cards in a sideways row
   function cardSrcset(ph, sizes) {
     if (!has(ph.small) || ph.small === ph.src || !ph.sw) return "";
     return ' srcset="' + esc(ph.small) + " " + ph.sw + "w, " + esc(ph.src) + " " + (ph.w || 1600) + 'w" sizes="' + esc(sizes || CARD_SIZES) + '"';
@@ -1141,6 +1144,11 @@
     document.body.classList.remove("is-loading");
     initHero();
     initLanded();
+    showRecent($("#new"), 2);
+    // back from a product page with the browser's Back button: the row is brought up to date
+    window.addEventListener("pageshow", function (e) { if (e.persisted) showRecent($("#new"), 2); });
+    homeReady = true;
+    drawBanners();
     initHomeCategories();
     homePhoto("story", SITE.storyImage, "100vw");
     initStory();
@@ -1162,7 +1170,8 @@
     var GAP = 16;
     function update() {
       queued = false;
-      var limit = header.offsetHeight + GAP, top = hero.getBoundingClientRect().bottom;
+      // its lower edge on the screen (the announcement bar may be above it)
+      var limit = Math.max(header.offsetHeight, header.getBoundingClientRect().bottom) + GAP, top = hero.getBoundingClientRect().bottom;
       $$(".hero__content, .hero__arrow, .hero__controls", hero).forEach(function (el) {
         if (!el.offsetWidth) return;                       // hidden (the arrows on phones)
         top = Math.min(top, el.getBoundingClientRect().top);
@@ -1174,6 +1183,11 @@
     window.addEventListener("scroll", soon, { passive: true });
     window.addEventListener("resize", soon);
     if (form && "MutationObserver" in window) new MutationObserver(soon).observe(form, { attributes: true, attributeFilter: ["hidden"] });
+    // under the announcement bar the header still floats over the hero: css/home.css needs its height
+    if ("ResizeObserver" in window) new ResizeObserver(function () {
+      document.documentElement.style.setProperty("--hero-header-height", header.offsetHeight + "px");
+      soon();
+    }).observe(header);
     update();
   }
 
@@ -1318,15 +1332,22 @@
     var ph = SITE.newArrivalImage, newUrl = page(NEW_IN_URL);
     var tile = '<li class="landed-tile' + (ph ? "" : " landed-tile--plain") + '">' +
       '<div class="landed-tile__media"' + (ph && has(ph.alt) ? ' role="img" aria-label="' + esc(ph.alt) + '"' : ' aria-hidden="true"') + ">" +
-        imgTag(ph, { alt: "", sizes: "(max-width: 47.99em) 60vw, (max-width: 63.99em) 38vw, 25vw" }) + "</div>" +
+        imgTag(ph, { alt: "", sizes: RAIL_SIZES }) + "</div>" +
       '<div class="landed-tile__content">' +
         '<p class="landed-tile__title">New arrival</p>' +
         '<a class="landed-tile__btn" href="' + newUrl + '">View all<span class="visually-hidden"> new pieces</span></a>' +
       "</div>" +
     "</li>";
-    track.innerHTML = tile + (list.length ? list.map(function (p) { return cardHTML(p, { sizes: "(max-width: 47.99em) 60vw, (max-width: 63.99em) 38vw, 25vw" }); }).join("")
+    track.innerHTML = tile + (list.length ? list.map(function (p) { return cardHTML(p, { sizes: RAIL_SIZES }); }).join("")
       : '<li class="landed__empty">New pieces are coming soon. <a class="wa-general" href="' + esc(waLink("Hi Curvana & Co! Please tell me when new pieces arrive.")) + '" target="_blank" rel="noopener">Message us on WhatsApp</a> to hear first.</li>');
-    var rail = vp.parentNode, prev = $("[data-landed-prev]"), next = $("[data-landed-next]");
+    bindRail(vp);
+  }
+
+  /* a sideways row of cards (Just landed, Recently viewed): the round arrows on
+     computers and tablets; phones just swipe */
+  function bindRail(vp) {
+    var track = $(".landed__track", vp), rail = vp.parentNode;
+    var prev = $("[data-landed-prev]", rail), next = $("[data-landed-next]", rail);
     if (!prev || !next) return;
     function step() {
       var card = $(".landed__track > li", track);
@@ -1348,9 +1369,58 @@
     prev.addEventListener("click", function () { vp.scrollBy({ left: -step(), behavior: reduceMotion ? "auto" : "smooth" }); });
     next.addEventListener("click", function () { vp.scrollBy({ left: step(), behavior: reduceMotion ? "auto" : "smooth" }); });
     vp.addEventListener("scroll", update, { passive: true });
-    window.addEventListener("resize", update);
+    window.addEventListener("resize", function () { if (vp.isConnected) update(); });
     $$("img", track).forEach(function (im) { im.addEventListener("load", update); });
     update();
+  }
+
+  /* ================= RECENTLY VIEWED =================
+     The last 8 products opened on this device, newest first: only their ids,
+     in this browser (localStorage "curvana-viewed"), never sent to us. Shown as
+     a row on the home page (from 2 pieces) and on product pages. Pieces that
+     are hidden, sold out or deleted by now are left out. If the browser
+     doesn't allow storage, there's simply no row. */
+  var VIEWED_KEY = "curvana-viewed", VIEWED_MAX = 8;
+  function viewedIds() {
+    try {
+      var a = JSON.parse(localStorage.getItem(VIEWED_KEY) || "[]");
+      return Array.isArray(a) ? a.filter(function (x) { return typeof x === "string"; }).slice(0, VIEWED_MAX) : [];
+    } catch (e) { return []; }
+  }
+  function rememberViewed(p) {
+    if (!p.uuid) return;
+    var ids = [p.uuid].concat(viewedIds().filter(function (x) { return x !== p.uuid; })).slice(0, VIEWED_MAX);
+    try { localStorage.setItem(VIEWED_KEY, JSON.stringify(ids)); } catch (e) { /* private window or full: nothing is remembered */ }
+  }
+  /* put the row right after "after"; "current" is the product this page is about */
+  function showRecent(after, min, current) {
+    var old = $("#recent");
+    if (old) old.remove();
+    if (!after) return;
+    var list = viewedIds().map(function (id) { return PRODUCTS.filter(function (p) { return p.uuid === id; })[0]; })
+      .filter(function (p) { return p && p !== current && inStock(p).length > 0; });
+    if (list.length < min) return;
+    after.insertAdjacentHTML("afterend",
+      '<section class="home-wrap landed recent" id="recent" aria-labelledby="recent-title">' +
+        '<div class="home-head"><h2 class="home-title" id="recent-title">Recently viewed</h2>' +
+          '<button class="view-all" type="button" data-recent-clear>Clear<span class="visually-hidden"> recently viewed pieces</span></button></div>' +
+        '<div class="landed__rail">' +
+          '<button class="landed__arrow landed__arrow--prev" type="button" aria-controls="recentViewport" data-landed-prev hidden>' + icon("chev-l") + '<span class="visually-hidden">Earlier pieces</span></button>' +
+          '<button class="landed__arrow landed__arrow--next" type="button" aria-controls="recentViewport" data-landed-next hidden>' + icon("chev-r") + '<span class="visually-hidden">More pieces</span></button>' +
+          '<div class="landed__viewport" id="recentViewport" role="region" aria-labelledby="recent-title" tabindex="0"><ul class="landed__track">' +
+            list.map(function (p) { return cardHTML(p, { sizes: RAIL_SIZES }); }).join("") +
+          "</ul></div>" +
+        "</div>" +
+      "</section>");
+    var sec = $("#recent");
+    bindRail($(".landed__viewport", sec));
+    $("[data-recent-clear]", sec).addEventListener("click", function () {
+      try { localStorage.removeItem(VIEWED_KEY); } catch (e) { /* nothing saved */ }
+      sec.remove();
+      var back = $("h1, h2", after) || $("main h1");      // the keyboard goes on from the section above
+      if (back) { back.setAttribute("tabindex", "-1"); back.focus({ preventScroll: true }); }
+      if (ACC) ACC.toast("Recently viewed cleared.");
+    });
   }
 
   /* --- 3. shop by category: the first four categories shown on the website, as a 2 × 2 grid --- */
@@ -2219,6 +2289,8 @@
       return;
     }
 
+    rememberViewed(p);
+
     /* the colour shown: from the link (?colour=olive), otherwise the first one */
     var b = buyer(p, {
       colour: q.get("colour"),
@@ -2347,6 +2419,7 @@
     var bar = $("#buybar");
     barPhoto(b.cur());
     b.bind(root);
+    showRecent($(".related", root) || root.firstElementChild, 1, p);
 
     /* --- the sticky bar: the same choices as the main form, both ways --- */
     function barPhoto(c) {
@@ -2638,14 +2711,202 @@
     render();
   }
 
-  function relatedHTML(p) {
-    var others = PRODUCTS.filter(function (x) { return x !== p; });
-    others.sort(function (a, b) { return (b.category === p.category) - (a.category === p.category); });
-    others = others.slice(0, 4);
-    if (!others.length) return "";
+  /* ---------- "You may also like" (product pages, and under the bag) ----------
+     Up to 4 other pieces for the pieces in "to" (one product, or everything in
+     the bag). First the ones picked in the dashboard (product → Related
+     products), then the same category, closest price first, then the rest,
+     closest price first. Never a sold-out piece, or one of "to" itself
+     (hidden ones aren't in PRODUCTS at all). */
+  var RELATED_MAX = 4;
+  function relatedTo(to) {
+    var ok = function (x) { return x && to.indexOf(x) < 0 && inStock(x).length > 0; };
+    var out = [], most = Math.max.apply(null, [0].concat(to.map(function (p) { return p.related.length; })));
+    // several pieces in the bag: the first pick of each, then the second of each …
+    for (var i = 0; i < most; i++) {
+      to.forEach(function (p) {
+        var x = PRODUCTS.filter(function (y) { return y.uuid === p.related[i]; })[0];
+        if (ok(x) && out.indexOf(x) < 0) out.push(x);
+      });
+    }
+    var rest = PRODUCTS.filter(function (x) { return ok(x) && out.indexOf(x) < 0; }).map(function (x, n) {
+      var same = to.filter(function (p) { return p.category === x.category; });
+      var gaps = (same.length ? same : to).map(function (p) { return has(p.price) && has(x.price) ? Math.abs(p.price - x.price) : Infinity; });
+      return { p: x, same: same.length ? 0 : 1, gap: Math.min.apply(null, gaps), n: n };
+    });
+    rest.sort(function (a, b) { return a.same - b.same || (a.gap === b.gap ? a.n - b.n : a.gap < b.gap ? -1 : 1); });
+    return out.concat(rest.map(function (r) { return r.p; })).slice(0, RELATED_MAX);
+  }
+  function relatedSection(list) {
+    if (!list.length) return "";
     return '<section class="section section--alt related" aria-labelledby="related-title"><div class="container">' +
       '<p class="eyebrow">More to love</p><h2 class="section-title" id="related-title">You may also like.</h2>' +
-      '<ul class="product-grid">' + others.map(cardHTML).join("") + "</ul></div></section>";
+      '<ul class="product-grid">' + list.map(function (p) { return cardHTML(p); }).join("") + "</ul></div></section>";
+  }
+  function relatedHTML(p) { return relatedSection(relatedTo([p])); }
+  /* under the bag: again whenever the pieces in it change (not for a new quantity) */
+  function initBagRelated() {
+    var box = $("#bagRelated"), shown = null;
+    if (!box || !CART) return;
+    function draw() {
+      var ids = CART.lines().map(function (l) { return l.id; });
+      var mine = PRODUCTS.filter(function (p) { return ids.indexOf(p.uuid) > -1; });
+      var list = mine.length ? relatedTo(mine) : [];
+      var key = list.map(function (p) { return p.uuid; }).join();
+      if (key === shown) return;
+      shown = key;
+      box.innerHTML = relatedSection(list);
+    }
+    CART.onChange(draw);
+    draw();
+  }
+
+  /* ================= SEASONAL BANNERS =================
+     Dashboard → Site photos & home page → Banners (supabase/22_banners_related.sql).
+     Two places: the thin bar at the very top of every page (up to 3 messages
+     that take turns) and a banner on the home page, under the hero (the first one).
+     The database only gives out banners that are on and within their dates, by
+     its own clock, so the page just shows what it gets. It asks again when a
+     banner's end comes and when someone returns to the page after a while.
+     Works on its own: if it fails (or before 22 is run) the page simply has
+     no banners. */
+  var BAR_MAX = 3, BAR_TURN_MS = 6000, BANNER_AGAIN_MS = 5 * 60000;
+  var CLOSED_KEY = "curvana-closed-bars", BANNER_CACHE = "curvana-banners";
+  var banners = [], bannersAt = 0, bannersBusy = false, bannerTimer = 0, homeReady = false, barShown = null, barTurn = 0;
+
+  function bannerLink(v) {
+    v = safeLink(v);
+    // "#about" is a part of the home page, from whatever page the bar is on
+    return v.charAt(0) === "#" ? (ROOT || "./") + v : v;
+  }
+  function bannersFrom(rows) {
+    return (Array.isArray(rows) ? rows : []).filter(function (r) { return r && has(r.id) && has(r.text); }).map(function (r) {
+      return { id: String(r.id), place: r.place, text: String(r.text).trim(), link: bannerLink(r.link), photo: ownPhoto(r.photo), ends: Date.parse(r.ends_at || "") };
+    });
+  }
+  /* what a closed bar is remembered by: the message, so a changed text shows again */
+  function barKey(b) {
+    var h = 0, s = b.text;
+    for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
+    return b.id + ":" + (h >>> 0).toString(36);
+  }
+  var closedNow = [];            // for this page, if the browser doesn't allow storage
+  function closedBars() {
+    var a = [];
+    try { a = JSON.parse(localStorage.getItem(CLOSED_KEY) || "[]"); } catch (e) { /* none */ }
+    return (Array.isArray(a) ? a : []).concat(closedNow);
+  }
+  function closeBars(list) {
+    var keys = list.map(barKey);
+    var all = keys.concat(closedBars().filter(function (k) { return keys.indexOf(k) < 0; })).slice(0, 30);
+    closedNow = keys.concat(closedNow);
+    try { localStorage.setItem(CLOSED_KEY, JSON.stringify(all)); } catch (e) { /* closed on this page only */ }
+  }
+
+  function loadBanners() {
+    if (bannersBusy || !window.fetch || !has(CFG.url) || !has(CFG.publishableKey)) return;
+    bannersBusy = true;
+    fetch(String(CFG.url).replace(/\/+$/, "") + "/rest/v1/banners?select=id,place,text,link,photo,ends_at&order=position.asc,created_at.asc", {
+      headers: { apikey: CFG.publishableKey, Accept: "application/json" }, cache: "no-store"
+    }).then(function (res) {
+      if (!res.ok) throw new Error("HTTP " + res.status);      // 404: 22 isn't run yet
+      return res.json();
+    }).then(function (rows) {
+      // the next page of this visit shows the bar straight away, without a jump
+      try { sessionStorage.setItem(BANNER_CACHE, JSON.stringify(rows)); } catch (e) { /* not needed */ }
+      banners = bannersFrom(rows);
+      drawBanners();
+    }).catch(function () { /* no banners, or keep the ones shown */ }).then(function () {
+      bannersBusy = false;
+      bannersAt = Date.now();
+      // ask again just after the next one ends
+      clearTimeout(bannerTimer);
+      var next = Math.min.apply(null, banners.map(function (b) { return b.ends > Date.now() ? b.ends : Infinity; }));
+      if (next - Date.now() < 24 * 3600000) bannerTimer = setTimeout(loadBanners, next - Date.now() + 1500);
+    });
+  }
+  function initBanners() {
+    var before = null;
+    try { before = JSON.parse(sessionStorage.getItem(BANNER_CACHE) || "null"); } catch (e) { /* none */ }
+    banners = bannersFrom(before).filter(function (b) { return !(b.ends <= Date.now()); });
+    drawBanners();
+    loadBanners();
+    document.addEventListener("visibilitychange", function () {
+      if (!document.hidden && Date.now() - bannersAt > BANNER_AGAIN_MS) loadBanners();
+    });
+  }
+  function drawBanners() { drawBar(); if (homeReady) drawHomeBanner(); }
+
+  /* --- the bar --- */
+  function barIcon(d) { return '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="' + d + '" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>'; }
+  function drawBar() {
+    var closed = closedBars();
+    var list = banners.filter(function (b) { return b.place === "bar" || b.place === "both"; }).slice(0, BAR_MAX)
+      .filter(function (b) { return closed.indexOf(barKey(b)) < 0; });
+    var key = JSON.stringify(list), old = $("#announce"), n = list.length;
+    if (key === barShown) return;                // nothing changed: leave it as it is
+    barShown = key;
+    clearInterval(barTurn);
+    if (old) old.remove();
+    document.documentElement.classList.toggle("has-announce", n > 0);
+    if (!n) { window.dispatchEvent(new Event("resize")); return; }
+    var bar = document.createElement("section");
+    bar.className = "announce on-dark" + (n > 1 ? " announce--many" : "");
+    bar.id = "announce";
+    bar.setAttribute("aria-label", "Announcements");
+    bar.innerHTML =
+      (n > 1 ? '<button class="announce__btn" type="button" data-bar="-1">' + barIcon("M15 6l-6 6 6 6") + '<span class="visually-hidden">Previous message</span></button>' : "") +
+      '<div class="announce__list">' + list.map(function (b) {
+        var text = '<span class="announce__text">' + esc(b.text) + "</span>";
+        return '<div class="announce__item">' +
+          (b.photo ? '<span class="announce__photo" aria-hidden="true">' + imgTag(b.photo, { alt: "", sizes: "100vw" }) + "</span>" : "") +
+          (b.link ? '<a href="' + esc(b.link) + '">' + text + "</a>" : text) + "</div>";
+      }).join("") + "</div>" +
+      (n > 1 ? '<button class="announce__btn" type="button" data-bar="1">' + barIcon("M9 6l6 6-6 6") + '<span class="visually-hidden">Next message</span></button>' : "") +
+      '<button class="announce__btn announce__close" type="button" data-bar-close>' + barIcon("M6 6l12 12M18 6L6 18") + '<span class="visually-hidden">Close announcements</span></button>';
+    var items = $$(".announce__item", bar), at = 0;
+    function show(i) {
+      at = (i + n) % n;
+      // the others are hidden from the keyboard and screen readers too (CSS: visibility)
+      items.forEach(function (el, k) { el.classList.toggle("is-on", k === at); });
+    }
+    show(0);
+    var header = $("[data-header]");
+    if (header) header.parentNode.insertBefore(bar, header); else document.body.insertBefore(bar, document.body.firstChild);
+    bar.addEventListener("click", function (e) {
+      var b = e.target.closest("button");
+      if (!b) return;
+      if (b.hasAttribute("data-bar")) { clearInterval(barTurn); show(at + Number(b.getAttribute("data-bar"))); return; }   // moved by hand: no more turning by itself
+      closeBars(list);
+      drawBar();
+      var next = $("[data-header] a, [data-header] button");
+      if (next) next.focus({ preventScroll: true });
+    });
+    // they take turns, except with reduced motion, or while someone points at the bar or uses it with the keyboard
+    if (n > 1 && !reduceMotion) barTurn = setInterval(function () {
+      if (!document.hidden && !bar.matches(":hover") && !bar.contains(document.activeElement)) show(at + 1);
+    }, BAR_TURN_MS);
+    // the hero is the height of the screen less the bar (css/home.css)
+    var measure = function () { document.documentElement.style.setProperty("--announce-height", bar.offsetHeight + "px"); };
+    measure();
+    if ("ResizeObserver" in window) new ResizeObserver(measure).observe(bar);
+    window.dispatchEvent(new Event("resize"));     // the header over the hero looks again where it is
+  }
+
+  /* --- the home page banner: the first one, right under the hero --- */
+  var homeShown = null;
+  function drawHomeBanner() {
+    var hero = $("#hero"), b = banners.filter(function (x) { return x.place === "home" || x.place === "both"; })[0];
+    if (!hero) return;
+    var key = JSON.stringify(b || null), old = $("#season");
+    if (key === homeShown) return;
+    homeShown = key;
+    if (old) old.remove();
+    if (!b) return;
+    var inner = '<span class="season__photo">' + imgTag(b.photo, { sizes: "100vw" }) + "</span>" +
+      '<span class="season__content"><span class="season__text" role="heading" aria-level="2" id="season-title">' + esc(b.text) + "</span>" +
+        (b.link ? '<span class="season__btn" aria-hidden="true">Discover</span>' : "") + "</span>";
+    hero.insertAdjacentHTML("afterend", '<section class="season on-photo' + (b.photo ? "" : " season--plain") + '" id="season" aria-labelledby="season-title">' +
+      (b.link ? '<a class="season__in" href="' + esc(b.link) + '">' + inner + "</a>" : '<div class="season__in">' + inner + "</div>") + "</section>");
   }
 
   /* ---------- newsletter: "Join the Curvana list" above the footer ----------
@@ -2733,6 +2994,7 @@
   /* ---------- start ---------- */
   if (redirectOldHomeLinks()) return;
   initCommon();
+  initBanners();
   initNewsletter();
   initMotion();
   initStoryMotion();
@@ -2769,6 +3031,7 @@
       initSizeGuide();
       initProduct();
       initWishlist();
+      initBagRelated();
       finished = true;
     }).catch(fail);
   }

@@ -703,6 +703,11 @@
     return withSignal(sb.from("sizes").select("*").order("position", { ascending: true }).order("label", { ascending: true }));
   }
 
+  /* the seasonal banners (22): owners see every one, also off, waiting or ended */
+  function fetchBanners() {
+    return withSignal(sb.from("banners").select("*").order("position", { ascending: true }).order("created_at", { ascending: true }));
+  }
+
   async function loadDashboard() {
     var pp = $("[data-panel=products]"), sp = $("[data-panel=settings]");
     var extra = [catPanel, homePanel, promoPanel];
@@ -718,9 +723,10 @@
         isStaff() ? { data: null } : fetchPromos().then(function (r) { return r; }, function (e) { return { error: e }; }),
         isStaff() ? { data: [] } : fetchCosts().then(function (r) { return r; }, function (e) { return { error: e }; }),
         isStaff() ? { data: [] } : fetchWaits().then(function (r) { return r; }, function (e) { return { error: e }; }),
-        fetchSizes().then(function (r) { return r; }, function (e) { return { error: e }; })]);
+        fetchSizes().then(function (r) { return r; }, function (e) { return { error: e }; }),
+        isStaff() ? { data: null } : fetchBanners().then(function (r) { return r; }, function (e) { return { error: e }; })]);
     }
-    catch (e) { res = [{ error: e }, { error: e }, { error: e }, { error: e }, { error: e }, { error: e }, { error: e }]; }
+    catch (e) { res = [{ error: e }, { error: e }, { error: e }, { error: e }, { error: e }, { error: e }, { error: e }, { error: e }]; }
     if (!currentUser) return;
     // before 06 there's no categories table: the old fixed list is used
     if (res[2].error && noCategoryTable(res[2].error)) res[2] = { data: null };
@@ -728,7 +734,9 @@
     if (res[3].error && noPromoTable(res[3].error)) res[3] = { data: null };
     // before 20 there's no sizes table: the usual five
     if (res[6].error && noSuchTable(res[6].error)) res[6] = { data: null };
-    var err = res[0].error || res[1].error || res[2].error || res[3].error || res[6].error;
+    // before 22 there's no banners table (and no related products)
+    if (res[7].error && noSuchTable(res[7].error)) res[7] = { data: null };
+    var err = res[0].error || res[1].error || res[2].error || res[3].error || res[6].error || res[7].error;
     if (err) {
       var t = capital(friendly(err, "the shop data didn't load"));
       var retry = '<div class="notice"><p>' + esc(t) + '</p><p><button class="text-btn" type="button" data-reload>Try again</button></p></div>';
@@ -747,6 +755,7 @@
     data.costs = data.productTools && !res[4].error && !isStaff() ? costsFrom(res[4].data) : null;     // never for staff
     data.waits = data.productTools && !res[5].error && !isStaff() ? (res[5].data || []) : null;
     data.sizes = res[6].data ? res[6].data : null;
+    data.banners = res[7].data ? res[7].data : null;
     applySizes(data.sizes);
     if (data.colourDb === undefined) {
       if (data.products.length) data.colourDb = data.products.some(function (p) { return Object.prototype.hasOwnProperty.call(p, "colours"); });
@@ -783,6 +792,10 @@
   var MAX_COLOUR_PHOTOS = 20;
   /* true once 05 has been run (products have a "colours" column) */
   function colourDb() { return data.colourDb === true; }
+  /* true once supabase/22_banners_related.sql has been run: products.related_ids and the banners come together */
+  function relatedDb() {
+    return !!data.banners || (data.products || []).some(function (p) { return p && Object.prototype.hasOwnProperty.call(p, "related_ids"); });
+  }
   /* true once supabase/12_product_details.sql has been run: products.occasion
      and site_settings.tick_lines come with it, so either one tells */
   function productDetailsDb() {
@@ -850,6 +863,7 @@
     function addBoth(ph) { photoFiles(ph).forEach(function (p) { used.add(p); }); }
     if (!skip.settings && data.settings) homePhotoList(data.settings).forEach(addBoth);
     (data.categories || []).forEach(function (cat) { addBoth(cat.image); });
+    (data.banners || []).forEach(function (b) { addBoth(b.photo); });
     return used;
   }
   async function removeFiles(paths, quiet) {
@@ -1735,6 +1749,7 @@
       };
       if (discountsDb()) { row.sale_price = p.sale_price; row.sale_starts = p.sale_starts; row.sale_ends = p.sale_ends; }
       if (Object.prototype.hasOwnProperty.call(p, "occasion")) row.occasion = p.occasion;
+      if (Array.isArray(p.related_ids)) row.related_ids = p.related_ids.slice();
       if (colourDb()) {
         // every colour, with its photos and sizes; stock counts start empty (they belong to the original)
         var cols = productColours(p);
@@ -1855,7 +1870,9 @@
       // the address follows the name: always for a new product, and for a hidden one
       // whose address is still the one made from its name (e.g. a copy just made)
       slugTouched: !isNew && !(!src.published && src.slug === uniqueSlug(productSlug(src.name), src.id)),
-      uploads: new Set(), closed: false, saving: false, snapshot: ""
+      uploads: new Set(), closed: false, saving: false, snapshot: "",
+      // the picked related products, without any that were deleted since
+      related: (Array.isArray(src.related_ids) ? src.related_ids : []).filter(function (id) { return id !== src.id && !!productById(id); })
     };
     loadOldSlugs();
     var multiOk = colourDb();
@@ -1945,6 +1962,14 @@
                 (has(src.model_size) && SIZES.indexOf(src.model_size) < 0 ? '<option selected>' + esc(src.model_size) + "</option>" : "") +
               "</select></div>" +
             "</div>") +
+          section(6, "6 · Related products", "Optional. “You may also like” on this product’s page, and under the bag, shows 4 other pieces. The ones you pick here come first, in this order. The website chooses the rest: the same category first, then a similar price. Hidden and sold-out pieces are always left out.",
+            relatedDb()
+              ? '<ol class="rel-list" data-ed-related></ol>' +
+                '<div class="field"><label for="pe-related-add">Add a product</label>' +
+                  '<div class="rel-add"><select id="pe-related-add" data-rel-pick aria-describedby="pe-related-hint"></select>' +
+                  '<button class="btn btn--outline btn--sm" type="button" data-ed="rel-add">' + icon("i-plus") + "Add</button></div>" +
+                  '<p class="field__hint" id="pe-related-hint">Up to ' + MAX_RELATED + ": the first 4 that are on the shop and in stock are shown, the others are spares.</p></div>"
+              : '<div class="notice"><p>To pick related products, first run <strong>supabase/22_banners_related.sql</strong> in Supabase → SQL Editor (see README → Banners and related products), then reload this page. Until then the website chooses them by itself.</p></div>') +
           '<div class="savebar">' +
             '<p class="savebar__state" data-ed-state></p>' +
             '<div class="savebar__actions">' +
@@ -1965,11 +1990,46 @@
     renderColourTools();
     renderMeasurements();
     renderWaitBox();
+    renderRelated();
     ed.snapshot = snapshotOf(ed.costSaved);
     refreshEditorHead();
     refreshEditorState();
     window.scrollTo(0, 0);
     $("[data-ed-title]", panel).focus({ preventScroll: true });
+  }
+
+  /* ---------- related products: the picked ones, in order, and a list to add from ---------- */
+  var MAX_RELATED = 8;
+  function productById(id) { return (data.products || []).filter(function (p) { return p.id === id; })[0] || null; }
+  /* why customers won't see a picked piece at the moment ("" = they do) */
+  function relatedNote(p) {
+    return !isLive(p) ? "hidden from the shop" : !productColours(p).some(function (c) { return (c.sizes || []).some(sizeOn); }) ? "sold out" : "";
+  }
+  function renderRelated(focusSel) {
+    var ed = productEd, ol = ed && ed.form && $("[data-ed-related]", ed.form);
+    if (!ol) return;
+    ed.related = ed.related.filter(productById);            // deleted in another tab meanwhile
+    var n = ed.related.length;
+    if (n) ol.removeAttribute("data-empty"); else ol.setAttribute("data-empty", "None picked: the website chooses all four.");
+    ol.innerHTML = ed.related.map(function (id, i) {
+      var p = productById(id), note = relatedNote(p), ph = productPhotos(p)[0], url = ph ? photoUrl(ph.small || ph.src) : "";
+      return '<li class="rel-item" data-rel="' + esc(id) + '">' +
+        '<span class="rel-item__photo">' + (url ? '<img src="' + esc(url) + '" alt="" loading="lazy" decoding="async">' : "") + "</span>" +
+        '<span class="rel-item__name">' + esc(p.name) + (note ? ' <span class="rel-item__note">(' + note + ", so it’s skipped for now)</span>" : "") + "</span>" +
+        '<span class="rel-item__tools">' +
+          '<button class="mini-btn mini-btn--icon" type="button" data-ed="rel-up"' + (i === 0 ? " disabled" : "") + ' aria-label="' + esc("Move " + p.name + " earlier") + '">' + icon("i-up") + "</button>" +
+          '<button class="mini-btn mini-btn--icon" type="button" data-ed="rel-down"' + (i === n - 1 ? " disabled" : "") + ' aria-label="' + esc("Move " + p.name + " later") + '">' + icon("i-down") + "</button>" +
+          '<button class="mini-btn mini-btn--danger" type="button" data-ed="rel-remove" aria-label="' + esc("Remove " + p.name) + '">Remove</button>' +
+        "</span></li>";
+    }).join("");
+    var left = data.products.filter(function (p) { return p.id !== ed.id && ed.related.indexOf(p.id) < 0; })
+      .sort(function (a, b) { return String(a.name).localeCompare(String(b.name)); });
+    var pick = $("[data-rel-pick]", ed.form), full = n >= MAX_RELATED;
+    pick.innerHTML = '<option value="">' + (full ? "That’s the most you can pick (" + MAX_RELATED + ")" : left.length ? "Choose a product…" : "No other products") + "</option>" +
+      (full ? "" : left.map(function (p) { var note = relatedNote(p); return '<option value="' + esc(p.id) + '">' + esc(p.name + " · " + p.category + (note ? " (" + note + ")" : "")) + "</option>"; }).join(""));
+    pick.disabled = full || !left.length;
+    $("[data-ed=rel-add]", ed.form).disabled = pick.disabled;
+    if (focusSel) { var el = $(focusSel, ed.form); if (!el || el.disabled) el = pick.disabled ? $("[data-ed=rel-remove]", ol) : pick; if (el) el.focus(); }
   }
 
   /* ---------- colour cards (each colour: name, swatch, photos, sizes) ----------
@@ -2186,6 +2246,7 @@
       model_size: f.model_size.value
     };
     if (f.occasion) d.occasion = f.occasion.value.trim();     // after 12_product_details.sql
+    if (relatedDb()) d.related_ids = ed.related.slice();       // after 22
     if (f.publish_at) d.publish_at = isoFromLkInput(f.publish_at.value);    // after 16 (false = not a time: refused below)
     if (discountsDb() && f.sale_price) {
       var sale = f.sale_price.value.replace(/[\s,]/g, "").replace(/^(rs\.?|lkr)/i, "");
@@ -2404,6 +2465,23 @@
       return;
     }
     if (act === "waits-csv") { downloadWaits(ed.id); return; }
+    if (act === "rel-add") {
+      var pick = $("[data-rel-pick]", ed.form);
+      if (!pick.value) { pick.focus(); toast("Choose a product in the list first.", "error"); return; }
+      if (ed.related.length < MAX_RELATED && ed.related.indexOf(pick.value) < 0) ed.related.push(pick.value);
+      renderRelated("[data-rel-pick]");
+      refreshEditorState();
+      return;
+    }
+    if (act === "rel-up" || act === "rel-down" || act === "rel-remove") {
+      var rid = b.closest("[data-rel]").getAttribute("data-rel"), ri = ed.related.indexOf(rid);
+      ed.related.splice(ri, 1);
+      if (act !== "rel-remove") ed.related.splice(act === "rel-up" ? ri - 1 : ri + 1, 0, rid);
+      var li = '[data-rel="' + (act === "rel-remove" ? ed.related[Math.min(ri, ed.related.length - 1)] : rid) + '"] ';
+      renderRelated(li + '[data-ed="' + act + '"]:not(:disabled)' + (act === "rel-remove" ? "" : ", " + li + '[data-ed="' + (act === "rel-up" ? "rel-down" : "rel-up") + '"]'));
+      refreshEditorState();
+      return;
+    }
     if (act === "cadd") {
       if (ed.colours.length >= MAX_COLOURS) return;
       var nc = addColourCard({ id: "", name: "", hex: "", photos: [], sizes: shopSizes(), stock: {} }, false);
@@ -3976,6 +4054,7 @@
   var PREVIEW_HERO = [{ label: "Computer (1440 × 900)", w: 1440, h: 900 }, { label: "Phone (390 × 700)", w: 390, h: 700 }];
   var PREVIEW_STORY = [{ label: "Computer (1440 × 733)", w: 1440, h: 733 }, { label: "Phone (390 × 544)", w: 390, h: 544 }];
   var PREVIEW_TILE = [{ label: "Computer and phone (3 × 4)", w: 3, h: 4 }];
+  var PREVIEW_BANNER = [{ label: "Home page, computer (1440 × 560)", w: 1440, h: 560 }, { label: "Home page, phone (390 × 320)", w: 390, h: 320 }, { label: "Top bar, computer (1440 × 44)", w: 1440, h: 44 }];
   var PREVIEW_CAT = [{ label: "Computer and phone (4 × 5)", w: 4, h: 5 }];
 
   function openHome() {
@@ -3992,7 +4071,8 @@
       return;
     }
     var s = data.settings;
-    var ed = homeEd = { original: clone(s), catOriginal: clone(data.categories), uploads: new Set(), closed: false, saving: false, snapshot: "", slides: [], cats: [] };
+    var ed = homeEd = { original: clone(s), catOriginal: clone(data.categories), uploads: new Set(), closed: false, saving: false, snapshot: "", slides: [], cats: [],
+      banners: [], bannersWere: clone(data.banners || []) };
     homePanel.innerHTML = head +
       '<form class="eform" data-home-form novalidate autocomplete="off">' +
         '<datalist id="home-links">' + linkSuggestions().map(function (l) { return '<option value="' + esc(l[0]) + '">' + esc(l[1]) + "</option>"; }).join("") + "</datalist>" +
@@ -4011,6 +4091,11 @@
             ? textarea("hm-statement", "story_statement", "Sentence", s.story_statement || "",
                 "Shown in capitals. Put *stars* around key words, for example *curve* or *confident*: they’re shown in italics, a little bigger, with a hand-drawn line under them. One or two read best. Keep it to one or two sentences (up to " + STORY_MAX + " characters).", 4)
             : '<div class="notice"><p>To change the sentence, first run <strong>supabase/10_our_story_text.sql</strong> in Supabase → SQL Editor (see README → The home page and categories), then reload this page. Until then the home page shows: “Every body has a story. We design for every curve, so you can walk into any room feeling confident, comfortable and completely you.”</p></div>')) +
+        section("h4", "Banners", "For Avurudu, Christmas, a sale or a notice. A banner shows in a <strong>thin bar at the very top of every page</strong>, as a <strong>banner on the home page</strong> (right under the hero slides), or both. Give it a start and an end and prepare it in advance: it appears and disappears by itself, and nobody can see it before its time. The bar takes turns between up to " + MAX_BARS + " messages, and visitors can close it (a closed message stays closed for them until you change its text). The home page shows one banner: the first in this list that is on.",
+          data.banners
+            ? '<ol class="ed-list" data-banners></ol>' +
+              '<div><button class="btn btn--outline btn--sm" type="button" data-home-act="add-banner">' + icon("i-plus") + "Add a banner</button></div>"
+            : '<div class="notice"><p>To use banners, first run <strong>supabase/22_banners_related.sql</strong> in Supabase → SQL Editor (see README → Banners and related products), then reload this page.</p></div>') +
         '<div class="savebar">' +
           '<p class="savebar__state" data-home-state></p>' +
           '<div class="savebar__actions">' +
@@ -4038,10 +4123,131 @@
       ed.tile = new HomePhoto({ root: $('[data-home-photo="tile"]', homePanel), key: "tile", value: s.new_arrival_image, folder: "site/new-arrival", owner: ed,
         title: "New arrival photo", maxW: 1600, shape: "portrait", missing: "No photo yet. The website shows a plain dark tile.", onChange: refreshHomeState, previews: PREVIEW_TILE });
     }
+    (data.banners || []).forEach(function (b) { addBanner(b); });
     renumberHome();
+    renumberBanners();
     ed.snapshot = JSON.stringify(collectHome());
     refreshHomeState();
   }
+
+  /* ---------- banners (22): each one a row of its own table, saved with the "Save home page" button ---------- */
+  var MAX_BANNERS = 20, MAX_BARS = 3, BANNER_TEXT_MAX = 140;
+  var BANNER_PLACES = [["bar", "Top bar, on every page"], ["home", "Home page, under the hero"], ["both", "Both"]];
+  function addBanner(b, focus) {
+    var ed = homeEd, isNew = !b, key = uuid().slice(0, 8), li = document.createElement("li");
+    b = b || { id: uuid(), place: "bar", text: "", link: "", photo: {}, starts_at: null, ends_at: null, is_on: true };
+    li.className = "dlv banner-row";
+    li.setAttribute("data-row", key);
+    var when = function (name, label, iso, hint) {
+      var id = "bn-" + key + "-" + name;
+      return '<div class="field"><label for="' + id + '">' + label + ' <span class="field__opt">(Sri Lanka time)</span></label>' +
+        '<input id="' + id + '" name="' + name + '" type="datetime-local" value="' + esc(lkInputValue(iso)) + '" aria-describedby="' + id + "-err " + id + '-hint">' +
+        '<p class="field__error" id="' + id + '-err"></p><p class="field__hint" id="' + id + '-hint">' + hint + "</p></div>";
+    };
+    li.innerHTML =
+      '<div class="dlv__head"><h3 class="dlv__title"><span data-row-title></span> <span class="badge" data-banner-badge></span></h3>' +
+        '<div class="dlv__tools">' +
+          '<button class="mini-btn mini-btn--icon" type="button" data-row-act="up">' + icon("i-up") + "</button>" +
+          '<button class="mini-btn mini-btn--icon" type="button" data-row-act="down">' + icon("i-down") + "</button>" +
+          '<button class="mini-btn mini-btn--danger" type="button" data-row-act="remove">Remove</button>' +
+        "</div></div>" +
+      '<label class="switch"><input type="checkbox" name="is_on"' + (b.is_on ? " checked" : "") + '><span class="switch__text">On (shows between its start and its end)</span></label>' +
+      '<p class="launch-note" data-banner-note></p>' +
+      input("bn-" + key + "-text", "text", "Text", b.text, { required: true, max: BANNER_TEXT_MAX, placeholder: "e.g. Happy Avurudu! Free delivery until 14 April", hint: "Short is best: the bar on a phone fits about 60 letters on two lines." }) +
+      '<div class="grid-2">' +
+        '<div class="field"><label for="bn-' + key + '-place">Where it shows</label><select id="bn-' + key + '-place" name="place">' +
+          BANNER_PLACES.map(function (x) { return '<option value="' + x[0] + '"' + (b.place === x[0] ? " selected" : "") + ">" + x[1] + "</option>"; }).join("") + "</select></div>" +
+        input("bn-" + key + "-link", "link", "Link (optional)", b.link, { max: 300, list: "home-links", placeholder: "shop/new", hint: "Pick one from the list, or paste a web address. On the home page a banner with a link gets a “Discover” button." }) +
+      "</div>" +
+      '<div class="grid-2">' +
+        when("starts_at", "Starts", b.starts_at, "Empty: straight away.") +
+        when("ends_at", "Ends", b.ends_at, "Empty: until you switch it off.") +
+      "</div>" +
+      '<div data-banner-photo></div>';
+    $("[data-banners]", homePanel).appendChild(li);
+    var row = { key: key, id: b.id, li: li };
+    row.photo = new HomePhoto({ root: $("[data-banner-photo]", li), key: "bn-" + key, value: b.photo, folder: "site/banners", owner: ed,
+      title: "Photo (optional)", label: "banner photo", hint: "On the home page it fills the banner; a wide photo works best (about 2400 × 1000). In the top bar only a thin strip shows, darkened behind the words. A soft dark layer keeps the writing readable, so use a photo without words in it.",
+      missing: "No photo. The banner is dark and plain.", maxW: 2400, shape: "wide", onChange: refreshHomeState, previews: PREVIEW_BANNER });
+    ed.banners.push(row);
+    if (focus) { renumberBanners(); $("#bn-" + key + "-text").focus(); }
+  }
+  function renumberBanners() {
+    var ed = homeEd, list = $("[data-banners]", homePanel);
+    if (!ed || !list) return;
+    var n = ed.banners.length;
+    ed.banners.forEach(function (r, i) {
+      var title = "Banner " + (i + 1);
+      $("[data-row-title]", r.li).textContent = title;
+      var up = $("[data-row-act=up]", r.li), down = $("[data-row-act=down]", r.li);
+      up.setAttribute("aria-label", "Move " + title.toLowerCase() + " up"); up.disabled = i === 0;
+      down.setAttribute("aria-label", "Move " + title.toLowerCase() + " down"); down.disabled = i === n - 1;
+      $("[data-row-act=remove]", r.li).setAttribute("aria-label", "Remove " + title.toLowerCase());
+    });
+    $("[data-home-act=add-banner]", homePanel).disabled = n >= MAX_BANNERS;
+    if (n) list.removeAttribute("data-empty"); else list.setAttribute("data-empty", "No banners.");
+  }
+  /* the boxes of one banner (dates: database time, null = empty, false = not a time) */
+  function readBanner(r) {
+    var box = function (name) { return $('[name="' + name + '"]', r.li); };
+    var time = function (name) { var el = box(name); return el.validity && el.validity.badInput ? false : isoFromLkInput(el.value); };
+    return { id: r.id, place: box("place").value, text: box("text").value.replace(/\s+/g, " ").trim(), link: box("link").value.trim(), photo: r.photo.value(),
+      starts_at: time("starts_at"), ends_at: time("ends_at"), is_on: box("is_on").checked };
+  }
+  /* under each banner: what visitors see of it, with the boxes as they are now */
+  function refreshBannerNotes() {
+    var ed = homeEd, now = Date.now(), bars = 0, homes = 0;
+    if (!ed) return;
+    ed.banners.forEach(function (r) {
+      var b = readBanner(r), s = b.starts_at ? Date.parse(b.starts_at) : 0, e = b.ends_at ? Date.parse(b.ends_at) : Infinity;
+      var badge = $("[data-banner-badge]", r.li), note = $("[data-banner-note]", r.li), k, name, text;
+      if (b.starts_at === false || b.ends_at === false || e <= s) { k = "hidden"; name = "Check the dates"; text = e <= s ? "The end is before the start." : "Choose a day and a time, or clear the box."; }
+      else if (e <= now) { k = "hidden"; name = "Ended"; text = "It ended on " + launchText(b.ends_at, true) + ". Visitors don’t see it. Change the dates to use it again."; }
+      else if (!b.is_on) { k = "hidden"; name = "Off"; text = "It’s switched off, so visitors don’t see it" + (s > now ? ", also not on " + launchText(b.starts_at, true) + ". Switch it on to schedule it." : "."); }
+      else if (s > now) { k = "soon"; name = "Scheduled"; text = "It appears on " + launchText(b.starts_at, true) + (b.ends_at ? " and disappears on " + launchText(b.ends_at, true) + "." : " and stays until you switch it off."); }
+      else {
+        k = "wait"; name = "On now";
+        text = "Visitors see it now" + (b.ends_at ? ", until " + launchText(b.ends_at, true) + "." : ", until you switch it off.");
+        var over = [];
+        if (b.place !== "home" && ++bars > MAX_BARS) over.push("the bar already has " + MAX_BARS + " messages");
+        if (b.place !== "bar" && ++homes > 1) over.push("the home page already shows a banner above this one");
+        if (over.length) text += " But " + over.join(", and ") + ", so it waits there. Move it up to show it instead.";
+      }
+      badge.className = "badge badge--" + k; badge.textContent = name;
+      note.classList.toggle("is-warning", name === "Check the dates" || (name === "Off" && s > now));
+      if (note.textContent !== text) note.textContent = text;
+    });
+  }
+  /* save the banners that were added, changed, moved or removed, one by one; returns an error or null */
+  async function saveBanners(ed, list) {
+    var same = function (a, b) { return (a ? Date.parse(a) : 0) === (b ? Date.parse(b) : 0); };
+    for (var i = 0; i < list.length; i++) {
+      var d = list[i], was = ed.bannersWere.filter(function (x) { return x.id === d.id; })[0], q;
+      d.position = i + 1;
+      if (was && was.place === d.place && was.text === d.text && was.link === d.link && was.is_on === d.is_on && was.position === d.position &&
+        same(was.starts_at, d.starts_at) && same(was.ends_at, d.ends_at) && JSON.stringify(sortedPhoto(was.photo)) === JSON.stringify(sortedPhoto(d.photo))) continue;
+      try {
+        q = was ? await withSignal(sb.from("banners").update(d).eq("id", d.id).eq("updated_at", was.updated_at).select("*"))
+          : await withSignal(sb.from("banners").upsert(d).select("*"));     // upsert: trying again after a lost answer doesn't add it twice
+      } catch (e1) { q = { error: e1 }; }
+      if (q.error || !q.data || !q.data.length) return q.error || { code: "none", message: "banner " + (i + 1) + " was changed or deleted somewhere else meanwhile. Copy its text, then reload the page" };
+      ed.bannersWere = ed.bannersWere.filter(function (x) { return x.id !== d.id; }).concat(q.data[0]);
+      data.banners = data.banners.filter(function (x) { return x.id !== d.id; }).concat(clone(q.data[0]));
+    }
+    var gone = ed.bannersWere.filter(function (x) { return !list.some(function (d) { return d.id === x.id; }); }).map(function (x) { return x.id; });
+    if (gone.length) {
+      var r;
+      try { r = await withSignal(sb.from("banners").delete().in("id", gone).select("id")); } catch (e2) { r = { error: e2 }; }
+      if (r.error) return r.error;
+      var kept = function (x) { return gone.indexOf(x.id) < 0; };
+      ed.bannersWere = ed.bannersWere.filter(kept);
+      data.banners = data.banners.filter(kept);
+    }
+    data.banners.sort(function (a, b) { return a.position - b.position; });
+    return null;
+  }
+  /* the database gives a photo's keys back in its own order */
+  function sortedPhoto(ph) { ph = ph || {}; return Object.keys(ph).sort().map(function (k) { return [k, ph[k]]; }); }
 
   function addSlide(sl, focus) {
     var ed = homeEd, key = uuid().slice(0, 8), ol = $("[data-slides]", homePanel);
@@ -4110,6 +4316,7 @@
     };
     if (ed.form.story_statement) out.story_statement = ed.form.story_statement.value.replace(/\s+/g, " ").trim();
     if (ed.tile) out.new_arrival_image = ed.tile.value();
+    out.banners = ed.banners.map(readBanner);
     return out;
   }
   function homeBusy() {
@@ -4118,6 +4325,7 @@
     var n = ed.story.busy + (ed.tile ? ed.tile.busy : 0);
     ed.slides.forEach(function (r) { n += r.photo.busy; });
     ed.cats.forEach(function (r) { n += r.photo.busy; });
+    ed.banners.forEach(function (r) { n += r.photo.busy; });
     return n;
   }
   function homeDirty() {
@@ -4133,6 +4341,7 @@
       var dirty = homeDirty();
       el.classList.toggle("is-dirty", dirty);
       el.textContent = homeBusy() ? "Photos are still uploading…" : dirty ? "You have unsaved changes." : "All changes saved.";
+      refreshBannerNotes();
     });
   }
   /* after a change in the Categories tab: show it here too, unless there are unsaved changes */
@@ -4153,6 +4362,7 @@
       var ed = homeEd, b = e.target.closest("[data-home-act], [data-row-act]");
       if (!ed || !b) return;
       var act = b.getAttribute("data-home-act");
+      if (act === "add-banner") { if (ed.banners.length < MAX_BANNERS) addBanner(null, true); refreshHomeState(); return; }
       if (act === "add-slide") { if (ed.slides.length < MAX_SLIDES) addSlide({ link: "shop.html" }, true); refreshHomeState(); return; }
       if (act === "cancel") {
         if (!homeDirty()) { toast("There are no changes to undo."); return; }
@@ -4167,7 +4377,7 @@
       }
       act = b.getAttribute("data-row-act");
       if (!act) return;
-      var li = b.closest("[data-row]"), key = li.getAttribute("data-row"), rows = ed.slides;
+      var li = b.closest("[data-row]"), key = li.getAttribute("data-row"), isBanner = !!li.closest("[data-banners]"), rows = isBanner ? ed.banners : ed.slides;
       var i = rows.findIndex(function (r) { return r.key === key; }), row = rows[i];
       if (i < 0) return;
       if (act === "remove") {
@@ -4175,16 +4385,18 @@
         rows.splice(i, 1);
         li.remove();
         renumberHome();
+        renumberBanners();
         var next = rows[i] || rows[i - 1];
         if (next) $("[data-row-act=remove]", next.li).focus();
-        else $("[data-home-act=add-slide]", homePanel).focus();
-        toast("Slide removed. Save to make it final, or Undo changes to get it back.");
+        else $(isBanner ? "[data-home-act=add-banner]" : "[data-home-act=add-slide]", homePanel).focus();
+        toast((isBanner ? "Banner" : "Slide") + " removed. Save to make it final, or Undo changes to get it back.");
       } else {
         var j = act === "up" ? i - 1 : i + 1;
         if (j < 0 || j >= rows.length) return;
         rows.splice(j, 0, rows.splice(i, 1)[0]);
         li.parentNode.insertBefore(li, act === "up" ? rows[j + 1].li : rows[j - 1].li.nextSibling);
         renumberHome();
+        renumberBanners();
         var same = $("[data-row-act=" + act + "]", li);
         (same.disabled ? $("[data-row-act=" + (act === "up" ? "down" : "up") + "]", li) : same).focus();
       }
@@ -4211,14 +4423,22 @@
       else if ((st.match(/\*/g) || []).length % 2) bad.push([box, "A key word is missing a star: put one * before it and one after it, like *curve*."]);
       else if (/\*\s*\*/.test(st)) bad.push([box, "There are two stars with no word between them. Remove them, or put a word between, like *curve*."]);
     }
+    d.banners.forEach(function (b, i) {
+      var li = ed.banners[i].li, at = function (name) { return $('[name="' + name + '"]', li); }, why = badLink(b.link) || (/\\/.test(b.link) ? "Use / in a link, not \\." : "");
+      if (!b.text) bad.push([at("text"), "Type the text of this banner."]);
+      if (why) bad.push([at("link"), why]);
+      ["starts_at", "ends_at"].forEach(function (k) { if (b[k] === false) bad.push([at(k), "Choose a day and a time, or clear the box."]); });
+      if (b.starts_at && b.ends_at && b.ends_at <= b.starts_at) bad.push([at("ends_at"), "The end must be after the start."]);
+    });
     if (bad.length) {
       bad.forEach(function (x) { setFieldError(x[0], x[1]); });
       bad[0][0].focus();
       toast("Not saved yet: please fix the " + plural(bad.length, "box", "boxes") + " marked in red.", "error");
       return;
     }
-    var catImages = d.cats;
+    var catImages = d.cats, bannerRows = d.banners, bannersBefore = clone(data.banners || []), bannerErr = false;
     delete d.cats;
+    delete d.banners;
     d.hero_slides.forEach(function (sl) { if (!sl.link) sl.link = "shop.html"; });
     // the old home page's photo columns aren't used any more: empty them
     LEGACY_HOME_PHOTOS.forEach(function (k) {
@@ -4250,6 +4470,7 @@
         data.categories[data.categories.indexOf(live)] = q.data[0];
         ed.catOriginal[k] = clone(q.data[0]);
       }
+      if (!err && data.banners) { err = await saveBanners(ed, bannerRows); bannerErr = !!err; }
     }
     ed.saving = false;
     done();
@@ -4264,6 +4485,7 @@
     var addGone = function (ph) { photoFiles(ph).forEach(function (p) { if (!used.has(p) && gone.indexOf(p) < 0) gone.push(p); }); };
     homePhotoList(before).forEach(addGone);
     Object.keys(beforeCats).forEach(function (id) { addGone(beforeCats[id]); });
+    bannersBefore.forEach(function (b) { addGone(b.photo); });
     if (!err) {
       ed.uploads.forEach(function (p) { if (!used.has(p) && gone.indexOf(p) < 0) gone.push(p); });
       ed.uploads.clear();
@@ -4271,7 +4493,7 @@
     removeFiles(gone);
     if (!catEd) renderCategories();
     if (err) {
-      toast("The slides and Our story are saved, but a category photo isn’t: " + (err.code === "none" ? err.message : friendly(err)) + ".", "error");
+      toast((bannerErr ? "The rest is saved, but the banners aren’t (or not all of them): " : "The slides and Our story are saved, but a category photo isn’t: ") + (err.code === "none" ? err.message : friendly(err)) + ".", "error");
       refreshHomeState();
       return;
     }

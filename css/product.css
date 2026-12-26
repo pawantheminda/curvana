@@ -116,9 +116,6 @@
 .sk-btn { display: block; min-height: 3.75rem; margin-top: var(--space-5); }
 .pdp-empty .load-error__title { font-size: var(--font-size-2xl); }
 
-/* ---------- You may also like ---------- */
-.related .section-title { margin-bottom: var(--space-7); }
-
 /* ---------- Sticky add-to-bag bar ----------
    Slides up at the bottom once the main Add to bag button has scrolled out
    of view (app.js), and goes away when it's back or when the footer comes
